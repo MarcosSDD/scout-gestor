@@ -7,7 +7,7 @@ Sistema de gestión para grupos scouts de Chile. Es un monorepo con Django/DRF e
 ```text
 backend/    # Django, API, migraciones, media y colección Postman
 frontend/   # React, Vite y pruebas de interfaz
-docs/       # Alcance y planes de implementación
+docs/       # Backlog activo y archivo de especificaciones históricas
 ```
 
 La configuración compartida (`docker-compose.yml`, `.env.example` y archivos de herramientas) permanece en la raíz.
@@ -21,14 +21,14 @@ cp .env.example .env
 docker compose up --build
 ```
 
-Servicios disponibles:
+Puertos de backend y base de datos, y publicación prevista del frontend:
 
-- Frontend: <http://localhost:5173>
+- Frontend: Compose publica `5173:5173`, pero Vite está configurado en `4000` con `strictPort`; el acceso por `localhost:5173` queda bloqueado hasta alinear ambos (backlog B00).
 - Backend/admin: <http://localhost:8007/admin/>
 - API health: <http://localhost:8007/api/v1/health/>
 - PostgreSQL: `localhost:5432`
 
-El frontend usa el proxy de Vite: el navegador solicita `/api` y `/media` al origen `5173`, y Vite los reenvía al servicio `backend`. No requiere CORS para este flujo.
+Una vez alineados los puertos, el navegador solicita `/api` y `/media` al origen del frontend, y el proxy de Vite los reenvía al servicio `backend`. No requiere CORS para este flujo. Verificar el acceso a `/api/v1/health/` a través del proxy como parte de B00; no asumir que el puerto publicado ya funciona.
 
 El backend ejecuta `migrate` y `seed_catalogos` antes de iniciar. Los datos PostgreSQL y los archivos subidos persisten en los volúmenes `postgres_data` y `media_data`.
 
@@ -73,7 +73,7 @@ npm --prefix frontend ci
 npm --prefix frontend run dev
 ```
 
-Fuera de Docker, el proxy apunta a `http://localhost:8007`. Dentro de Compose apunta automáticamente a `http://backend:8007`.
+Vite local usa actualmente `http://localhost:4000` con puerto estricto. Fuera de Docker, el proxy apunta a `http://localhost:8007`. Dentro de Compose apunta automáticamente a `http://backend:8007`, pendiente de resolver la discrepancia de publicación indicada arriba.
 
 ## Grupo demo local y RBAC
 
@@ -116,8 +116,5 @@ npm --prefix frontend run lint
 
 ## Documentación
 
-- `docs/project-spec.md`
-- `docs/implementation-plan-backend-api-spec.md`
-- `docs/frontend-implementation-plan-spec.md`
-- `docs/frontend-ui-responsive-context-spec.md`
-- `docs/post-entrega-10-implementation-plan-spec.md`
+- [Backlog consolidado y contratos vigentes](docs/backlog.md): estado de partida, CRUD por perfil, matriz de permisos, prioridades, criterios de aceptación y roadmap.
+- [Archivo histórico](docs/archivo/): especificaciones y planes anteriores, preservados para trazabilidad; no son la planificación activa.

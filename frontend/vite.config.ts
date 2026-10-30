@@ -12,12 +12,10 @@ export default defineConfig(({ mode }) => {
     plugins: [react()],
     server: {
       host: '0.0.0.0',
-      port: 5173,
+      port: 4000,
       strictPort: true,
       allowedHosts: [
         'localhost',
-        // Deliberately allow Cloudflare Quick Tunnel subdomains for local demos.
-        '.trycloudflare.com',
       ],
       proxy: {
         '/api': proxyTarget,
