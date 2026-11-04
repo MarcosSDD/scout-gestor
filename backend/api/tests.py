@@ -610,8 +610,9 @@ class PersonasUnidadesApiTests(APITestCase):
             {"estado": "INACTIVO"},
             format="json",
         )
-        self.assertEqual(patch_response.status_code, status.HTTP_200_OK)
-        self.assertEqual(patch_response.data["data"]["estado"], "INACTIVO")
+        self.assertEqual(patch_response.status_code, status.HTTP_403_FORBIDDEN)
+        persona = Persona.objects.get(pk=persona_id)
+        self.assertEqual(persona.estado, "ACTIVO")
 
     def test_persona_create_con_foto(self):
         self._authenticate()
@@ -1722,10 +1723,173 @@ class RbacApiTests(APITestCase):
             format="json",
         )
 
-        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertIn("nombres", response.data["error"]["details"])
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertIn("permisos", response.data["error"]["message"])
         self.user_apo.persona.refresh_from_db()
         self.assertEqual(self.user_apo.persona.nombres, "Apo")
+
+    def test_persona_compartida_exige_todos_los_grupos_para_identidad_y_contacto(self):
+        """A representative of only one affected group cannot edit a shared identity."""
+        shared_persona = Persona.objects.create(
+            rut="20.000.020-k",
+            nombres="Compartida",
+            apellidos="Dos Grupos",
+            fecha_nacimiento="1980-01-01",
+            sexo=SexoPersona.FEMENINO,
+            direccion="Original",
+            telefono="20",
+        )
+        shared_adulto = Adulto.objects.create(
+            persona=shared_persona,
+            rol_principal=RolAdulto.DIRIGENTE,
+            certificado_inhabilidades="certificados/test.pdf",
+            certificado_vigencia_hasta=timezone.localdate() + timezone.timedelta(days=30),
+        )
+        AdultoUnidadRol.objects.create(unidad=self.unidad, adulto=shared_adulto, rol=RolAdultoUnidad.ASISTENTE)
+        AdultoUnidadRol.objects.create(unidad=self.unidad_otra, adulto=shared_adulto, rol=RolAdultoUnidad.ASISTENTE)
+
+        # The council assignments are switched below so the same target can be
+        # tested first with a representative of one group and then with one of
+        # both groups (the relation is one-to-one per group).
+        all_user = get_user_model().objects.create_user("allgroups", email="allgroups@example.test", password="testpass123")
+        all_persona = Persona.objects.create(
+            usuario=all_user, rut="20.000.021-8", nombres="Todos", apellidos="Grupos",
+            fecha_nacimiento="1980-01-01", sexo=SexoPersona.MASCULINO,
+            direccion="Dir", telefono="21", email="allgroups@example.test",
+        )
+        all_adulto = Adulto.objects.create(
+            persona=all_persona, rol_principal=RolAdulto.RESP_GRUPO,
+            certificado_inhabilidades="certificados/test.pdf",
+            certificado_vigencia_hasta=timezone.localdate() + timezone.timedelta(days=30),
+        )
+
+        one_user = get_user_model().objects.create_user("onegroup", email="onegroup@example.test", password="testpass123")
+        one_persona = Persona.objects.create(
+            usuario=one_user, rut="20.000.022-6", nombres="Un", apellidos="Grupo",
+            fecha_nacimiento="1980-01-01", sexo=SexoPersona.MASCULINO,
+            direccion="Dir", telefono="22", email="onegroup@example.test",
+        )
+        one_adulto = Adulto.objects.create(
+            persona=one_persona, rol_principal=RolAdulto.RESP_GRUPO,
+            certificado_inhabilidades="certificados/test.pdf",
+            certificado_vigencia_hasta=timezone.localdate() + timezone.timedelta(days=30),
+        )
+        self.grupo.consejo.responsable_grupo = one_adulto
+        self.grupo.consejo.save(update_fields=["responsable_grupo"])
+
+        target_url = reverse("v1:personas-detail", kwargs={"pk": shared_persona.pk})
+        self._auth("onegroup")
+        denied_identity = self.client.patch(target_url, {"nombres": "No"}, format="json")
+        denied_contact = self.client.patch(target_url, {"telefono": "999"}, format="json")
+        meta_partial = self.client.get(target_url)
+        self.assertEqual(denied_identity.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(denied_contact.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertFalse(meta_partial.data["meta"]["permissions"]["can_edit_identity"])
+        self.assertFalse(meta_partial.data["meta"]["permissions"]["can_edit_contact"])
+
+        self.grupo.consejo.responsable_grupo = all_adulto
+        self.grupo.consejo.save(update_fields=["responsable_grupo"])
+        ConsejoGrupo.objects.create(grupo=self.grupo_otro, responsable_grupo=all_adulto)
+        self._auth("allgroups")
+        allowed_identity = self.client.patch(target_url, {"nombres": "Actualizada"}, format="json")
+        allowed_contact = self.client.patch(target_url, {"telefono": "777"}, format="json")
+        meta_all = self.client.get(target_url)
+        self.assertEqual(allowed_identity.status_code, status.HTTP_200_OK)
+        self.assertEqual(allowed_contact.status_code, status.HTTP_200_OK)
+        self.assertTrue(meta_all.data["meta"]["permissions"]["can_edit"])
+        self.assertTrue(meta_all.data["meta"]["permissions"]["can_edit_identity"])
+        self.assertTrue(meta_all.data["meta"]["permissions"]["can_edit_contact"])
+
+    def test_responsable_de_unidad_debe_cubrir_todas_las_unidades_y_no_identidad(self):
+        shared_persona = Persona.objects.create(
+            rut="20.000.023-4", nombres="Adulto", apellidos="Dos Unidades",
+            fecha_nacimiento="1980-01-01", sexo=SexoPersona.FEMENINO,
+            direccion="Original", telefono="23",
+        )
+        shared_adulto = Adulto.objects.create(
+            persona=shared_persona, rol_principal=RolAdulto.DIRIGENTE,
+            certificado_inhabilidades="certificados/test.pdf",
+            certificado_vigencia_hasta=timezone.localdate() + timezone.timedelta(days=30),
+        )
+        AdultoUnidadRol.objects.create(unidad=self.unidad, adulto=shared_adulto, rol=RolAdultoUnidad.ASISTENTE)
+        AdultoUnidadRol.objects.create(unidad=self.unidad_misma_grupo, adulto=shared_adulto, rol=RolAdultoUnidad.ASISTENTE)
+        target_url = reverse("v1:personas-detail", kwargs={"pk": shared_persona.pk})
+
+        self._auth("asis")
+        self.assertEqual(self.client.patch(target_url, {"telefono": "31"}, format="json").status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(self.client.patch(target_url, {"nombres": "No"}, format="json").status_code, status.HTTP_403_FORBIDDEN)
+        self.assertFalse(self.client.get(target_url).data["meta"]["permissions"]["can_edit"])
+
+        AdultoUnidadRol.objects.create(
+            unidad=self.unidad_misma_grupo,
+            adulto=self.user_asistente.persona.adulto,
+            rol=RolAdultoUnidad.ASISTENTE,
+        )
+        contact_allowed = self.client.patch(target_url, {"telefono": "32"}, format="json")
+        self.assertEqual(contact_allowed.status_code, status.HTTP_200_OK, contact_allowed.data)
+        self.assertEqual(self.client.patch(target_url, {"nombres": "No"}, format="json").status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_apoderado_hibrido_solo_edita_contacto_propio(self):
+        # Add a unit-management scope to the guardian to exercise the hybrid case.
+        Adulto.objects.create(
+            persona=self.user_apo.persona,
+            rol_principal=RolAdulto.APODERADO,
+            certificado_inhabilidades="certificados/test.pdf",
+            certificado_vigencia_hasta=timezone.localdate() + timezone.timedelta(days=30),
+        )
+        AdultoUnidadRol.objects.create(
+            unidad=self.unidad, adulto=self.user_apo.persona.adulto, rol=RolAdultoUnidad.ASISTENTE
+        )
+        self._auth("apo")
+        url = reverse("v1:personas-detail", kwargs={"pk": self.user_apo.persona.pk})
+        self.assertEqual(self.client.patch(url, {"telefono": "42"}, format="json").status_code, status.HTTP_200_OK)
+        self.assertEqual(self.client.patch(url, {"nombres": "No"}, format="json").status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_colaborador_y_usuario_sin_persona_no_mutan_persona(self):
+        url = reverse("v1:personas-detail", kwargs={"pk": self.beneficiario.persona.pk})
+        original = self.beneficiario.persona.telefono
+        self._auth("colab")
+        self.assertEqual(self.client.patch(url, {"telefono": "51"}, format="json").status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(self.client.patch(url, {}, format="json").status_code, status.HTTP_403_FORBIDDEN)
+        self._auth("nopersona")
+        self.assertEqual(self.client.patch(url, {"telefono": "52"}, format="json").status_code, status.HTTP_404_NOT_FOUND)
+        self.beneficiario.persona.refresh_from_db()
+        self.assertEqual(self.beneficiario.persona.telefono, original)
+
+    def test_estado_es_inmutable_incluso_para_staff(self):
+        self._auth("staff")
+        url = reverse("v1:personas-detail", kwargs={"pk": self.beneficiario.persona.pk})
+        response = self.client.patch(url, {"estado": "INACTIVO"}, format="json")
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        self.beneficiario.persona.refresh_from_db()
+        self.assertEqual(self.beneficiario.persona.estado, "ACTIVO")
+
+    def test_payload_mixto_no_actualiza_contacto_si_identidad_no_autorizada(self):
+        self._auth("asis")
+        url = reverse("v1:personas-detail", kwargs={"pk": self.beneficiario.persona.pk})
+        response = self.client.patch(url, {"telefono": "61", "nombres": "No"}, format="json")
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        self.beneficiario.persona.refresh_from_db()
+        self.assertEqual(self.beneficiario.persona.telefono, "4")
+        self.assertEqual(self.beneficiario.persona.nombres, "Ben")
+
+    def test_adulto_activo_sin_asignacion_ni_consejo_es_indeterminable(self):
+        user = get_user_model().objects.create_user("unassigned", email="unassigned@example.test", password="testpass123")
+        persona = Persona.objects.create(
+            usuario=user, rut="20.000.024-2", nombres="Sin", apellidos="Asignacion",
+            fecha_nacimiento="1980-01-01", sexo=SexoPersona.MASCULINO,
+            direccion="Original", telefono="24", email="unassigned@example.test",
+        )
+        Adulto.objects.create(
+            persona=persona, rol_principal=RolAdulto.DIRIGENTE,
+            certificado_inhabilidades="certificados/test.pdf",
+            certificado_vigencia_hasta=timezone.localdate() + timezone.timedelta(days=30),
+        )
+        self._auth("unassigned")
+        response = self.client.patch(
+            reverse("v1:personas-detail", kwargs={"pk": persona.pk}), {"telefono": "99"}, format="json"
+        )
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
 
     def _valid_pdf(self, name="certificado.pdf"):
         stream = BytesIO()
@@ -2139,7 +2303,17 @@ class RbacApiTests(APITestCase):
                 _, apoderado_permissions = self._get_detail_permissions("v1:apoderados-detail", self.rel.apoderado_id)
                 _, unidad_permissions = self._get_detail_permissions("v1:unidades-detail", self.unidad.id)
 
-                self.assertEqual(persona_permissions, {"can_edit": False, "can_edit_identity": False, "can_edit_contact": False, "can_replace_photo": False, "can_download_photo": False})
+                expected_persona_edit = username == "asis"
+                self.assertEqual(
+                    persona_permissions,
+                    {
+                        "can_edit": expected_persona_edit,
+                        "can_edit_identity": False,
+                        "can_edit_contact": expected_persona_edit,
+                        "can_replace_photo": expected_persona_edit,
+                        "can_download_photo": False,
+                    },
+                )
                 self.assertFalse(persona_response.data["data"]["foto_disponible"])
                 self.assertEqual(beneficiario_permissions, expected_beneficiario_permissions)
                 self.assertEqual(

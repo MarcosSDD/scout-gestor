@@ -32,7 +32,9 @@ export const personaSchema = z.object({
     .max(100)
     .optional(),
   fecha_nacimiento: z.string().optional(),
-  sexo: z.string().optional(),
+  sexo: z
+    .union([z.literal(""), z.enum(["M", "F", "NB", "OT"])])
+    .optional(),
   direccion: optionalText,
   telefono: optionalText,
   email: z.union([z.literal(""), z.email("Ingresa un correo válido.")]),

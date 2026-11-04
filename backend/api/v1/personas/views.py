@@ -41,6 +41,7 @@ from api.v1.access import (
     can_edit_apoderado_committee,
     can_edit_beneficiario,
     can_edit_persona,
+    can_edit_persona_contact,
     can_edit_persona_identity,
     can_edit_progresion,
     can_manage_group_data,
@@ -202,10 +203,25 @@ class PersonaRetrieveUpdateView(_FileWriteThrottleMixin, GenericAPIView):
 
     def patch(self, request, pk):
         instance = get_object_or_404(self.get_queryset(), pk=pk)
-        if not can_edit_persona(request.user, instance):
-            raise PermissionDenied("No tiene permisos para editar esta persona")
-        if not can_edit_persona_identity(request.user, instance):
-            _reject_persona_fields_for_own_guardian(request)
+        fields = set(request.data)
+        if not fields:
+            if not can_edit_persona(request.user, instance):
+                raise PermissionDenied("No tiene permisos para editar esta persona")
+            raise ValidationError({"non_field_errors": "Debe enviar al menos un campo para actualizar"})
+        allowed_fields = {
+            "rut", "nombres", "apellidos", "fecha_nacimiento", "sexo",
+            "direccion", "telefono", "email", "foto", "estado",
+        }
+        _reject_unexpected_fields(request, allowed_fields)
+        if "estado" in fields:
+            raise PermissionDenied("El estado no puede modificarse por este endpoint")
+
+        identity_fields = {"rut", "nombres", "apellidos", "fecha_nacimiento", "sexo"}
+        contact_fields = {"direccion", "telefono", "email", "foto"}
+        if fields & identity_fields and not can_edit_persona_identity(request.user, instance):
+            raise PermissionDenied("No tiene permisos para editar la identidad de esta persona")
+        if fields & contact_fields and not can_edit_persona_contact(request.user, instance):
+            raise PermissionDenied("No tiene permisos para editar el contacto de esta persona")
         serializer = PersonaWriteSerializer(instance, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         instance = serializer.save()

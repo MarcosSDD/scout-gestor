@@ -2,7 +2,7 @@ from django.db.models import Q
 
 from organizacion.models import GrupoScout
 from personas.models import Adulto, Apoderado, Beneficiario, Persona, RegistroProgresionScout
-from unidades.models import AdultoUnidadRol, RolAdultoUnidad, Subgrupo, SubgrupoMiembro, Unidad
+from unidades.models import AdultoUnidadRol, EstadoUnidad, RolAdultoUnidad, Subgrupo, SubgrupoMiembro, Unidad
 
 
 def is_full_access(user) -> bool:
@@ -191,33 +191,117 @@ def can_edit_progresion(user, progresion: RegistroProgresionScout) -> bool:
 
 
 def can_edit_persona(user, persona: Persona) -> bool:
+    return can_edit_persona_identity(user, persona) or can_edit_persona_contact(user, persona)
+
+
+def get_persona_write_scopes(persona: Persona) -> dict[str, set[int] | bool]:
+    """Resolve every authoritative active scope affected by a Persona write.
+
+    This is deliberately separate from ``get_persona_group_ids``: the latter is
+    used by read and private-file capabilities, where changing its semantics
+    would silently broaden access.  ``indeterminate`` covers a profile or
+    relationship whose operational scope cannot be established.
+    """
+    group_ids: set[int] = set()
+    group_only_ids: set[int] = set()
+    unit_ids: set[int] = set()
+    indeterminate = False
+
+    def add_unit(unit_id, group_id):
+        nonlocal indeterminate
+        if unit_id is None or group_id is None:
+            indeterminate = True
+        else:
+            unit_ids.add(unit_id)
+            group_ids.add(group_id)
+
+    if hasattr(persona, "beneficiario"):
+        beneficiario = persona.beneficiario
+        if beneficiario.unidad_id and beneficiario.unidad.estado == EstadoUnidad.ACTIVA:
+            add_unit(beneficiario.unidad_id, beneficiario.unidad.grupo_id)
+        elif beneficiario.unidad_id is None and persona.estado == "ACTIVO":
+            indeterminate = True
+
+    if hasattr(persona, "adulto"):
+        adulto = persona.adulto
+        assignments = adulto.asignaciones_unidad.filter(unidad__estado=EstadoUnidad.ACTIVA)
+        for assignment in assignments:
+            add_unit(assignment.unidad_id, assignment.unidad.grupo_id)
+        # A responsible adult can affect a group even before receiving a unit.
+        council_groups = set(adulto.consejos_de_grupo.values_list("grupo_id", flat=True))
+        group_ids.update(council_groups)
+        group_only_ids.update(council_groups)
+        if not assignments.exists() and not adulto.consejos_de_grupo.exists() and persona.estado == "ACTIVO":
+            indeterminate = True
+
+    if hasattr(persona, "apoderado"):
+        relations = persona.apoderado.relaciones_beneficiarios.filter(beneficiario__persona__estado="ACTIVO")
+        for relation in relations:
+            beneficiary = relation.beneficiario
+            if beneficiary.unidad_id and beneficiary.unidad.estado == EstadoUnidad.ACTIVA:
+                add_unit(beneficiary.unidad_id, beneficiary.unidad.grupo_id)
+            elif beneficiary.unidad_id is None:
+                indeterminate = True
+        if not relations.exists() and persona.estado == "ACTIVO":
+            indeterminate = True
+
+    return {
+        "group_ids": group_ids,
+        "unit_ids": unit_ids,
+        "group_only_ids": group_only_ids,
+        "indeterminate": indeterminate,
+    }
+
+
+def _active_editable_unit_ids(user) -> set[int]:
+    return set(
+        get_unidad_roles(user)
+        .filter(rol__in=[RolAdultoUnidad.RESPONSABLE, RolAdultoUnidad.ASISTENTE], unidad__estado=EstadoUnidad.ACTIVA)
+        .values_list("unidad_id", flat=True)
+    )
+
+
+def _covers_persona_scopes(user, scopes, *, identity: bool) -> bool:
     if is_full_access(user):
         return True
-    user_persona = get_user_persona(user)
-    if user_persona and user_persona.id == persona.id and hasattr(user_persona, "apoderado"):
-        return True
+    if scopes["indeterminate"] or not scopes["group_ids"]:
+        return False
+    responsible_groups = set(get_responsable_grupo_ids(user))
+    if identity:
+        # Unit responsibility is intentionally insufficient for legal identity.
+        return scopes["group_ids"].issubset(responsible_groups)
+    editable_units = _active_editable_unit_ids(user)
+    return all(
+        group_id in responsible_groups or unit_id in editable_units
+        for unit_id, group_id in _persona_scope_pairs(scopes)
+    )
 
-    grupo_id = None
-    if hasattr(persona, "beneficiario") and persona.beneficiario.unidad_id:
-        grupo_id = persona.beneficiario.unidad.grupo_id
-    elif hasattr(persona, "adulto"):
-        grupo_id = persona.adulto.asignaciones_unidad.values_list("unidad__grupo_id", flat=True).first()
-    elif hasattr(persona, "apoderado"):
-        grupo_id = (
-            persona.apoderado.relaciones_beneficiarios.values_list("beneficiario__unidad__grupo_id", flat=True).first()
-        )
-    return bool(grupo_id and can_manage_group_data(user, grupo_id))
+
+def _persona_scope_pairs(scopes):
+    # Unit scopes are the operationally narrow authority. Group-only scopes
+    # (ConsejoGrupo) are represented with no unit and require a representative.
+    # Resolve unit group IDs without relying on client input.
+    unit_groups = dict(Unidad.objects.filter(id__in=scopes["unit_ids"]).values_list("id", "grupo_id"))
+    pairs = {(unit_id, unit_groups.get(unit_id)) for unit_id in scopes["unit_ids"]}
+    pairs.update((None, group_id) for group_id in scopes["group_only_ids"])
+    pairs.update((None, group_id) for group_id in scopes["group_ids"] if group_id not in unit_groups.values())
+    return pairs
 
 
 def can_edit_persona_identity(user, persona: Persona) -> bool:
     """Return whether the actor may edit identity and status fields."""
     if is_full_access(user):
         return True
-    return bool(get_persona_group_ids(persona) & set(get_responsable_grupo_ids(user)))
+    return _covers_persona_scopes(user, get_persona_write_scopes(persona), identity=True)
 
 
 def can_edit_persona_contact(user, persona: Persona) -> bool:
-    return can_edit_persona(user, persona)
+    if is_full_access(user):
+        return True
+    user_persona = get_user_persona(user)
+    if user_persona and user_persona.pk == persona.pk and hasattr(user_persona, "apoderado"):
+        return True
+    return _covers_persona_scopes(user, get_persona_write_scopes(persona), identity=False)
 
 
 def can_replace_persona_photo(user, persona: Persona) -> bool:

@@ -123,11 +123,11 @@ export function PersonaFormPage() {
       direccion: "",
       telefono: "",
       email: "",
-      estado: "ACTIVO",
     },
   });
   const persona = query.data?.data;
   const permissions = query.data?.meta?.permissions;
+  const backendDenied = permissions?.can_edit === false;
   const canIdentity = Boolean(permissions?.can_edit_identity);
   const canContact = Boolean(permissions?.can_edit_contact);
   const canPhoto = Boolean(permissions?.can_replace_photo);
@@ -137,11 +137,16 @@ export function PersonaFormPage() {
       nombres: persona.nombres ?? "",
       apellidos: persona.apellidos ?? "",
       fecha_nacimiento: persona.fecha_nacimiento ?? "",
-      sexo: persona.sexo ?? "",
+      sexo:
+        persona.sexo === "M" ||
+        persona.sexo === "F" ||
+        persona.sexo === "NB" ||
+        persona.sexo === "OT"
+          ? persona.sexo
+          : "",
       direccion: persona.direccion ?? "",
       telefono: persona.telefono ?? "",
       email: persona.email ?? "",
-      estado: persona.estado === "INACTIVO" ? "INACTIVO" : "ACTIVO",
       foto: undefined,
     });
   }, [form, persona]);
@@ -167,6 +172,12 @@ export function PersonaFormPage() {
         error={query.isError ? query.error : null}
       />
     );
+  if (backendDenied)
+    return (
+      <FormPage title="Editar persona" returnTo={returnTo}>
+        <p role="alert">El backend no permite editar esta ficha.</p>
+      </FormPage>
+    );
   if (!persona)
     return (
       <FormPage title="Editar persona" returnTo={returnTo}>
@@ -182,7 +193,6 @@ export function PersonaFormPage() {
             apellidos: values.apellidos,
             fecha_nacimiento: values.fecha_nacimiento,
             sexo: values.sexo,
-            estado: values.estado,
           }
         : {}),
       ...(canContact
@@ -206,7 +216,6 @@ export function PersonaFormPage() {
           "apellidos",
           "fecha_nacimiento",
           "sexo",
-          "estado",
           "direccion",
           "telefono",
           "email",
@@ -243,13 +252,15 @@ export function PersonaFormPage() {
                 error={errors.fecha_nacimiento?.message}
               />
               <FormSelect
-                label="Estado"
+                label="Sexo"
                 options={[
-                  { value: "ACTIVO", label: "Activo" },
-                  { value: "INACTIVO", label: "Inactivo" },
+                  { value: "M", label: "Masculino" },
+                  { value: "F", label: "Femenino" },
+                  { value: "NB", label: "No binario" },
+                  { value: "OT", label: "Otro" },
                 ]}
-                {...form.register("estado")}
-                error={errors.estado?.message}
+                {...form.register("sexo")}
+                error={errors.sexo?.message}
               />
             </>
           ) : null}
