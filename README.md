@@ -17,18 +17,18 @@ La configuración compartida (`docker-compose.yml`, `.env.example` y archivos de
 Requiere Docker Compose. Crea el entorno local y levanta PostgreSQL, Django y Vite con recarga en caliente:
 
 ```bash
-cp .env.example .env
+test -f .env || cp .env.example .env
 docker compose up --build
 ```
 
-Puertos de backend y base de datos, y publicación prevista del frontend:
+Servicios de desarrollo:
 
-- Frontend: Compose publica `5173:5173`, pero Vite está configurado en `4000` con `strictPort`; el acceso por `localhost:5173` queda bloqueado hasta alinear ambos (backlog B00).
+- Frontend Docker: <http://localhost:5173> (Compose fija `--port 5173`; Vite local conserva `4000`).
 - Backend/admin: <http://localhost:8007/admin/>
 - API health: <http://localhost:8007/api/v1/health/>
 - PostgreSQL: `localhost:5432`
 
-Una vez alineados los puertos, el navegador solicita `/api` y `/media` al origen del frontend, y el proxy de Vite los reenvía al servicio `backend`. No requiere CORS para este flujo. Verificar el acceso a `/api/v1/health/` a través del proxy como parte de B00; no asumir que el puerto publicado ya funciona.
+El navegador solicita `/api` y `/media` al origen del frontend, y el proxy de Vite los reenvía al servicio `backend`. Compose añade el host exacto `backend` a `DJANGO_ALLOWED_HOSTS` para ese proxy; no habilita comodines ni CORS. Comprobar <http://localhost:5173/api/v1/health/> además del health directo de Django. El Dockerfile prepara `/app` para instalar dependencias y ejecutar Vite como usuario `node`, no root.
 
 El backend ejecuta `migrate` y `seed_catalogos` antes de iniciar. Los datos PostgreSQL y los archivos subidos persisten en los volúmenes `postgres_data` y `media_data`.
 
@@ -50,19 +50,22 @@ No uses `docker compose down -v` salvo que quieras eliminar explícitamente las 
 
 ### Backend
 
-Requiere Python 3.13+. Django no carga `.env` automáticamente:
+Requiere Python 3.13+. Django no carga `.env` automáticamente. Para SQLite local, sin interpretar `.env` como código shell:
 
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r backend/requirements.txt
-set -a && source .env && set +a
+unset POSTGRES_DB
+export DJANGO_DEBUG=true
 python backend/manage.py migrate
 python backend/manage.py seed_catalogos
 python backend/manage.py runserver 8007
 ```
 
-Si `POSTGRES_DB` no está definido, Django usa `backend/db.sqlite3`.
+Si `POSTGRES_DB` no está definido, Django usa `backend/db.sqlite3`. Los comandos `migrate` y `seed_catalogos` escriben en la base elegida: confirmar su destino antes de ejecutarlos sobre datos existentes.
+
+Para PostgreSQL, preferir los comandos dentro de Compose o proporcionar las variables `POSTGRES_*` y `DJANGO_*` desde un gestor de entorno seguro (en el host, `POSTGRES_HOST` debe resolver desde el host, no usar ciegamente `db`). Un `.env` válido para Compose no necesariamente es válido para Bash: **no ejecutar `source .env` indiscriminadamente** ni imprimirlo al diagnosticar errores. Las claves sin comillas con metacaracteres pueden fallar y aparecer en el mensaje de Bash. No sobrescribir el archivo existente para resolverlo.
 
 ### Frontend
 
@@ -73,7 +76,7 @@ npm --prefix frontend ci
 npm --prefix frontend run dev
 ```
 
-Vite local usa actualmente `http://localhost:4000` con puerto estricto. Fuera de Docker, el proxy apunta a `http://localhost:8007`. Dentro de Compose apunta automáticamente a `http://backend:8007`, pendiente de resolver la discrepancia de publicación indicada arriba.
+Vite local usa `http://localhost:4000` con puerto estricto. Fuera de Docker, el proxy apunta a `http://localhost:8007`. Dentro de Compose apunta a `http://backend:8007` y el servidor escucha en `5173` por su argumento de arranque.
 
 ## Grupo demo local y RBAC
 
@@ -105,6 +108,20 @@ npm --prefix frontend run test:run
 npm --prefix frontend run build
 npm --prefix frontend run lint
 ```
+
+## Diagnóstico de integridad (solo lectura)
+
+Sobre una base existente con su esquema aplicado, el comando emite JSON con conteos y totales, sin nombres, RUT, contactos ni archivos:
+
+```bash
+# SQLite local: no cargar .env ni cambiar a PostgreSQL implícitamente.
+env -u POSTGRES_DB DJANGO_DEBUG=true .venv/bin/python backend/manage.py audit_domain_integrity
+
+# PostgreSQL del entorno Compose elegido:
+docker compose exec backend python manage.py audit_domain_integrity
+```
+
+SQLite se abre con `mode=ro` (un archivo ausente no se crea); PostgreSQL usa una transacción independiente de solo lectura. No repara ni da de baja registros. Exit 0 significa que se obtuvo el diagnóstico, no que todos sus conteos sean cero. Las incidencias requieren revisión y saneamiento manual autorizado; no publicar reportes de una base real. El diagnóstico cubre las comprobaciones enumeradas en B00, no certifica todas las reglas del sistema.
 
 ## Seguridad y API
 

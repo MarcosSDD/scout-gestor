@@ -2,6 +2,8 @@ FROM node:24.16.0-alpine
 
 WORKDIR /app
 
+RUN chown node:node /app
+
 COPY --chown=node:node package.json package-lock.json ./
 USER node
 RUN npm ci

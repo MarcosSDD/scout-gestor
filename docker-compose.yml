@@ -27,6 +27,8 @@ services:
     environment:
       POSTGRES_HOST: db
       POSTGRES_PORT: "5432"
+      # Vite's container proxy sends the service name as Host in development.
+      DJANGO_ALLOWED_HOSTS: "${DJANGO_ALLOWED_HOSTS:-localhost,127.0.0.1},backend"
     volumes:
       - ./backend:/app
       - media_data:/app/media
@@ -44,7 +46,7 @@ services:
 
   frontend:
     build: ./frontend
-    command: npm run dev -- --host 0.0.0.0
+    command: npm run dev -- --host 0.0.0.0 --port 5173
     environment:
       VITE_DEV_PROXY_TARGET: http://backend:8007
       CHOKIDAR_USEPOLLING: "true"
