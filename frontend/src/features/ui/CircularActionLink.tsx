@@ -15,20 +15,23 @@ export function CircularActionLink({
   const tooltipId = useId();
 
   return (
-    <Link
-      className="circular-action-link"
-      to={to}
-      aria-label={label}
-      aria-describedby={tooltipId}
-    >
-      <span aria-hidden="true">{symbol}</span>
-      <span
-        id={tooltipId}
-        className="circular-action-link__tooltip"
-        role="tooltip"
+    <div className="circular-action-link-container">
+      <Link
+        className="circular-action-link self-center"
+        to={to}
+        aria-label={label}
+        aria-describedby={tooltipId}
       >
-        {label}
-      </span>
-    </Link>
+        <span aria-hidden="true">{symbol}</span>
+        <span
+          id={tooltipId}
+          className="circular-action-link__tooltip"
+          role="tooltip"
+        >
+          {label}
+        </span>
+      </Link>
+      <div className="circular-action-link_label">{label}</div>
+    </div>
   );
 }

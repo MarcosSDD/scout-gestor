@@ -1117,8 +1117,16 @@ a {
 
 .data-list-hero-actions {
   display: grid;
-  justify-items: end;
+  justify-items: center;
   gap: 10px;
+}
+
+.circular-action-link-container {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
 }
 
 .circular-action-link {
@@ -1143,6 +1151,13 @@ a {
 .circular-action-link > span[aria-hidden="true"] {
   color: #fff;
   font-size: 1.9rem;
+}
+
+.circular-action-link_label {
+  color: #6d7480;
+  font-family: var(--font-body);
+  font-size: 0.9rem;
+  font-weight: 800;
 }
 
 .circular-action-link:hover {
@@ -1765,7 +1780,7 @@ a {
   }
 
   .data-list-hero-actions {
-    justify-items: start;
+    justify-items: end;
   }
 
   .grupos-filters,
