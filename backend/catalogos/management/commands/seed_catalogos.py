@@ -9,7 +9,7 @@ RAMAS_BASE = [
         "edad_minima": 7,
         "edad_maxima": 11,
         "composicion_permitida": ComposicionPermitida.MIXTA,
-        "nomenclatura_subgrupos": "Nidos",
+        "nomenclatura_subgrupos": "Colonias",
     },
     {
         "nombre": "Lobatos",

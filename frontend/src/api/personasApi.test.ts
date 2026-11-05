@@ -7,16 +7,43 @@ import {
   patchBeneficiario,
   patchPersona,
   patchProgresion,
+  getApoderadosAlta,
+  createBeneficiarioConApoderadoExistente,
 } from "./personasApi";
 
 vi.mock("./httpClient", () => ({
-  httpClient: { get: vi.fn(), patch: vi.fn() },
+  httpClient: { get: vi.fn(), patch: vi.fn(), post: vi.fn() },
 }));
 
 describe("personasApi", () => {
   beforeEach(() => {
     vi.mocked(httpClient.get).mockReset();
     vi.mocked(httpClient.patch).mockReset();
+    vi.mocked(httpClient.post).mockReset();
+  });
+
+  it("consulta opciones scoped y crea con el ID del apoderado, sin identidad anidada", async () => {
+    vi.mocked(httpClient.get).mockResolvedValue({ data: { success: true, data: [] } });
+    vi.mocked(httpClient.post).mockResolvedValue({ data: { success: true, data: {} } });
+    await getApoderadosAlta({ unidad_id: 8, search: "Ana", page: 2 });
+    await createBeneficiarioConApoderadoExistente({
+      unidad: 8,
+      apoderado: 31,
+      beneficiario: {
+        rut: "1-9", nombres: "N", apellidos: "A", fecha_nacimiento: "2015-01-01",
+        sexo: "F", fecha_ingreso: "2026-01-01", direccion: "D", telefono: "T", email: "",
+      },
+      parentesco: "MADRE",
+      autoriza_salidas_terreno: false,
+    });
+    expect(httpClient.get).toHaveBeenCalledWith("/personas/opciones/apoderados-alta/", {
+      params: { unidad_id: 8, search: "Ana", page: 2 },
+    });
+    expect(httpClient.post).toHaveBeenCalledWith(
+      "/personas/altas/beneficiario/apoderado-existente/",
+      expect.objectContaining({ unidad: 8, apoderado: 31 }),
+    );
+    expect(vi.mocked(httpClient.post).mock.calls[0]?.[1]).not.toHaveProperty("apoderado.rut");
   });
 
   it("sends filters to each read endpoint", async () => {

@@ -68,6 +68,12 @@ export type OpcionUnidad = Opcion & {
   grupo_nombre: string;
   estado: "ACTIVA" | "INACTIVA";
 };
+export type OpcionAltaBeneficiarioUnidad = Opcion & {
+  grupo: number;
+  grupo_nombre: string;
+  rama: number;
+  rama_nombre: string;
+};
 export type OpcionDestinoMembresia = Opcion & {
   unidad: number;
   unidad_nombre: string;
@@ -242,6 +248,9 @@ export const getGrupoOptions = (params: OptionParams = {}) =>
   options("/unidades/opciones/grupos/", params);
 export const getUnidadOptions = (params: Pick<OptionParams, "rama_id">) =>
   options<OpcionUnidad>("/unidades/opciones/unidades/", params);
+/** Units the current actor may use for the composed beneficiary alta. */
+export const getBeneficiarioAltaUnidadOptions = () =>
+  options<OpcionAltaBeneficiarioUnidad>("/unidades/opciones/altas-beneficiario/", {});
 export const getBeneficiarioOptions = (params: OptionParams) =>
   options("/unidades/opciones/beneficiarios/", params);
 export const getAdultoOptions = (params: OptionParams) =>

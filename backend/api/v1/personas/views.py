@@ -4,8 +4,9 @@ from django.http import FileResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import status
-from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.exceptions import APIException, MethodNotAllowed, PermissionDenied, ValidationError
 from rest_framework.generics import GenericAPIView
+from rest_framework.permissions import IsAuthenticated
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
@@ -31,6 +32,9 @@ from api.v1.personas.serializers import (
     RegistroProgresionScoutListSerializer,
     RegistroProgresionScoutWriteSerializer,
     ValidarRutSerializer,
+    AltaBeneficiarioConApoderadoSerializer,
+    AltaBeneficiarioConApoderadoExistenteSerializer,
+    ApoderadoAltaOptionSerializer,
 )
 from api.v1.access import (
     can_download_adulto_certificate,
@@ -51,13 +55,20 @@ from api.v1.access import (
     get_accessible_beneficiarios_qs,
     get_accessible_personas_qs,
     get_accessible_progresiones_qs,
+    can_create_beneficiario_alta,
+    can_select_apoderado_for_beneficiario_alta,
+    get_apoderados_for_beneficiario_alta,
+    get_alta_beneficiario_unidades_qs,
     get_adulto_detail_permissions,
     get_apoderado_detail_permissions,
     get_beneficiario_detail_permissions,
     get_persona_detail_permissions,
 )
 from api.v1.responses import success_response
-from api.v1.personas.services import create_beneficiario, reassign_beneficiario, renew_adulto_certificate
+from api.v1.personas.services import (
+    DuplicatePersonaRutError, create_beneficiario, create_beneficiario_con_apoderado,
+    create_beneficiario_con_apoderado_existente, reassign_beneficiario, renew_adulto_certificate,
+)
 from personas.models import (
     Adulto,
     Apoderado,
@@ -67,6 +78,13 @@ from personas.models import (
     Persona,
     RegistroProgresionScout,
 )
+from unidades.models import EstadoUnidad
+
+
+class AltaConflict(APIException):
+    status_code = status.HTTP_409_CONFLICT
+    default_detail = "No se pudo completar el alta"
+    default_code = "conflict"
 
 
 class _FileWriteThrottleMixin:
@@ -178,15 +196,7 @@ class PersonaListCreateView(_FileWriteThrottleMixin, _ListResponseMixin, Generic
         return self._list_response(self.get_queryset(), PersonaListSerializer)
 
     def post(self, request):
-        grupo_id = request.data.get("grupo_id")
-        if not (request.user.is_staff or request.user.is_superuser):
-            if not grupo_id or not can_manage_group_data(request.user, int(grupo_id)):
-                raise PermissionDenied("No tiene permisos para crear personas")
-        serializer = PersonaWriteSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        instance = serializer.save()
-        payload = _detail(PersonaDetailSerializer, instance, request)
-        return success_response(data=payload, message="Persona creada", status_code=status.HTTP_201_CREATED)
+        raise MethodNotAllowed("POST")
 
 
 class PersonaRetrieveUpdateView(_FileWriteThrottleMixin, GenericAPIView):
@@ -340,17 +350,100 @@ class BeneficiarioListCreateView(_ListResponseMixin, GenericAPIView):
         return self._list_response(queryset, BeneficiarioListSerializer)
 
     def post(self, request):
-        if not (request.user.is_staff or request.user.is_superuser):
-            raise PermissionDenied("No tiene permisos para crear beneficiarios")
-        serializer = BeneficiarioWriteSerializer(data=request.data)
+        raise MethodNotAllowed("POST")
+
+
+class AltaBeneficiarioView(GenericAPIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        serializer = AltaBeneficiarioConApoderadoSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+        unidad = serializer.validated_data["unidad"]
+        if unidad.estado != EstadoUnidad.ACTIVA or not can_create_beneficiario_alta(request.user, unidad):
+            raise PermissionDenied("No tiene permisos para crear beneficiarios en esta unidad")
+        rut_values = [serializer.validated_data["beneficiario"]["rut"], serializer.validated_data["apoderado"]["rut"]]
+        if Persona.objects.filter(rut__in=rut_values).exists():
+            raise AltaConflict()
         try:
-            instance = create_beneficiario(user=request.user, data=serializer.validated_data)
+            beneficiario, apoderado, relation, warnings = create_beneficiario_con_apoderado(
+                user=request.user, data=serializer.validated_data
+            )
+        except DuplicatePersonaRutError as exc:
+            raise AltaConflict() from exc
         except DjangoValidationError as exc:
             details = exc.message_dict if hasattr(exc, "message_dict") else {"non_field_errors": exc.messages}
             raise ValidationError(details) from exc
-        payload = _detail(BeneficiarioDetailSerializer, instance, request)
-        return success_response(data=payload, message="Beneficiario creado", status_code=status.HTTP_201_CREATED)
+        return success_response(
+            data={
+                "beneficiario": {"id": beneficiario.id, "persona": beneficiario.persona_id},
+                "apoderado": {"id": apoderado.id, "persona": apoderado.persona_id},
+                "apoderado_beneficiario": {"id": relation.id},
+                "unidad": unidad.id,
+                "rama_actual": unidad.rama_id,
+            },
+            message="Alta de beneficiario creada",
+            meta={"warnings": warnings},
+            status_code=status.HTTP_201_CREATED,
+        )
+
+
+class AltaBeneficiarioApoderadoExistenteView(_ListResponseMixin, GenericAPIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        serializer = AltaBeneficiarioConApoderadoExistenteSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        unidad = serializer.validated_data["unidad"]
+        guardian = Apoderado.objects.filter(pk=serializer.validated_data["apoderado"]).first()
+        if not can_create_beneficiario_alta(request.user, unidad) or unidad.estado != EstadoUnidad.ACTIVA:
+            raise PermissionDenied("No tiene permisos para crear beneficiarios en esta unidad")
+        if guardian is None or not can_select_apoderado_for_beneficiario_alta(request.user, unidad, guardian):
+            raise PermissionDenied("El apoderado no está disponible")
+        serializer.validated_data["apoderado"] = guardian
+        try:
+            beneficiary, guardian, relation, warnings = create_beneficiario_con_apoderado_existente(
+                user=request.user, data=serializer.validated_data
+            )
+        except DuplicatePersonaRutError as exc:
+            raise AltaConflict() from exc
+        except DjangoValidationError as exc:
+            details = exc.message_dict if hasattr(exc, "message_dict") else {"non_field_errors": exc.messages}
+            raise ValidationError(details) from exc
+        return success_response(
+            data={
+                "beneficiario": {"id": beneficiary.id, "persona": beneficiary.persona_id},
+                "apoderado": {"id": guardian.id, "persona": guardian.persona_id},
+                "apoderado_beneficiario": {"id": relation.id},
+                "unidad": unidad.id,
+                "rama_actual": unidad.rama_id,
+            },
+            message="Alta de beneficiario creada",
+            meta={"warnings": warnings},
+            status_code=status.HTTP_201_CREATED,
+        )
+
+    def get(self, request):
+        if "unit_id" in request.query_params:
+            raise ValidationError({"unidad_id": "Use este parámetro; unit_id no es válido"})
+        unit_id = _integer_query_param(request, "unidad_id")
+        if unit_id is None:
+            raise ValidationError({"unidad_id": "Este parámetro es obligatorio"})
+        unidad = get_object_or_404(
+            get_alta_beneficiario_unidades_qs(request.user).filter(estado=EstadoUnidad.ACTIVA), pk=unit_id
+        )
+        queryset = get_apoderados_for_beneficiario_alta(request.user, unidad).select_related("persona").order_by(
+            "persona__apellidos", "persona__nombres", "pk"
+        )
+        search = request.query_params.get("search", "").strip()
+        if search:
+            queryset = queryset.filter(Q(persona__nombres__icontains=search) | Q(persona__apellidos__icontains=search))
+        return self._list_response(queryset, ApoderadoAltaOptionSerializer)
+
+
+class ApoderadosAltaOptionsView(AltaBeneficiarioApoderadoExistenteView):
+    def post(self, request):
+        raise MethodNotAllowed("POST")
 
 
 class BeneficiarioRetrieveUpdateView(GenericAPIView):
@@ -502,13 +595,7 @@ class ApoderadoListCreateView(_ListResponseMixin, GenericAPIView):
         return self._list_response(self.get_queryset(), ApoderadoListSerializer)
 
     def post(self, request):
-        if not (request.user.is_staff or request.user.is_superuser):
-            raise PermissionDenied("No tiene permisos para crear apoderados")
-        serializer = ApoderadoWriteSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        instance = serializer.save()
-        payload = _detail(ApoderadoDetailSerializer, instance, request)
-        return success_response(data=payload, message="Apoderado creado", status_code=status.HTTP_201_CREATED)
+        raise MethodNotAllowed("POST")
 
 
 class ApoderadoRetrieveUpdateView(GenericAPIView):

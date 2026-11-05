@@ -4,6 +4,9 @@ from api.v1.personas.views import (
     AdultoListCreateView,
     AdultoRetrieveUpdateView,
     AdultoCertificadoDownloadView,
+    AltaBeneficiarioView,
+    AltaBeneficiarioApoderadoExistenteView,
+    ApoderadosAltaOptionsView,
     ApoderadoBeneficiarioListCreateView,
     ApoderadoBeneficiarioRetrieveUpdateView,
     ApoderadoListCreateView,
@@ -21,6 +24,17 @@ from api.v1.personas.views import (
 )
 
 urlpatterns = [
+    path("altas/beneficiario/", AltaBeneficiarioView.as_view(), name="personas-alta-beneficiario"),
+    path(
+        "altas/beneficiario/apoderado-existente/",
+        AltaBeneficiarioApoderadoExistenteView.as_view(),
+        name="personas-alta-beneficiario-apoderado-existente",
+    ),
+    path(
+        "opciones/apoderados-alta/",
+        ApoderadosAltaOptionsView.as_view(),
+        name="personas-opciones-apoderados-alta",
+    ),
     path("", PersonaListCreateView.as_view(), name="personas-list"),
     path("validar-rut/", ValidarRutView.as_view(), name="personas-validar-rut"),
     path("<int:pk>/", PersonaRetrieveUpdateView.as_view(), name="personas-detail"),

@@ -115,6 +115,58 @@ export type ApoderadoDetail = {
   rol_comite?: string;
 };
 
+/** Atomic VS-01 payload. IDs belonging to Persona, user or existing profiles are intentionally absent. */
+export type BeneficiarioAltaPayload = {
+  unidad: number;
+  beneficiario: {
+    rut: string;
+    nombres: string;
+    apellidos: string;
+    fecha_nacimiento: string;
+    sexo: "M" | "F" | "NB" | "OT";
+    fecha_ingreso: string;
+    direccion: string;
+    telefono: string;
+    email?: string;
+  };
+  apoderado: {
+    rut: string;
+    nombres: string;
+    apellidos: string;
+    fecha_nacimiento: string;
+    sexo: "M" | "F" | "NB" | "OT";
+    direccion: string;
+    telefono: string;
+    email?: string;
+  };
+  parentesco: "PADRE" | "MADRE" | "TUTOR" | "ABUELO" | "OTRO";
+  autoriza_salidas_terreno: boolean;
+  fecha_autorizacion?: string;
+};
+export type BeneficiarioAltaResult = {
+  beneficiario: { id: number; persona: number };
+  apoderado: { id: number; persona: number };
+  apoderado_beneficiario: { id: number };
+  unidad: number;
+  rama_actual: number;
+};
+export type BeneficiarioAltaMeta = {
+  warnings?: { code: string; message: string }[];
+};
+export type ApoderadoAltaOption = {
+  id: number;
+  nombre_completo: string;
+};
+export type BeneficiarioExistenteAltaPayload = {
+  unidad: number;
+  beneficiario: Omit<BeneficiarioAltaPayload["beneficiario"], "unidad">;
+  apoderado: number;
+  parentesco: BeneficiarioAltaPayload["parentesco"];
+  autoriza_salidas_terreno: boolean;
+  fecha_autorizacion?: string;
+};
+export type BeneficiarioExistenteAltaResult = BeneficiarioAltaResult;
+
 export type PersonasQueryParams = ListQueryParams;
 export type AdultosQueryParams = ListQueryParams & {
   rol_principal?: string;
@@ -166,6 +218,33 @@ export const getBeneficiario = (id: number) =>
   getDetail<BeneficiarioDetail>(`/personas/beneficiarios/${id}/`);
 export const getApoderado = (id: number) =>
   getDetail<ApoderadoDetail>(`/personas/apoderados/${id}/`);
+
+export async function createBeneficiarioAlta(payload: BeneficiarioAltaPayload) {
+  const { data } = await httpClient.post<
+    ApiSuccess<BeneficiarioAltaResult, BeneficiarioAltaMeta>
+  >("/personas/altas/beneficiario/", payload);
+  return data;
+}
+
+export async function getApoderadosAlta(params: {
+  unidad_id: number;
+  search?: string;
+  page?: number;
+}) {
+  const { data } = await httpClient.get<
+    ApiSuccess<ApoderadoAltaOption[], PaginatedMeta>
+  >("/personas/opciones/apoderados-alta/", { params });
+  return data;
+}
+
+export async function createBeneficiarioConApoderadoExistente(
+  payload: BeneficiarioExistenteAltaPayload,
+) {
+  const { data } = await httpClient.post<
+    ApiSuccess<BeneficiarioExistenteAltaResult, BeneficiarioAltaMeta>
+  >("/personas/altas/beneficiario/apoderado-existente/", payload);
+  return data;
+}
 
 function asFormData(values: Record<string, unknown>) {
   const form = new FormData();

@@ -1,7 +1,8 @@
 from django.db.models import Q
+from django.utils import timezone
 
 from organizacion.models import GrupoScout
-from personas.models import Adulto, Apoderado, Beneficiario, Persona, RegistroProgresionScout
+from personas.models import Adulto, Apoderado, Beneficiario, EstadoPersona, Persona, RegistroProgresionScout
 from unidades.models import AdultoUnidadRol, EstadoUnidad, RolAdultoUnidad, Subgrupo, SubgrupoMiembro, Unidad
 
 
@@ -39,6 +40,85 @@ def get_editable_unidad_ids(user):
         .filter(rol__in=[RolAdultoUnidad.RESPONSABLE, RolAdultoUnidad.ASISTENTE])
         .values_list("unidad_id", flat=True)
     )
+
+
+def can_create_beneficiario_alta(user, unidad: Unidad, *, eligible_unit_ids=None) -> bool:
+    """Creation authority for the composed beneficiary/guardian alta.
+
+    Kept here so both HTTP views and transactional services use the same rule.
+    The unit must be active; group representatives may use any unit in their
+    group, while unit staff are limited to their active assigned unit.
+    """
+    if not unidad or unidad.estado != EstadoUnidad.ACTIVA:
+        return False
+    if eligible_unit_ids is not None:
+        return unidad.pk in set(eligible_unit_ids)
+    return get_alta_beneficiario_unidades_qs(user).filter(pk=unidad.pk).exists()
+
+
+def get_apoderados_for_beneficiario_alta(user, unidad: Unidad, *, eligible_unit_ids=None):
+    """Return guardians eligible for a new beneficiary in ``unidad``.
+
+    This is intentionally a write-scope query, rather than the broader guardian
+    read queryset: being visible as one's own guardian must not grant authority
+    to select that guardian (or any other guardian).
+    """
+    if not unidad or not can_create_beneficiario_alta(user, unidad, eligible_unit_ids=eligible_unit_ids):
+        return Apoderado.objects.none()
+    eligible_units = (
+        get_alta_beneficiario_unidades_qs(user)
+        if eligible_unit_ids is None
+        else Unidad.objects.filter(pk__in=eligible_unit_ids, estado=EstadoUnidad.ACTIVA)
+    ).filter(grupo_id=unidad.grupo_id)
+    today = timezone.localdate()
+    try:
+        adult_cutoff = today.replace(year=today.year - 18)
+    except ValueError:  # February 29 on a non-leap target year.
+        adult_cutoff = today.replace(year=today.year - 18, day=28)
+    return Apoderado.objects.filter(
+        persona__estado=EstadoPersona.ACTIVO,
+        persona__fecha_nacimiento__lte=adult_cutoff,
+        relaciones_beneficiarios__beneficiario__persona__estado=EstadoPersona.ACTIVO,
+        relaciones_beneficiarios__beneficiario__unidad__estado=EstadoUnidad.ACTIVA,
+        relaciones_beneficiarios__beneficiario__unidad__in=eligible_units,
+    ).distinct()
+
+
+def can_select_apoderado_for_beneficiario_alta(user, unidad: Unidad, apoderado: Apoderado, *, eligible_unit_ids=None) -> bool:
+    return get_apoderados_for_beneficiario_alta(
+        user, unidad, eligible_unit_ids=eligible_unit_ids
+    ).filter(pk=apoderado.pk).exists()
+
+
+def get_alta_beneficiario_unidades_qs(user):
+    """Units where the actor may perform the composed beneficiary alta.
+
+    This intentionally does not reuse the broader read/structural scope helpers:
+    the alta requires an active person, an adult profile, and a valid certificate
+    for every non-staff authority path.
+    """
+    active_units = Unidad.objects.filter(estado=EstadoUnidad.ACTIVA)
+    if is_full_access(user):
+        return active_units
+
+    persona = get_user_persona(user)
+    adulto = getattr(persona, "adulto", None) if persona else None
+    if (
+        not persona
+        or persona.estado != EstadoPersona.ACTIVO
+        or not adulto
+        or not adulto.certificado_inhabilidades
+        or adulto.certificado_vigencia_hasta < timezone.localdate()
+    ):
+        return Unidad.objects.none()
+
+    responsible_groups = adulto.consejos_de_grupo.values("grupo_id")
+    assigned_units = AdultoUnidadRol.objects.filter(
+        adulto=adulto,
+        rol__in=[RolAdultoUnidad.RESPONSABLE, RolAdultoUnidad.ASISTENTE],
+        unidad__estado=EstadoUnidad.ACTIVA,
+    ).values("unidad_id")
+    return active_units.filter(Q(grupo_id__in=responsible_groups) | Q(pk__in=assigned_units)).distinct()
 
 
 def get_accessible_grupos_qs(user):

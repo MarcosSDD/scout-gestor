@@ -10,11 +10,14 @@ import {
   getBeneficiarios,
   getPersona,
   getPersonas,
+  getApoderadosAlta,
   type AdultosQueryParams,
   type ApoderadosQueryParams,
   type BeneficiariosQueryParams,
   type PersonasQueryParams,
 } from "../../api/personasApi";
+import { getBeneficiarioAltaUnidadOptions } from "../../api/unidadesApi";
+import { personasQueryKeys } from "./personasQueryKeys";
 
 function listQuery<T>(key: readonly unknown[], request: () => Promise<T>) {
   return {
@@ -50,6 +53,37 @@ export const useApoderadosQuery = (params: ApoderadosQueryParams) =>
       getApoderados(params),
     ),
   );
+
+/** Dedicated endpoint returns only units authorized for this composed operation. */
+export const useBeneficiarioAltaUnidadesQuery = () =>
+  useQuery({
+    queryKey: personasQueryKeys.altaUnidades,
+    queryFn: async () => {
+      try {
+        return await getBeneficiarioAltaUnidadOptions();
+      } catch (error) {
+        throw toApiError(error);
+      }
+    },
+  });
+
+export const useBeneficiarioAltaApoderadosQuery = (
+  unidadId: number,
+  search: string,
+  page: number,
+) =>
+  useQuery({
+    queryKey: personasQueryKeys.altaApoderados({ unidad_id: unidadId, search, page }),
+    enabled: unidadId > 0,
+    placeholderData: keepPreviousData,
+    queryFn: async () => {
+      try {
+        return await getApoderadosAlta({ unidad_id: unidadId, search: search || undefined, page });
+      } catch (error) {
+        throw toApiError(error);
+      }
+    },
+  });
 
 function detailQuery<T>(key: readonly unknown[], request: () => Promise<T>) {
   return {

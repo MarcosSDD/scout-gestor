@@ -25,6 +25,7 @@ from personas.models import (
     ApoderadoBeneficiario,
     AreaDesarrollo,
     Beneficiario,
+    EstadoPersona,
     Parentesco,
     Persona,
     RegistroProgresionScout,
@@ -33,6 +34,7 @@ from personas.models import (
     TipoRegistroProgresion,
 )
 from unidades.models import AdultoUnidadRol, RolAdultoUnidad, Subgrupo, SubgrupoMiembro, Unidad
+from api.v1.personas.serializers import AltaBeneficiarioConApoderadoSerializer
 
 
 class SecurityConfigurationTests(SimpleTestCase):
@@ -561,6 +563,17 @@ class PersonasUnidadesApiTests(APITestCase):
         payload.update(kwargs)
         return payload
 
+    def _create_persona_fixture(self, **kwargs):
+        return Persona.objects.create(**self._persona_payload(**kwargs))
+
+    def _create_beneficiario_fixture(self, persona, *, fecha_ingreso="2024-01-01"):
+        return Beneficiario.objects.create(
+            persona=persona,
+            rama_actual=self.rama,
+            unidad=self.unidad,
+            fecha_ingreso=fecha_ingreso,
+        )
+
     def _foto_png(self, name="foto.png"):
         image = Image.new("RGB", (1, 1), color="white")
         buffer = BytesIO()
@@ -574,6 +587,53 @@ class PersonasUnidadesApiTests(APITestCase):
         writer.add_blank_page(width=72, height=72)
         writer.write(buffer)
         return SimpleUploadedFile(name, buffer.getvalue(), content_type="application/pdf")
+
+    def _create_alta_actor(
+        self,
+        *,
+        username,
+        rut,
+        estado=EstadoPersona.ACTIVO,
+        certificado_dias=30,
+        rol=None,
+        responsable_grupo=False,
+    ):
+        user = get_user_model().objects.create_user(
+            username=username,
+            email=f"{username}@scouts.cl",
+            password="testpass123",
+        )
+        persona = Persona.objects.create(
+            usuario=user,
+            rut=rut,
+            nombres=username,
+            apellidos="Alta",
+            fecha_nacimiento="1980-01-01",
+            sexo=SexoPersona.MASCULINO,
+            direccion="Direccion",
+            telefono="123",
+            email=f"{username}@scouts.cl",
+            estado=estado,
+        )
+        adulto = Adulto.objects.create(
+            persona=persona,
+            rol_principal=RolAdulto.DIRIGENTE,
+            certificado_inhabilidades=self._certificado_pdf(f"{username}.pdf"),
+            certificado_vigencia_hasta=timezone.localdate() + timezone.timedelta(days=certificado_dias),
+        )
+        if rol:
+            AdultoUnidadRol.objects.create(unidad=self.unidad, adulto=adulto, rol=rol)
+        if responsable_grupo:
+            ConsejoGrupo.objects.update_or_create(
+                grupo=self.grupo,
+                defaults={"responsable_grupo": adulto},
+            )
+        return user
+
+    def _alta_options_ids(self):
+        response = self.client.get(reverse("v1:unidades-opciones-altas-beneficiario"))
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        return {item["id"] for item in response.data["data"]}
 
     def test_personas_y_unidades_requieren_autenticacion(self):
         personas_response = self.client.get(reverse("v1:personas-list"))
@@ -601,18 +661,7 @@ class PersonasUnidadesApiTests(APITestCase):
         self._authenticate()
 
         create_response = self.client.post(reverse("v1:personas-list"), self._persona_payload(), format="json")
-        self.assertEqual(create_response.status_code, status.HTTP_201_CREATED)
-        persona_id = create_response.data["data"]["id"]
-        self.assertEqual(create_response.data["data"]["rut"], "12345678-5")
-
-        patch_response = self.client.patch(
-            reverse("v1:personas-detail", kwargs={"pk": persona_id}),
-            {"estado": "INACTIVO"},
-            format="json",
-        )
-        self.assertEqual(patch_response.status_code, status.HTTP_403_FORBIDDEN)
-        persona = Persona.objects.get(pk=persona_id)
-        self.assertEqual(persona.estado, "ACTIVO")
+        self.assertEqual(create_response.status_code, status.HTTP_405_METHOD_NOT_ALLOWED)
 
     def test_persona_create_con_foto(self):
         self._authenticate()
@@ -620,15 +669,11 @@ class PersonasUnidadesApiTests(APITestCase):
 
         response = self.client.post(reverse("v1:personas-list"), payload, format="multipart")
 
-        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
-        self.assertTrue(response.data["success"])
-        self.assertNotIn("foto", response.data["data"])
-        self.assertTrue(response.data["data"]["foto_disponible"])
+        self.assertEqual(response.status_code, status.HTTP_405_METHOD_NOT_ALLOWED)
 
     def test_persona_patch_actualiza_foto(self):
         self._authenticate()
-        create_response = self.client.post(reverse("v1:personas-list"), self._persona_payload(), format="json")
-        persona_id = create_response.data["data"]["id"]
+        persona_id = self._create_persona_fixture().id
 
         response = self.client.patch(
             reverse("v1:personas-detail", kwargs={"pk": persona_id}),
@@ -647,17 +692,11 @@ class PersonasUnidadesApiTests(APITestCase):
 
         response = self.client.post(reverse("v1:personas-list"), payload, format="multipart")
 
-        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertIn("foto", str(response.data["error"]["details"]).lower())
+        self.assertEqual(response.status_code, status.HTTP_405_METHOD_NOT_ALLOWED)
 
     def test_adulto_create_falla_si_certificado_vencido(self):
         self._authenticate()
-        persona_response = self.client.post(
-            reverse("v1:personas-list"),
-            self._persona_payload(rut="11.111.111-1", email="adulto.stage4@scouts.cl"),
-            format="json",
-        )
-        persona_id = persona_response.data["data"]["id"]
+        persona_id = self._create_persona_fixture(rut="11.111.111-1", email="adulto.stage4@scouts.cl").id
 
         response = self.client.post(
             reverse("v1:adultos-list"),
@@ -699,46 +738,21 @@ class PersonasUnidadesApiTests(APITestCase):
     def test_apoderado_beneficiario_valida_fecha_autorizacion(self):
         self._authenticate()
 
-        persona_benef_response = self.client.post(
-            reverse("v1:personas-list"),
-            self._persona_payload(rut="22.222.222-2", email="benef.stage4@scouts.cl"),
-            format="json",
+        beneficiario = self._create_beneficiario_fixture(
+            self._create_persona_fixture(rut="22.222.222-2", email="benef.stage4@scouts.cl")
         )
-        persona_benef_id = persona_benef_response.data["data"]["id"]
-        beneficiario_response = self.client.post(
-            reverse("v1:beneficiarios-list"),
-            {
-                "persona": persona_benef_id,
-                "rama_actual": self.rama.id,
-                "unidad": self.unidad.id,
-                "fecha_ingreso": "2024-01-01",
-            },
-            format="json",
+        apoderado = Apoderado.objects.create(
+            persona=self._create_persona_fixture(
+                rut="33.333.333-3", email="apod.stage4@scouts.cl", sexo=SexoPersona.FEMENINO,
+                fecha_nacimiento="1980-01-01",
+            )
         )
-        beneficiario_id = beneficiario_response.data["data"]["id"]
-
-        persona_apod_response = self.client.post(
-            reverse("v1:personas-list"),
-            self._persona_payload(rut="33.333.333-3", email="apod.stage4@scouts.cl", sexo=SexoPersona.FEMENINO),
-            format="json",
-        )
-        persona_apod_id = persona_apod_response.data["data"]["id"]
-        apoderado_response = self.client.post(
-            reverse("v1:apoderados-list"),
-            {
-                "persona": persona_apod_id,
-                "es_miembro_comite": False,
-                "rol_comite": "",
-            },
-            format="json",
-        )
-        apoderado_id = apoderado_response.data["data"]["id"]
 
         response = self.client.post(
             reverse("v1:apoderados-beneficiarios-list"),
             {
-                "apoderado": apoderado_id,
-                "beneficiario": beneficiario_id,
+                "apoderado": apoderado.id,
+                "beneficiario": beneficiario.id,
                 "parentesco": Parentesco.MADRE,
                 "autoriza_salidas_terreno": True,
                 "fecha_autorizacion": None,
@@ -764,22 +778,9 @@ class PersonasUnidadesApiTests(APITestCase):
 
     def test_progresion_create_y_filtra_por_beneficiario_area_y_tipo(self):
         self._authenticate()
-        persona_response = self.client.post(
-            reverse("v1:personas-list"),
-            self._persona_payload(rut="99.999.999-9", email="progresion.stage4@scouts.cl"),
-            format="json",
-        )
-        beneficiario_response = self.client.post(
-            reverse("v1:beneficiarios-list"),
-            {
-                "persona": persona_response.data["data"]["id"],
-                "rama_actual": self.rama.id,
-                "unidad": self.unidad.id,
-                "fecha_ingreso": "2024-01-01",
-            },
-            format="json",
-        )
-        beneficiario_id = beneficiario_response.data["data"]["id"]
+        beneficiario_id = self._create_beneficiario_fixture(
+            self._create_persona_fixture(rut="99.999.999-9", email="progresion.stage4@scouts.cl")
+        ).id
         area = AreaDesarrollo.objects.get(codigo="CREATIVIDAD")
 
         create_response = self.client.post(
@@ -806,22 +807,9 @@ class PersonasUnidadesApiTests(APITestCase):
 
     def test_progresion_requiere_area_y_no_permite_fecha_futura(self):
         self._authenticate()
-        persona_response = self.client.post(
-            reverse("v1:personas-list"),
-            self._persona_payload(rut="10.000.005-9", email="progresion-error.stage4@scouts.cl"),
-            format="json",
-        )
-        beneficiario_response = self.client.post(
-            reverse("v1:beneficiarios-list"),
-            {
-                "persona": persona_response.data["data"]["id"],
-                "rama_actual": self.rama.id,
-                "unidad": self.unidad.id,
-                "fecha_ingreso": "2024-01-01",
-            },
-            format="json",
-        )
-        beneficiario_id = beneficiario_response.data["data"]["id"]
+        beneficiario_id = self._create_beneficiario_fixture(
+            self._create_persona_fixture(rut="10.000.005-9", email="progresion-error.stage4@scouts.cl")
+        ).id
 
         sin_area_response = self.client.post(
             reverse("v1:progresiones-list"),
@@ -855,12 +843,9 @@ class PersonasUnidadesApiTests(APITestCase):
     def test_unidades_adulto_rol_respeta_regla_composicion(self):
         self._authenticate()
 
-        persona_response = self.client.post(
-            reverse("v1:personas-list"),
-            self._persona_payload(rut="44.444.444-4", email="adulta.stage4@scouts.cl", sexo=SexoPersona.FEMENINO),
-            format="json",
-        )
-        persona_id = persona_response.data["data"]["id"]
+        persona_id = self._create_persona_fixture(
+            rut="44.444.444-4", email="adulta.stage4@scouts.cl", sexo=SexoPersona.FEMENINO,
+        ).id
 
         adulto_response = self.client.post(
             reverse("v1:adultos-list"),
@@ -890,23 +875,9 @@ class PersonasUnidadesApiTests(APITestCase):
     def test_subgrupo_y_miembro_crud_base(self):
         self._authenticate()
 
-        persona_response = self.client.post(
-            reverse("v1:personas-list"),
-            self._persona_payload(rut="55.555.555-5", email="subgrupo.stage4@scouts.cl"),
-            format="json",
-        )
-        persona_id = persona_response.data["data"]["id"]
-        beneficiario_response = self.client.post(
-            reverse("v1:beneficiarios-list"),
-            {
-                "persona": persona_id,
-                "rama_actual": self.rama.id,
-                "unidad": self.unidad.id,
-                "fecha_ingreso": "2024-01-01",
-            },
-            format="json",
-        )
-        beneficiario_id = beneficiario_response.data["data"]["id"]
+        beneficiario_id = self._create_beneficiario_fixture(
+            self._create_persona_fixture(rut="55.555.555-5", email="subgrupo.stage4@scouts.cl")
+        ).id
 
         subgrupo_response = self.client.post(
             reverse("v1:subgrupos-list"),
@@ -939,23 +910,10 @@ class PersonasUnidadesApiTests(APITestCase):
     def test_beneficiario_no_puede_crearse_como_adulto_dirigente(self):
         self._authenticate()
 
-        persona_response = self.client.post(
-            reverse("v1:personas-list"),
-            self._persona_payload(rut="66.666.666-6", email="ben-dirigente@scouts.cl", fecha_nacimiento="2000-01-01"),
-            format="json",
-        )
-        persona_id = persona_response.data["data"]["id"]
-
-        self.client.post(
-            reverse("v1:beneficiarios-list"),
-            {
-                "persona": persona_id,
-                "rama_actual": self.rama.id,
-                "unidad": self.unidad.id,
-                "fecha_ingreso": "2024-01-01",
-            },
-            format="json",
-        )
+        persona_id = self._create_persona_fixture(
+            rut="66.666.666-6", email="ben-dirigente@scouts.cl", fecha_nacimiento="2000-01-01",
+        ).id
+        self._create_beneficiario_fixture(Persona.objects.get(pk=persona_id))
 
         adulto_response = self.client.post(
             reverse("v1:adultos-list"),
@@ -974,12 +932,9 @@ class PersonasUnidadesApiTests(APITestCase):
     def test_adulto_con_rol_apoderado_crea_apoderado_automaticamente(self):
         self._authenticate()
 
-        persona_response = self.client.post(
-            reverse("v1:personas-list"),
-            self._persona_payload(rut="77.777.777-7", email="adulto-apoderado@scouts.cl", sexo=SexoPersona.FEMENINO),
-            format="json",
-        )
-        persona_id = persona_response.data["data"]["id"]
+        persona_id = self._create_persona_fixture(
+            rut="77.777.777-7", email="adulto-apoderado@scouts.cl", sexo=SexoPersona.FEMENINO,
+        ).id
 
         adulto_response = self.client.post(
             reverse("v1:adultos-list"),
@@ -1002,12 +957,9 @@ class PersonasUnidadesApiTests(APITestCase):
     def test_actualizar_adulto_a_rol_apoderado_lo_agrega_a_listado_apoderados(self):
         self._authenticate()
 
-        persona_response = self.client.post(
-            reverse("v1:personas-list"),
-            self._persona_payload(rut="88.888.888-8", email="adulto-update-apoderado@scouts.cl"),
-            format="json",
-        )
-        persona_id = persona_response.data["data"]["id"]
+        persona_id = self._create_persona_fixture(
+            rut="88.888.888-8", email="adulto-update-apoderado@scouts.cl",
+        ).id
 
         adulto_response = self.client.post(
             reverse("v1:adultos-list"),
@@ -1032,6 +984,532 @@ class PersonasUnidadesApiTests(APITestCase):
         self.assertEqual(apoderados_response.status_code, status.HTTP_200_OK)
         persona_ids = {item["persona"] for item in apoderados_response.data["data"]}
         self.assertIn(persona_id, persona_ids)
+
+    def _alta_payload(self, *, child_rut="22.222.222-2", guardian_rut="33.333.333-3", child_birth="2010-01-01"):
+        return {
+            "unidad": self.unidad.id,
+            "beneficiario": {
+                "rut": child_rut,
+                "nombres": "Beneficiario",
+                "apellidos": "Alta",
+                "fecha_nacimiento": child_birth,
+                "sexo": SexoPersona.MASCULINO,
+                "direccion": "Direccion",
+                "telefono": "123",
+                "email": "beneficiario.alta@example.test",
+                "fecha_ingreso": "2026-01-01",
+            },
+            "apoderado": {
+                "rut": guardian_rut,
+                "nombres": "Apoderado",
+                "apellidos": "Alta",
+                "fecha_nacimiento": "1980-01-01",
+                "sexo": SexoPersona.FEMENINO,
+                "direccion": "Direccion",
+                "telefono": "456",
+                "email": "apoderado.alta@example.test",
+            },
+            "parentesco": Parentesco.MADRE,
+        }
+
+    def test_alta_compuesta_crea_relacion_y_advierte_edad_fuera_de_rama(self):
+        self._authenticate()
+        response = self.client.post(
+            reverse("v1:personas-alta-beneficiario"), self._alta_payload(), format="json"
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(response.data["data"]["rama_actual"], self.rama.id)
+        self.assertEqual(response.data["meta"]["warnings"][0]["code"], "EDAD_FUERA_RAMA")
+        self.assertEqual(Beneficiario.objects.count(), 1)
+        self.assertEqual(Apoderado.objects.count(), 1)
+        self.assertEqual(ApoderadoBeneficiario.objects.count(), 1)
+        self.assertEqual(Beneficiario.objects.get().rama_actual_id, self.rama.id)
+        self.assertIsNone(Persona.objects.get(rut="22222222-2").usuario_id)
+        self.assertEqual(GrupoScout.objects.get(pk=self.grupo.pk).minimo_miembros_calculado, 1)
+
+    def test_alta_compuesta_es_409_sin_revelar_rut_duplicado(self):
+        self._authenticate()
+        first = self.client.post(
+            reverse("v1:personas-alta-beneficiario"), self._alta_payload(), format="json"
+        )
+        self.assertEqual(first.status_code, status.HTTP_201_CREATED)
+        response = self.client.post(
+            reverse("v1:personas-alta-beneficiario"),
+            self._alta_payload(child_rut="44.444.444-4", guardian_rut="22.222.222-2"),
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_409_CONFLICT)
+        self.assertEqual(response.data["error"]["message"], "No se pudo completar el alta")
+        self.assertNotIn("Beneficiario", str(response.data))
+        self.assertEqual(Persona.objects.count(), 3)
+
+    def test_alta_y_opciones_requieren_autenticacion_explicita(self):
+        self.client.logout()
+        payload = self._alta_payload()
+
+        alta = self.client.post(reverse("v1:personas-alta-beneficiario"), payload, format="json")
+        opciones = self.client.get(reverse("v1:unidades-opciones-altas-beneficiario"))
+
+        self.assertEqual(alta.status_code, status.HTTP_401_UNAUTHORIZED)
+        self.assertEqual(opciones.status_code, status.HTTP_401_UNAUTHORIZED)
+
+    def test_alta_y_opciones_no_permiten_post_genericos_ni_exponen_unidades_inactivas(self):
+        self._authenticate()
+        self.unidad.estado = "INACTIVA"
+        self.unidad.save(update_fields=["estado"])
+
+        alta = self.client.post(reverse("v1:personas-list"), self._persona_payload(), format="json")
+        beneficiario = self.client.post(
+            reverse("v1:beneficiarios-list"), {"persona": 1, "unidad": self.unidad.id}, format="json"
+        )
+        opciones = self.client.get(reverse("v1:unidades-opciones-altas-beneficiario"))
+
+        self.assertEqual(alta.status_code, status.HTTP_405_METHOD_NOT_ALLOWED)
+        self.assertEqual(beneficiario.status_code, status.HTTP_405_METHOD_NOT_ALLOWED)
+        self.assertEqual(opciones.data["data"], [])
+
+    def test_servicio_revalida_autorizacion_despues_de_bloquear_unidad(self):
+        outsider = get_user_model().objects.create_user(username="alta-outsider", password="testpass123")
+        serializer = AltaBeneficiarioConApoderadoSerializer(data=self._alta_payload())
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+        from api.v1.personas.services import create_beneficiario_con_apoderado
+
+        with self.assertRaises(ValidationError):
+            create_beneficiario_con_apoderado(user=outsider, data=serializer.validated_data)
+        self.assertEqual(Beneficiario.objects.count(), 0)
+        self.assertEqual(Apoderado.objects.count(), 0)
+
+    def _assert_no_new_alta_records(self, counts):
+        self.assertEqual(Persona.objects.count(), counts["personas"])
+        self.assertEqual(Beneficiario.objects.count(), counts["beneficiarios"])
+        self.assertEqual(Apoderado.objects.count(), counts["apoderados"])
+        self.assertEqual(ApoderadoBeneficiario.objects.count(), counts["relaciones"])
+
+    def test_alta_rechaza_unidad_llena_y_no_deja_registros_parciales(self):
+        existing_persona = self._create_persona_fixture(
+            rut="77.777.777-7", email="cupo.ocupado@example.test", fecha_nacimiento="2010-01-01"
+        )
+        Beneficiario.objects.create(
+            persona=existing_persona,
+            rama_actual=self.rama,
+            unidad=self.unidad,
+            fecha_ingreso="2026-01-01",
+        )
+        self.unidad.cupo_maximo = 1
+        self.unidad.save(update_fields=["cupo_maximo"])
+        counts = {
+            "personas": Persona.objects.count(),
+            "beneficiarios": Beneficiario.objects.count(),
+            "apoderados": Apoderado.objects.count(),
+            "relaciones": ApoderadoBeneficiario.objects.count(),
+        }
+        self._authenticate()
+
+        response = self.client.post(
+            reverse("v1:personas-alta-beneficiario"),
+            self._alta_payload(child_rut="88.888.888-8", guardian_rut="99.999.999-9"),
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self._assert_no_new_alta_records(counts)
+
+    def test_alta_rechaza_composicion_incompatible_y_hace_rollback(self):
+        self.unidad.tipo_composicion = ComposicionPermitida.SOLO_MUJERES
+        self.unidad.save(update_fields=["tipo_composicion"])
+        counts = {
+            "personas": Persona.objects.count(),
+            "beneficiarios": Beneficiario.objects.count(),
+            "apoderados": Apoderado.objects.count(),
+            "relaciones": ApoderadoBeneficiario.objects.count(),
+        }
+        self._authenticate()
+
+        response = self.client.post(
+            reverse("v1:personas-alta-beneficiario"),
+            self._alta_payload(child_rut="88.888.888-8", guardian_rut="99.999.999-9"),
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self._assert_no_new_alta_records(counts)
+
+    def test_alta_hace_rollback_si_falla_la_validacion_del_apoderado(self):
+        counts = {
+            "personas": Persona.objects.count(),
+            "beneficiarios": Beneficiario.objects.count(),
+            "apoderados": Apoderado.objects.count(),
+            "relaciones": ApoderadoBeneficiario.objects.count(),
+        }
+        self._authenticate()
+
+        payload = self._alta_payload(child_rut="88.888.888-8", guardian_rut="99.999.999-9")
+        payload["apoderado"]["fecha_nacimiento"] = "2010-01-01"
+        response = self.client.post(
+            reverse("v1:personas-alta-beneficiario"), payload, format="json"
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self._assert_no_new_alta_records(counts)
+
+    def test_alta_rechaza_autorizacion_de_salida_sin_fecha_sin_crear_registros(self):
+        counts = {
+            "personas": Persona.objects.count(),
+            "beneficiarios": Beneficiario.objects.count(),
+            "apoderados": Apoderado.objects.count(),
+            "relaciones": ApoderadoBeneficiario.objects.count(),
+        }
+        payload = self._alta_payload(child_rut="88.888.888-8", guardian_rut="99.999.999-9")
+        payload["autoriza_salidas_terreno"] = True
+        self._authenticate()
+
+        response = self.client.post(reverse("v1:personas-alta-beneficiario"), payload, format="json")
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("fecha_autorizacion", str(response.data["error"]["details"]))
+        self._assert_no_new_alta_records(counts)
+
+    def test_alta_rechaza_identidades_y_estados_inyectados_sin_crear_registros(self):
+        counts = {
+            "personas": Persona.objects.count(),
+            "beneficiarios": Beneficiario.objects.count(),
+            "apoderados": Apoderado.objects.count(),
+            "relaciones": ApoderadoBeneficiario.objects.count(),
+        }
+        payload = self._alta_payload(child_rut="88.888.888-8", guardian_rut="99.999.999-9")
+        payload["beneficiario"].update(
+            {"persona": self.user.persona.id, "rama_actual": self.rama.id, "usuario": self.user.id, "estado": "INACTIVO"}
+        )
+        payload["apoderado"].update(
+            {"persona": self.user.persona.id, "usuario": self.user.id, "estado": "INACTIVO"}
+        )
+        self._authenticate()
+
+        response = self.client.post(reverse("v1:personas-alta-beneficiario"), payload, format="json")
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self._assert_no_new_alta_records(counts)
+
+    def test_alta_scope_exige_adulto_activo_certificado_vigente_y_rol_habilitante(self):
+        active_assistant = self._create_alta_actor(
+            username="alta-assistant-active",
+            rut="11.111.114-1",
+            rol=RolAdultoUnidad.ASISTENTE,
+        )
+        self.client.force_authenticate(user=active_assistant)
+        self.assertIn(self.unidad.id, self._alta_options_ids())
+        allowed = self.client.post(
+            reverse("v1:personas-alta-beneficiario"),
+            self._alta_payload(child_rut="22.222.222-2", guardian_rut="33.333.333-3"),
+            format="json",
+        )
+        self.assertEqual(allowed.status_code, status.HTTP_201_CREATED)
+
+        active_representative = self._create_alta_actor(
+            username="alta-representative-active",
+            rut="44.444.445-4",
+            responsable_grupo=True,
+        )
+        self.client.force_authenticate(user=active_representative)
+        self.assertIn(self.unidad.id, self._alta_options_ids())
+
+        inactive_representative = self._create_alta_actor(
+            username="alta-representative-inactive",
+            rut="55.555.556-5",
+            estado=EstadoPersona.INACTIVO,
+            responsable_grupo=True,
+        )
+        self.client.force_authenticate(user=inactive_representative)
+        denied = self.client.post(
+            reverse("v1:personas-alta-beneficiario"),
+            self._alta_payload(child_rut="66.666.666-6", guardian_rut="77.777.777-7"),
+            format="json",
+        )
+        self.assertEqual(denied.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertNotIn(self.unidad.id, self._alta_options_ids())
+
+        expired_responsible = self._create_alta_actor(
+            username="alta-responsible-expired",
+            rut="88.888.889-8",
+            certificado_dias=-1,
+            rol=RolAdultoUnidad.RESPONSABLE,
+        )
+        self.client.force_authenticate(user=expired_responsible)
+        denied = self.client.post(
+            reverse("v1:personas-alta-beneficiario"),
+            self._alta_payload(child_rut="99.999.999-9", guardian_rut="10.000.005-9"),
+            format="json",
+        )
+        self.assertEqual(denied.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertNotIn(self.unidad.id, self._alta_options_ids())
+
+    def test_alta_scope_deniega_apoderado_y_colaborador(self):
+        guardian_user = get_user_model().objects.create_user(
+            username="alta-guardian", email="alta-guardian@scouts.cl", password="testpass123"
+        )
+        guardian_persona = Persona.objects.create(
+            usuario=guardian_user,
+            rut="12.000.001-9",
+            nombres="Guardian",
+            apellidos="Alta",
+            fecha_nacimiento="1980-01-01",
+            sexo=SexoPersona.FEMENINO,
+            direccion="Direccion",
+            telefono="123",
+            email="alta-guardian@scouts.cl",
+        )
+        Apoderado.objects.create(persona=guardian_persona)
+
+        collaborator = self._create_alta_actor(
+            username="alta-collaborator",
+            rut="13.000.002-7",
+            rol=RolAdultoUnidad.COLABORADOR,
+        )
+        for user, child_rut, guardian_rut in (
+            (guardian_user, "22.222.222-2", "33.333.333-3"),
+            (collaborator, "44.444.444-4", "55.555.555-5"),
+        ):
+            self.client.force_authenticate(user=user)
+            denied = self.client.post(
+                reverse("v1:personas-alta-beneficiario"),
+                self._alta_payload(child_rut=child_rut, guardian_rut=guardian_rut),
+                format="json",
+            )
+            self.assertEqual(denied.status_code, status.HTTP_403_FORBIDDEN)
+            self.assertNotIn(self.unidad.id, self._alta_options_ids())
+
+    def _existing_guardian(self, *, guardian_rut="33.333.333-3", child_rut="44.444.444-4", name="Guardian"):
+        guardian_person = self._create_persona_fixture(
+            rut=guardian_rut, nombres=name, apellidos="Existente", fecha_nacimiento="1980-01-01",
+            sexo=SexoPersona.FEMENINO, email=f"{name.lower()}@example.test",
+        )
+        guardian = Apoderado.objects.create(persona=guardian_person)
+        child_person = self._create_persona_fixture(
+            rut=child_rut, nombres="Relacion", apellidos="Activa", fecha_nacimiento="2012-01-01",
+            email=f"{child_rut.replace('.', '').replace('-', '')}@example.test",
+        )
+        child = self._create_beneficiario_fixture(child_person)
+        ApoderadoBeneficiario.objects.create(apoderado=guardian, beneficiario=child, parentesco=Parentesco.MADRE)
+        return guardian
+
+    def _valid_rut(self, number):
+        digits = str(number)
+        total = sum(int(digit) * (2 + index % 6) for index, digit in enumerate(reversed(digits)))
+        remainder = 11 - (total % 11)
+        check = "0" if remainder == 11 else "K" if remainder == 10 else str(remainder)
+        return f"{digits[:2]}.{digits[2:5]}.{digits[5:]}-{check}"
+
+    def _existing_alta_payload(self, guardian_id, *, child_rut="55.555.555-5"):
+        payload = self._alta_payload(child_rut=child_rut)
+        payload["apoderado"] = guardian_id
+        return payload
+
+    def test_vs02_alta_existente_crea_solo_beneficiario_y_no_muta_guardian(self):
+        guardian = self._existing_guardian()
+        before = {
+            "persona": guardian.persona_id,
+            "nombre": guardian.persona.nombres,
+            "telefono": guardian.persona.telefono,
+            "relaciones": guardian.relaciones_beneficiarios.count(),
+        }
+        self._authenticate()
+
+        response = self.client.post(
+            reverse("v1:personas-alta-beneficiario-apoderado-existente"),
+            self._existing_alta_payload(guardian.id), format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(Apoderado.objects.get(pk=guardian.pk).persona_id, before["persona"])
+        self.assertEqual(Persona.objects.get(pk=guardian.persona_id).nombres, before["nombre"])
+        self.assertEqual(Persona.objects.get(pk=guardian.persona_id).telefono, before["telefono"])
+        self.assertEqual(guardian.relaciones_beneficiarios.count(), before["relaciones"] + 1)
+        self.assertEqual(Beneficiario.objects.filter(persona__rut="55555555-5").count(), 1)
+
+    def test_vs02_opciones_exige_unidad_id_y_no_expone_pii(self):
+        guardian = self._existing_guardian()
+        self._authenticate()
+
+        missing = self.client.get(reverse("v1:personas-opciones-apoderados-alta"))
+        wrong_alias = self.client.get(reverse("v1:personas-opciones-apoderados-alta"), {"unit_id": self.unidad.id})
+        response = self.client.get(
+            reverse("v1:personas-opciones-apoderados-alta"),
+            {"unidad_id": self.unidad.id, "search": "Guardian"},
+        )
+
+        self.assertEqual(missing.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(wrong_alias.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["data"][0]["id"], guardian.id)
+        self.assertEqual(response.data["data"][0]["nombre_completo"], "Guardian Existente")
+        self.assertEqual(set(response.data["data"][0]), {"id", "nombre_completo"})
+        self.assertNotIn("rut", str(response.data))
+        self.assertNotIn("telefono", str(response.data))
+
+    def test_vs02_opciones_pagina_y_busca_solo_nombre(self):
+        for index in range(21):
+            guardian = self._existing_guardian(
+                guardian_rut=self._valid_rut(10000000 + index),
+                child_rut=self._valid_rut(20000000 + index),
+                name=f"Guardian{index:02d}",
+            )
+            guardian.persona.email = f"unique-{index}@example.test"
+            guardian.persona.save(update_fields=["email"])
+        self._authenticate()
+
+        first = self.client.get(reverse("v1:personas-opciones-apoderados-alta"), {"unidad_id": self.unidad.id})
+        searched = self.client.get(
+            reverse("v1:personas-opciones-apoderados-alta"),
+            {"unidad_id": self.unidad.id, "search": "Guardian20"},
+        )
+
+        self.assertEqual(first.status_code, status.HTTP_200_OK)
+        self.assertEqual(first.data["meta"]["count"], 21)
+        self.assertEqual(len(first.data["data"]), 20)
+        self.assertEqual(searched.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(searched.data["data"]), 1)
+        self.assertEqual(searched.data["data"][0]["nombre_completo"], "Guardian20 Existente")
+
+    def test_vs02_deniega_guardian_propio_colaborador_y_relacion_fuera_de_unidad(self):
+        own_guardian = self._existing_guardian(guardian_rut="66.666.666-6", child_rut="77.777.777-7")
+        guardian_user = get_user_model().objects.create_user(
+            username="vs02-own-guardian", email="vs02-own@example.test", password="testpass123"
+        )
+        own_guardian.persona.usuario = guardian_user
+        own_guardian.persona.email = guardian_user.email
+        own_guardian.persona.save(update_fields=["usuario", "email"])
+        collaborator = self._create_alta_actor(
+            username="vs02-collaborator", rut="88.888.888-8", rol=RolAdultoUnidad.COLABORADOR,
+        )
+        self.client.force_authenticate(user=guardian_user)
+        own = self.client.post(
+            reverse("v1:personas-alta-beneficiario-apoderado-existente"),
+            self._existing_alta_payload(own_guardian.id, child_rut="99.999.999-9"), format="json",
+        )
+        self.client.force_authenticate(user=collaborator)
+        collaborator_response = self.client.post(
+            reverse("v1:personas-alta-beneficiario-apoderado-existente"),
+            self._existing_alta_payload(own_guardian.id, child_rut="10.000.005-9"), format="json",
+        )
+
+        self.assertEqual(own.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(collaborator_response.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_vs02_deniega_guardian_inactivo_y_relacion_inactiva(self):
+        inactive_guardian = self._existing_guardian(guardian_rut="10.000.006-7", child_rut="10.000.007-5")
+        inactive_guardian.persona.estado = EstadoPersona.INACTIVO
+        inactive_guardian.persona.save(update_fields=["estado"])
+        inactive_relation_guardian = self._existing_guardian(
+            guardian_rut="10.000.008-3", child_rut="10.000.009-1", name="RelationInactive"
+        )
+        relation = inactive_relation_guardian.relaciones_beneficiarios.get()
+        relation.beneficiario.persona.estado = EstadoPersona.INACTIVO
+        relation.beneficiario.persona.save(update_fields=["estado"])
+        self._authenticate()
+
+        inactive = self.client.post(
+            reverse("v1:personas-alta-beneficiario-apoderado-existente"),
+            self._existing_alta_payload(inactive_guardian.id), format="json",
+        )
+        relation_inactive = self.client.post(
+            reverse("v1:personas-alta-beneficiario-apoderado-existente"),
+            self._existing_alta_payload(inactive_relation_guardian.id, child_rut="99.999.999-9"), format="json",
+        )
+
+        self.assertEqual(inactive.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(relation_inactive.status_code, status.HTTP_403_FORBIDDEN)
+
+        underage_guardian = self._existing_guardian(
+            guardian_rut="10.000.016-7", child_rut="10.000.017-5", name="Underage"
+        )
+        underage_guardian.persona.fecha_nacimiento = "2010-01-01"
+        underage_guardian.persona.save(update_fields=["fecha_nacimiento"])
+        underage = self.client.post(
+            reverse("v1:personas-alta-beneficiario-apoderado-existente"),
+            self._existing_alta_payload(underage_guardian.id, child_rut="88.888.888-8"), format="json",
+        )
+        self.assertEqual(underage.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_vs02_asistente_y_representante_permitidos_y_otra_unidad_del_mismo_grupo_no(self):
+        guardian = self._existing_guardian()
+        other_unit = Unidad.objects.create(grupo=self.grupo, rama=self.rama, nombre="Unidad Fuera VS02")
+        related_beneficiary = guardian.relaciones_beneficiarios.get().beneficiario
+        related_beneficiary.unidad = other_unit
+        related_beneficiary.rama_actual = other_unit.rama
+        related_beneficiary.save(update_fields=["unidad", "rama_actual"])
+
+        assistant = self._create_alta_actor(
+            username="vs02-assistant", rut=self._valid_rut(10000012), rol=RolAdultoUnidad.ASISTENTE,
+        )
+        self.client.force_authenticate(user=assistant)
+        outside_unit = self.client.post(
+            reverse("v1:personas-alta-beneficiario-apoderado-existente"),
+            self._existing_alta_payload(guardian.id), format="json",
+        )
+        self.assertEqual(outside_unit.status_code, status.HTTP_403_FORBIDDEN)
+
+        related_beneficiary.unidad = self.unidad
+        related_beneficiary.rama_actual = self.unidad.rama
+        related_beneficiary.save(update_fields=["unidad", "rama_actual"])
+        assistant_allowed = self.client.post(
+            reverse("v1:personas-alta-beneficiario-apoderado-existente"),
+            self._existing_alta_payload(guardian.id, child_rut=self._valid_rut(10000013)), format="json",
+        )
+        self.assertEqual(assistant_allowed.status_code, status.HTTP_201_CREATED)
+
+        representative = self._create_alta_actor(
+            username="vs02-representative", rut=self._valid_rut(10000014), responsable_grupo=True,
+        )
+        self.client.force_authenticate(user=representative)
+        representative_allowed = self.client.post(
+            reverse("v1:personas-alta-beneficiario-apoderado-existente"),
+            self._existing_alta_payload(guardian.id, child_rut=self._valid_rut(10000015)), format="json",
+        )
+        self.assertEqual(representative_allowed.status_code, status.HTTP_201_CREATED)
+
+    def test_vs02_payload_estricto_duplicado_privado_y_rollback_por_cupo(self):
+        guardian = self._existing_guardian()
+        self._authenticate()
+        strict = self._existing_alta_payload(guardian.id)
+        strict["estado"] = "INACTIVO"
+        rejected = self.client.post(
+            reverse("v1:personas-alta-beneficiario-apoderado-existente"), strict, format="json"
+        )
+        self.assertEqual(rejected.status_code, status.HTTP_400_BAD_REQUEST)
+
+        duplicate = self.client.post(
+            reverse("v1:personas-alta-beneficiario-apoderado-existente"),
+            self._existing_alta_payload(guardian.id, child_rut="44.444.444-4"), format="json",
+        )
+        self.assertEqual(duplicate.status_code, status.HTTP_409_CONFLICT)
+        self.assertNotIn("Guardian", str(duplicate.data))
+
+        self.unidad.cupo_maximo = 1
+        self.unidad.save(update_fields=["cupo_maximo"])
+        before = Persona.objects.count()
+        full = self.client.post(
+            reverse("v1:personas-alta-beneficiario-apoderado-existente"),
+            self._existing_alta_payload(guardian.id, child_rut="10.000.011-5"), format="json",
+        )
+        self.assertEqual(full.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(Persona.objects.count(), before)
+
+    def test_vs02_rechaza_composicion_incompatible_sin_registros_parciales(self):
+        guardian = self._existing_guardian()
+        self.unidad.tipo_composicion = ComposicionPermitida.SOLO_MUJERES
+        self.unidad.save(update_fields=["tipo_composicion"])
+        self._authenticate()
+        before = Persona.objects.count()
+
+        response = self.client.post(
+            reverse("v1:personas-alta-beneficiario-apoderado-existente"),
+            self._existing_alta_payload(guardian.id, child_rut="10.000.019-1"), format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(Persona.objects.count(), before)
 
 
 class EstructuraJerarquiaApiTests(APITestCase):
@@ -1130,8 +1608,7 @@ class EstructuraJerarquiaApiTests(APITestCase):
             format="json",
         )
 
-        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertIn("rama_actual", str(response.data["error"]["details"]))
+        self.assertEqual(response.status_code, status.HTTP_405_METHOD_NOT_ALLOWED)
 
     def test_beneficiario_falla_por_composicion_unidad(self):
         self._authenticate()
@@ -1154,8 +1631,7 @@ class EstructuraJerarquiaApiTests(APITestCase):
             format="json",
         )
 
-        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertIn("persona", str(response.data["error"]["details"]))
+        self.assertEqual(response.status_code, status.HTTP_405_METHOD_NOT_ALLOWED)
 
     def test_subgrupo_falla_si_lider_no_pertenece_a_unidad(self):
         self._authenticate()

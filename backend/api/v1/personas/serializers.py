@@ -17,9 +17,11 @@ from personas.models import (
     Beneficiario,
     EstadoPersona,
     Persona,
+    Parentesco,
     RegistroProgresionScout,
     RolAdulto,
 )
+from unidades.models import Unidad
 
 
 class ModelValidationMixin:
@@ -576,3 +578,96 @@ class ValidarRutSerializer(serializers.Serializer):
         normalized = normalizar_rut(value)
         validar_rut(normalized)
         return normalized
+
+
+class AltaPersonaSerializer(ModelValidationMixin, serializers.ModelSerializer):
+    """Identity fields accepted by the composed beneficiary alta only."""
+
+    class Meta:
+        model = Persona
+        fields = (
+            "rut", "nombres", "apellidos", "fecha_nacimiento", "sexo",
+            "direccion", "telefono", "email",
+        )
+
+    def to_internal_value(self, data):
+        unexpected = set(data) - set(self.fields)
+        if unexpected:
+            raise serializers.ValidationError(
+                {field: "Este campo no está permitido en el alta compuesta" for field in sorted(unexpected)}
+            )
+        return super().to_internal_value(data)
+
+    def validate_rut(self, value):
+        normalized = normalizar_rut(value)
+        validar_rut(normalized)
+        return normalized
+
+
+class AltaBeneficiarioSerializer(AltaPersonaSerializer):
+    fecha_ingreso = serializers.DateField()
+
+    class Meta(AltaPersonaSerializer.Meta):
+        fields = AltaPersonaSerializer.Meta.fields + ("fecha_ingreso",)
+
+
+class AltaApoderadoSerializer(AltaPersonaSerializer):
+    pass
+
+
+class AltaBeneficiarioConApoderadoSerializer(serializers.Serializer):
+    """Strict nested input; unit is the only relationship supplied by clients."""
+
+    unidad = serializers.PrimaryKeyRelatedField(queryset=Unidad.objects.all())
+    beneficiario = AltaBeneficiarioSerializer()
+    apoderado = AltaApoderadoSerializer()
+    parentesco = serializers.ChoiceField(choices=Parentesco.choices)
+    autoriza_salidas_terreno = serializers.BooleanField(default=False)
+    fecha_autorizacion = serializers.DateField(required=False, allow_null=True)
+
+    def to_internal_value(self, data):
+        unexpected = set(data) - set(self.fields)
+        if unexpected:
+            raise serializers.ValidationError(
+                {field: "Este campo no está permitido en el alta compuesta" for field in sorted(unexpected)}
+            )
+        return super().to_internal_value(data)
+
+    def validate(self, attrs):
+        if attrs["autoriza_salidas_terreno"] and not attrs.get("fecha_autorizacion"):
+            raise serializers.ValidationError({"fecha_autorizacion": "La fecha es obligatoria cuando autoriza salidas"})
+        return attrs
+
+
+class AltaBeneficiarioConApoderadoExistenteSerializer(serializers.Serializer):
+    """Strict payload for adding a beneficiary to an existing guardian."""
+
+    unidad = serializers.PrimaryKeyRelatedField(queryset=Unidad.objects.all())
+    beneficiario = AltaBeneficiarioSerializer()
+    # Keep lookup out of serializer validation so an unavailable ID has the
+    # same generic authorization response as an existing out-of-scope ID.
+    apoderado = serializers.IntegerField(min_value=1)
+    parentesco = serializers.ChoiceField(choices=Parentesco.choices)
+    autoriza_salidas_terreno = serializers.BooleanField(default=False)
+    fecha_autorizacion = serializers.DateField(required=False, allow_null=True)
+
+    def to_internal_value(self, data):
+        unexpected = set(data) - set(self.fields)
+        if unexpected:
+            raise serializers.ValidationError(
+                {field: "Este campo no está permitido en el alta con apoderado existente" for field in sorted(unexpected)}
+            )
+        return super().to_internal_value(data)
+
+    def validate(self, attrs):
+        if attrs["autoriza_salidas_terreno"] and not attrs.get("fecha_autorizacion"):
+            raise serializers.ValidationError({"fecha_autorizacion": "La fecha es obligatoria cuando autoriza salidas"})
+        return attrs
+
+
+class ApoderadoAltaOptionSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    nombre_completo = serializers.SerializerMethodField()
+
+    def get_nombre_completo(self, obj):
+        return f"{obj.persona.nombres} {obj.persona.apellidos}"

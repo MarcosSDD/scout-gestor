@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "react-router-dom";
 
 import { getRamas } from "../../api/catalogosApi";
 import type {
@@ -263,6 +264,7 @@ function BeneficiariosList({
       onRetry={() => void query.refetch()}
       onApplyFilters={list.applyFilters}
       onPageChange={list.goToPage}
+       heroAction={<span className="form-actions"><Link className="primary-button" to="/app/personas/beneficiarios/nuevo">Nuevo beneficiario</Link><Link className="secondary-link" to="/app/personas/beneficiarios/nuevo/apoderado-existente">Con apoderado existente</Link></span>}
     />
   );
 }

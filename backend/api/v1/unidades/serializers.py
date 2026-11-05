@@ -239,6 +239,15 @@ class OpcionUnidadSerializer(serializers.ModelSerializer):
         fields = ("id", "nombre", "grupo_nombre", "rama", "estado")
 
 
+class OpcionAltaBeneficiarioUnidadSerializer(serializers.ModelSerializer):
+    grupo_nombre = serializers.CharField(source="grupo.nombre_oficial", read_only=True)
+    rama_nombre = serializers.CharField(source="rama.nombre", read_only=True)
+
+    class Meta:
+        model = Unidad
+        fields = ("id", "nombre", "grupo", "grupo_nombre", "rama", "rama_nombre")
+
+
 class OpcionUnidadQuerySerializer(serializers.Serializer):
     rama_id = serializers.IntegerField(required=True, min_value=1)
 

@@ -44,6 +44,53 @@ export const personaSchema = z.object({
 export const beneficiarioSchema = z.object({
   fecha_ingreso: z.string().min(1, "Indica la fecha de ingreso."),
 });
+const identitySchema = z.object({
+  rut: z.string().trim().min(1, "Ingresa el RUT."),
+  nombres: z.string().trim().min(1, "Ingresa los nombres.").max(100),
+  apellidos: z.string().trim().min(1, "Ingresa los apellidos.").max(100),
+  fecha_nacimiento: z.string().min(1, "Indica la fecha de nacimiento."),
+  sexo: z.enum(["M", "F", "NB", "OT"], { message: "Selecciona el sexo." }),
+  direccion: z.string().trim().min(1, "Ingresa la dirección.").max(200),
+  telefono: z.string().trim().min(1, "Ingresa el teléfono.").max(30),
+  email: z.union([z.literal(""), z.email("Ingresa un correo válido.")]).optional(),
+});
+export const beneficiarioAltaSchema = z.object({
+  beneficiario: identitySchema.extend({
+    fecha_ingreso: z.string().min(1, "Indica la fecha de ingreso."),
+    unidad: z.number().int().positive("Selecciona una unidad."),
+  }),
+  apoderado: identitySchema.extend({
+    email: z.union([z.literal(""), z.email("Ingresa un correo válido.")]).optional(),
+    telefono: z.string().trim().min(1, "Ingresa el teléfono.").max(30),
+  }),
+  relacion: z.object({
+    parentesco: z.enum(["PADRE", "MADRE", "TUTOR", "ABUELO", "OTRO"], {
+      message: "Selecciona el parentesco.",
+    }),
+    autoriza_salidas_terreno: z.boolean(),
+    fecha_autorizacion: z.string().optional(),
+  }).superRefine((value, context) => {
+    if (value.autoriza_salidas_terreno && !value.fecha_autorizacion)
+      context.addIssue({ code: "custom", path: ["fecha_autorizacion"], message: "Indica la fecha de autorización." });
+  }),
+});
+export const beneficiarioExistenteAltaSchema = z.object({
+  beneficiario: identitySchema.extend({
+    fecha_ingreso: z.string().min(1, "Indica la fecha de ingreso."),
+    unidad: z.number().int().positive("Selecciona una unidad."),
+  }),
+  apoderado: z.number().int().positive("Selecciona un apoderado."),
+  relacion: z.object({
+    parentesco: z.enum(["PADRE", "MADRE", "TUTOR", "ABUELO", "OTRO"], {
+      message: "Selecciona el parentesco.",
+    }),
+    autoriza_salidas_terreno: z.boolean(),
+    fecha_autorizacion: z.string().optional(),
+  }).superRefine((value, context) => {
+    if (value.autoriza_salidas_terreno && !value.fecha_autorizacion)
+      context.addIssue({ code: "custom", path: ["fecha_autorizacion"], message: "Indica la fecha de autorización." });
+  }),
+});
 export const asignacionSchema = z.object({
   unidad: z.number().int().positive("Selecciona una unidad."),
   rama_actual: z.number().int().positive("Selecciona una rama."),
@@ -77,6 +124,8 @@ export const progresionSchema = z.object({
 
 export type PersonaFormValues = z.input<typeof personaSchema>;
 export type BeneficiarioFormValues = z.output<typeof beneficiarioSchema>;
+export type BeneficiarioAltaFormValues = z.output<typeof beneficiarioAltaSchema>;
+export type BeneficiarioExistenteAltaFormValues = z.output<typeof beneficiarioExistenteAltaSchema>;
 export type AsignacionFormValues = z.output<typeof asignacionSchema>;
 export type CertificadoFormValues = z.output<typeof certificadoSchema>;
 export type ProgresionFormValues = z.output<typeof progresionSchema>;

@@ -4,18 +4,20 @@ from django.shortcuts import get_object_or_404
 from rest_framework import status
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.generics import GenericAPIView
+from rest_framework.permissions import IsAuthenticated
 
 from api.v1.access import (
     can_edit_unidad, can_manage_group_data, get_accessible_adultos_qs,
     get_accessible_beneficiarios_qs,
     get_accessible_subgrupo_miembros_qs,
-    get_accessible_subgrupos_qs, get_accessible_unidades_qs, get_editable_unidad_ids,
+    get_accessible_subgrupos_qs, get_accessible_unidades_qs, get_alta_beneficiario_unidades_qs,
+    get_editable_unidad_ids,
     get_manageable_grupos_qs, is_full_access,
 )
 from api.v1.responses import success_response
 from api.v1.unidades.serializers import (
     AdultoUnidadRolListSerializer, AdultoUnidadRolWriteSerializer, OpcionGrupoSerializer, OpcionUnidadQuerySerializer,
-    OpcionUnidadSerializer,
+    OpcionAltaBeneficiarioUnidadSerializer, OpcionUnidadSerializer,
     OpcionDestinoMembresiaSerializer, OpcionPersonaSerializer, SubgrupoListSerializer, SubgrupoMiembroListSerializer,
     SubgrupoMiembroReasignacionSerializer, SubgrupoMiembroWriteSerializer,
     SubgrupoWriteSerializer, UnidadDetailSerializer, UnidadListSerializer, UnidadWriteSerializer,
@@ -267,6 +269,16 @@ class OpcionesUnidadesView(GenericAPIView):
             .order_by("grupo__nombre_oficial", "nombre")
         )
         return success_response(data=OpcionUnidadSerializer(queryset, many=True).data)
+
+
+class OpcionesAltaBeneficiarioUnidadesView(GenericAPIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        queryset = get_alta_beneficiario_unidades_qs(request.user).select_related("grupo", "rama").order_by(
+            "grupo__nombre_oficial", "nombre"
+        )
+        return success_response(data=OpcionAltaBeneficiarioUnidadSerializer(queryset, many=True).data)
 
 
 class OpcionesBeneficiariosView(_ListResponseMixin, GenericAPIView):

@@ -7,4 +7,7 @@ export const personasQueryKeys = {
   progresiones: (beneficiario: number) =>
     ["personas", "progresiones", beneficiario] as const,
   progresion: (id: number) => ["personas", "progresion", id] as const,
+  altaUnidades: ["personas", "altas", "beneficiario", "unidades"] as const,
+  altaApoderados: (params: { unidad_id: number; search: string; page: number }) =>
+    ["personas", "altas", "beneficiario", "apoderados", params] as const,
 };

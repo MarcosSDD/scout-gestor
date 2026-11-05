@@ -1,8 +1,23 @@
 from django.core.exceptions import ValidationError
-from django.db import transaction
+from django.db import IntegrityError, transaction
+from django.db.models import Q
+from django.utils import timezone
 
-from personas.models import Adulto, Beneficiario
+from personas.models import Adulto, Apoderado, ApoderadoBeneficiario, Beneficiario, EstadoPersona, Persona
 from unidades.models import SubgrupoMiembro, Unidad
+from unidades.models import EstadoUnidad
+
+
+class DuplicatePersonaRutError(Exception):
+    """A concurrent unique-rut violation while saving a Persona."""
+
+
+def _is_persona_rut_integrity_error(exc: IntegrityError) -> bool:
+    cause = exc.__cause__ or exc
+    constraint_name = getattr(getattr(cause, "diag", None), "constraint_name", None)
+    if constraint_name is not None:
+        return constraint_name == "personas_persona_rut_key"
+    return getattr(cause, "sqlite_errorname", None) == "SQLITE_CONSTRAINT_UNIQUE"
 
 
 @transaction.atomic
@@ -16,6 +31,247 @@ def create_beneficiario(*, user, data: dict) -> Beneficiario:
     beneficiario._history_user = user
     beneficiario.save()
     return beneficiario
+
+
+@transaction.atomic
+def create_beneficiario_con_apoderado(*, user, data: dict) -> tuple[Beneficiario, Apoderado, ApoderadoBeneficiario, list[dict]]:
+    """Atomically create the two profiles and their mandatory legal link."""
+    unidad = Unidad.objects.select_for_update().select_related("rama").get(pk=data["unidad"].pk)
+    if unidad.estado != EstadoUnidad.ACTIVA:
+        raise ValidationError({"unidad": "La unidad debe estar activa"})
+    from api.v1.access import can_create_beneficiario_alta
+
+    if not can_create_beneficiario_alta(user, unidad):
+        raise ValidationError({"unidad": "No tiene permisos para crear beneficiarios en esta unidad"})
+    from organizacion.models import GrupoScout
+
+    grupo = GrupoScout.objects.select_for_update().get(pk=unidad.grupo_id)
+
+    beneficiary_data = data["beneficiario"].copy()
+    guardian_data = data["apoderado"].copy()
+    if beneficiary_data["rut"] == guardian_data["rut"]:
+        raise ValidationError({"rut": "No se pudo completar el alta"})
+    if Persona.objects.filter(rut__in=[beneficiary_data["rut"], guardian_data["rut"]]).exists():
+        raise ValidationError({"rut": "No se pudo completar el alta"})
+
+    beneficiary_person = Persona(**{key: value for key, value in beneficiary_data.items() if key != "fecha_ingreso"})
+    beneficiary_person.estado = EstadoPersona.ACTIVO
+    beneficiary_person.full_clean()
+    today = timezone.localdate()
+    age = today.year - beneficiary_person.fecha_nacimiento.year
+    if (today.month, today.day) < (beneficiary_person.fecha_nacimiento.month, beneficiary_person.fecha_nacimiento.day):
+        age -= 1
+    beneficiary_person._history_user = user
+    try:
+        beneficiary_person.save()
+    except IntegrityError as exc:
+        if _is_persona_rut_integrity_error(exc):
+            raise DuplicatePersonaRutError from exc
+        raise
+
+    guardian_person = Persona(**guardian_data)
+    guardian_person.estado = EstadoPersona.ACTIVO
+    guardian_person.full_clean()
+    guardian_person._history_user = user
+    try:
+        guardian_person.save()
+    except IntegrityError as exc:
+        if _is_persona_rut_integrity_error(exc):
+            raise DuplicatePersonaRutError from exc
+        raise
+
+    beneficiary = Beneficiario(
+        persona=beneficiary_person,
+        unidad=unidad,
+        rama_actual=unidad.rama,
+        fecha_ingreso=beneficiary_data["fecha_ingreso"],
+    )
+    beneficiary.full_clean()
+    beneficiary._history_user = user
+    beneficiary.save()
+
+    guardian = Apoderado(persona=guardian_person)
+    guardian.full_clean()
+    guardian._history_user = user
+    guardian.save()
+
+    relation = ApoderadoBeneficiario(
+        apoderado=guardian,
+        beneficiario=beneficiary,
+        parentesco=data["parentesco"],
+        autoriza_salidas_terreno=data.get("autoriza_salidas_terreno", False),
+        fecha_autorizacion=data.get("fecha_autorizacion"),
+    )
+    relation.full_clean()
+    relation._history_user = user
+    relation.save()
+
+    grupo._history_user = user
+    grupo.recalcular_minimo_miembros()
+    warnings = []
+    if not unidad.rama.edad_minima <= age <= unidad.rama.edad_maxima:
+        warnings.append({"code": "EDAD_FUERA_RAMA", "message": "La edad no corresponde a la rama de la unidad"})
+    return beneficiary, guardian, relation, warnings
+
+
+@transaction.atomic
+def create_beneficiario_con_apoderado_existente(*, user, data: dict):
+    """Create a beneficiary and link an already existing eligible guardian.
+
+    The guardian and its Persona are locked and never modified.  Authorization
+    is deliberately repeated after locking all records that can affect scope.
+    """
+    from api.v1.access import is_full_access
+    from organizacion.models import ConsejoGrupo, GrupoScout
+    from unidades.models import AdultoUnidadRol, RolAdultoUnidad
+
+    unidad = Unidad.objects.select_for_update().select_related("rama").get(pk=data["unidad"].pk)
+    grupo = GrupoScout.objects.select_for_update().get(pk=unidad.grupo_id)
+    guardian = Apoderado.objects.select_for_update().get(pk=data["apoderado"].pk)
+    guardian_person = Persona.objects.select_for_update().get(pk=guardian.persona_id)
+
+    # Lock the actor and every row that contributes to operational authority
+    # before deriving the scope used below.  This is intentionally not the
+    # broad read-scope helper: guardian ownership is never an alta authority.
+    actor_persona = getattr(user, "persona", None)
+    actor_persona = Persona.objects.select_for_update().get(pk=actor_persona.pk) if actor_persona else None
+    actor_adulto = None
+    consejos = ConsejoGrupo.objects.none()
+    assignments = AdultoUnidadRol.objects.none()
+    if actor_persona is not None:
+        actor_adulto = Adulto.objects.select_for_update().select_related("persona").filter(persona=actor_persona).first()
+    if actor_adulto is not None:
+        consejos = ConsejoGrupo.objects.select_for_update().filter(responsable_grupo=actor_adulto)
+        # Lock every assignment row first; only then derive the two roles that
+        # grant alta authority.  A concurrent COLABORADOR -> ASISTENTE change
+        # must not race this authorization decision.
+        all_assignments = list(AdultoUnidadRol.objects.select_for_update().filter(adulto=actor_adulto))
+        assignments = [
+            assignment for assignment in all_assignments
+            if assignment.rol in [RolAdultoUnidad.RESPONSABLE, RolAdultoUnidad.ASISTENTE]
+        ]
+
+    if is_full_access(user):
+        scope_group_ids = {unidad.grupo_id}
+        scope_unit_ids = set(
+            Unidad.objects.select_for_update().filter(grupo_id=unidad.grupo_id).values_list("id", flat=True)
+        )
+    else:
+        if (
+            actor_persona is None
+            or actor_adulto is None
+            or actor_persona.estado != EstadoPersona.ACTIVO
+            or not actor_adulto.certificado_inhabilidades
+            or actor_adulto.certificado_vigencia_hasta < timezone.localdate()
+        ):
+            raise ValidationError({"unidad": "No tiene permisos para crear beneficiarios en esta unidad"})
+        scope_group_ids = set(consejos.values_list("grupo_id", flat=True))
+        assigned_ids = {assignment.unidad_id for assignment in assignments}
+        scope_unit_ids = set(
+            Unidad.objects.select_for_update().filter(
+                estado=EstadoUnidad.ACTIVA,
+            ).filter(Q(grupo_id__in=scope_group_ids) | Q(pk__in=assigned_ids)).values_list("id", flat=True)
+        )
+
+    if unidad.estado != EstadoUnidad.ACTIVA or unidad.id not in scope_unit_ids:
+        raise ValidationError({"unidad": "No tiene permisos para crear beneficiarios en esta unidad"})
+    if guardian_person.estado != EstadoPersona.ACTIVO:
+        raise ValidationError({"apoderado": "El apoderado no está disponible"})
+    try:
+        guardian.full_clean()
+    except ValidationError as exc:
+        raise ValidationError({"apoderado": "El apoderado no está disponible"}) from exc
+    # Build candidate IDs without FOR UPDATE joins.  Beneficiario.unidad is
+    # nullable, so PostgreSQL cannot lock an outer-joined relation here.
+    candidate_beneficiary_ids = Beneficiario.objects.filter(
+        persona__estado=EstadoPersona.ACTIVO,
+        unidad__estado=EstadoUnidad.ACTIVA,
+        unidad_id__in=scope_unit_ids,
+        unidad__grupo_id=unidad.grupo_id,
+    ).values_list("id", flat=True)
+    qualifying_relations = list(
+        ApoderadoBeneficiario.objects.select_for_update(of=("self",)).filter(
+            apoderado_id=guardian.pk,
+            beneficiario_id__in=candidate_beneficiary_ids,
+        )
+    )
+    qualifying_beneficiary_ids = {relation.beneficiario_id for relation in qualifying_relations}
+    locked_eligible_beneficiaries = {
+        beneficiary.id: beneficiary
+        for beneficiary in Beneficiario.objects.select_for_update(of=("self",)).filter(
+            pk__in=qualifying_beneficiary_ids
+        )
+    }
+    eligible_persona_ids = {
+        beneficiary.persona_id for beneficiary in locked_eligible_beneficiaries.values()
+    }
+    locked_eligible_personas = {
+        persona.id: persona
+        for persona in Persona.objects.select_for_update().filter(pk__in=eligible_persona_ids)
+    }
+    locked_eligible_units = {
+        unit.id: unit
+        for unit in Unidad.objects.select_for_update().filter(
+            pk__in={beneficiary.unidad_id for beneficiary in locked_eligible_beneficiaries.values()}
+        )
+    }
+    # Re-check the locked rows, not a fresh unscoped visibility query.
+    if not any(
+        locked_eligible_beneficiaries.get(relation.beneficiario_id)
+        and locked_eligible_personas.get(locked_eligible_beneficiaries[relation.beneficiario_id].persona_id)
+        and locked_eligible_personas[locked_eligible_beneficiaries[relation.beneficiario_id].persona_id].estado == EstadoPersona.ACTIVO
+        and locked_eligible_beneficiaries[relation.beneficiario_id].unidad_id in scope_unit_ids
+        and locked_eligible_units[locked_eligible_beneficiaries[relation.beneficiario_id].unidad_id].estado == EstadoUnidad.ACTIVA
+        for relation in qualifying_relations
+    ):
+        raise ValidationError({"apoderado": "El apoderado no está disponible"})
+
+    beneficiary_data = data["beneficiario"].copy()
+    if Persona.objects.filter(rut=beneficiary_data["rut"]).exists():
+        raise DuplicatePersonaRutError
+
+    beneficiary_person = Persona(**{key: value for key, value in beneficiary_data.items() if key != "fecha_ingreso"})
+    beneficiary_person.estado = EstadoPersona.ACTIVO
+    beneficiary_person.full_clean()
+    beneficiary_person._history_user = user
+    try:
+        beneficiary_person.save()
+    except IntegrityError as exc:
+        if _is_persona_rut_integrity_error(exc):
+            raise DuplicatePersonaRutError from exc
+        raise
+
+    beneficiary = Beneficiario(
+        persona=beneficiary_person,
+        unidad=unidad,
+        rama_actual=unidad.rama,
+        fecha_ingreso=beneficiary_data["fecha_ingreso"],
+    )
+    beneficiary.full_clean()
+    beneficiary._history_user = user
+    beneficiary.save()
+
+    relation = ApoderadoBeneficiario(
+        apoderado=guardian,
+        beneficiario=beneficiary,
+        parentesco=data["parentesco"],
+        autoriza_salidas_terreno=data.get("autoriza_salidas_terreno", False),
+        fecha_autorizacion=data.get("fecha_autorizacion"),
+    )
+    relation.full_clean()
+    relation._history_user = user
+    relation.save()
+
+    grupo._history_user = user
+    grupo.recalcular_minimo_miembros()
+    today = timezone.localdate()
+    age = today.year - beneficiary_person.fecha_nacimiento.year
+    if (today.month, today.day) < (beneficiary_person.fecha_nacimiento.month, beneficiary_person.fecha_nacimiento.day):
+        age -= 1
+    warnings = []
+    if not unidad.rama.edad_minima <= age <= unidad.rama.edad_maxima:
+        warnings.append({"code": "EDAD_FUERA_RAMA", "message": "La edad no corresponde a la rama de la unidad"})
+    return beneficiary, guardian, relation, warnings
 
 
 @transaction.atomic

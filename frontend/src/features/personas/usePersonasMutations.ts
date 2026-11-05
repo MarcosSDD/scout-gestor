@@ -4,6 +4,8 @@ import { getRamas } from "../../api/catalogosApi";
 import { getUnidades } from "../../api/unidadesApi";
 import {
   createProgresion,
+  createBeneficiarioAlta,
+  createBeneficiarioConApoderadoExistente,
   getAreasDesarrollo,
   getProgresion,
   getProgresiones,
@@ -17,6 +19,8 @@ import {
   type CertificadoPatch,
   type PersonaPatch,
   type ProgresionPayload,
+  type BeneficiarioAltaPayload,
+  type BeneficiarioExistenteAltaPayload,
 } from "../../api/personasApi";
 import { personasQueryKeys } from "./personasQueryKeys";
 import { unidadesQueryKeys } from "../unidades/unidadesQueryKeys";
@@ -54,6 +58,31 @@ export function usePersonaMutation(personaId: number) {
     mutationFn: (values: PersonaPatch) =>
       request(() => patchPersona(personaId, values)),
     onSuccess: () => invalidarPersona(queryClient, personaId),
+  });
+}
+export function useBeneficiarioAltaMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (values: BeneficiarioAltaPayload) =>
+      request(() => createBeneficiarioAlta(values)),
+    onSuccess: (result) => {
+      void queryClient.invalidateQueries({ queryKey: ["personas"] });
+      void queryClient.invalidateQueries({ queryKey: ["unidades"] });
+      void queryClient.invalidateQueries({ queryKey: personasQueryKeys.altaUnidades });
+      return result;
+    },
+  });
+}
+export function useBeneficiarioExistenteAltaMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (values: BeneficiarioExistenteAltaPayload) =>
+      request(() => createBeneficiarioConApoderadoExistente(values)),
+    onSuccess: (result) => {
+      void queryClient.invalidateQueries({ queryKey: ["personas"] });
+      void queryClient.invalidateQueries({ queryKey: ["unidades"] });
+      return result;
+    },
   });
 }
 export function useBeneficiarioMutation(id: number) {

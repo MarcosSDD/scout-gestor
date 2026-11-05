@@ -1,6 +1,6 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useEffect, useState, type ReactNode } from "react";
-import { useForm, useWatch } from "react-hook-form";
+import { useForm, useWatch, type UseFormSetError } from "react-hook-form";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { toast } from "react-toastify";
 import { toApiError } from "../../api/errors";
@@ -19,6 +19,8 @@ import {
   personaSchema,
   type AsignacionFormValues,
   type BeneficiarioFormValues,
+  beneficiarioAltaSchema,
+  type BeneficiarioAltaFormValues,
   type CertificadoFormValues,
   type PersonaFormValues,
 } from "./personasSchemas";
@@ -34,7 +36,9 @@ import {
   usePersonaMutation,
   useRamasQuery,
   useUnidadesSeleccionQuery,
+  useBeneficiarioAltaMutation,
 } from "./usePersonasMutations";
+import { useBeneficiarioAltaUnidadesQuery } from "./usePersonasQueries";
 
 const idFromParam = (value?: string) =>
   Number.isInteger(Number(value)) && Number(value) > 0 ? Number(value) : 0;
@@ -323,6 +327,143 @@ export function PersonaFormPage() {
         </FormActions>
       </form>
     </FormPage>
+  );
+}
+
+const altaFieldPaths = [
+  "beneficiario.rut", "beneficiario.nombres", "beneficiario.apellidos", "beneficiario.fecha_nacimiento",
+  "beneficiario.sexo", "beneficiario.fecha_ingreso", "beneficiario.unidad",
+  "beneficiario.direccion", "beneficiario.telefono", "beneficiario.email",
+  "apoderado.rut", "apoderado.nombres", "apoderado.apellidos", "apoderado.fecha_nacimiento",
+  "apoderado.sexo", "apoderado.email", "apoderado.telefono", "apoderado.direccion",
+  "relacion.parentesco", "relacion.autoriza_salidas_terreno", "relacion.fecha_autorizacion",
+  "unidad", "parentesco", "autoriza_salidas_terreno", "fecha_autorizacion",
+] as const;
+
+// Kept beside the composed form so server paths and RHF paths cannot drift.
+// eslint-disable-next-line react-refresh/only-export-components
+export function applyAltaServerErrors(
+  details: unknown,
+  setError: UseFormSetError<BeneficiarioAltaFormValues>,
+) {
+  const flat: Record<string, unknown> = {};
+  const walk = (value: unknown, path = "") => {
+    if (value && typeof value === "object" && !Array.isArray(value)) {
+      Object.entries(value).forEach(([key, child]) =>
+        walk(child, path ? `${path}.${key}` : key),
+      );
+    } else flat[path] = value;
+  };
+  walk(details);
+  const global: string[] = [];
+  for (const [path, value] of Object.entries(flat)) {
+    const message = Array.isArray(value)
+      ? value.join(" ")
+      : String(value ?? "");
+    const fieldPath =
+      path === "unidad"
+        ? "beneficiario.unidad"
+        : path === "parentesco"
+          ? "relacion.parentesco"
+          : path === "autoriza_salidas_terreno"
+            ? "relacion.autoriza_salidas_terreno"
+            : path === "fecha_autorizacion"
+              ? "relacion.fecha_autorizacion"
+              : path;
+    if (
+      altaFieldPaths.includes(path as (typeof altaFieldPaths)[number]) ||
+      altaFieldPaths.includes(fieldPath as (typeof altaFieldPaths)[number])
+    )
+      setError(fieldPath as never, { type: "server", message });
+    else if (message) global.push(message);
+  }
+  return global;
+}
+
+export function NuevoBeneficiarioPage() {
+  const navigate = useNavigate();
+  const units = useBeneficiarioAltaUnidadesQuery();
+  const mutation = useBeneficiarioAltaMutation();
+  const [globalErrors, setGlobalErrors] = useState<string[]>([]);
+  const form = useForm<BeneficiarioAltaFormValues>({
+    resolver: zodResolver(beneficiarioAltaSchema),
+    defaultValues: {
+      beneficiario: { rut: "", nombres: "", apellidos: "", fecha_nacimiento: "", sexo: "M", direccion: "", telefono: "", fecha_ingreso: "", unidad: 0 },
+      apoderado: { rut: "", nombres: "", apellidos: "", fecha_nacimiento: "", sexo: "M", direccion: "", telefono: "", email: "" },
+      relacion: { parentesco: "MADRE", autoriza_salidas_terreno: false, fecha_autorizacion: "" },
+    },
+  });
+  const errors = form.formState.errors;
+  const options = units.data?.data ?? [];
+  const selectedUnitId = useWatch({ control: form.control, name: "beneficiario.unidad" });
+  const selectedUnit = options.find((unit) => unit.id === selectedUnitId);
+
+  async function submit(values: BeneficiarioAltaFormValues) {
+    setGlobalErrors([]);
+    try {
+      const { relacion, beneficiario, apoderado } = values;
+      const { unidad, ...beneficiarioData } = beneficiario;
+      const result = await mutation.mutateAsync({
+        unidad,
+        beneficiario: beneficiarioData,
+        apoderado: { ...apoderado },
+        parentesco: relacion.parentesco,
+        autoriza_salidas_terreno: relacion.autoriza_salidas_terreno,
+        ...(relacion.fecha_autorizacion ? { fecha_autorizacion: relacion.fecha_autorizacion } : {}),
+      });
+      const id = result.data.beneficiario.id;
+      toast.success("Beneficiario creado.");
+      navigate(`/app/personas/beneficiarios/${id}`);
+    } catch (error) {
+      const apiError = toApiError(error);
+      const global = applyAltaServerErrors(apiError.error.details, form.setError);
+      setGlobalErrors(global.length ? global : [apiError.error.message]);
+    }
+  }
+
+  if (units.isLoading)
+    return <FormPage title="Nuevo beneficiario"><p role="status">Cargando unidades autorizadas…</p></FormPage>;
+  if (units.isError)
+    return <FormPage title="Nuevo beneficiario"><p role="alert">No fue posible cargar tus unidades autorizadas. Intenta nuevamente.</p></FormPage>;
+  if (!options.length)
+    return <FormPage title="Nuevo beneficiario"><p role="alert">No tienes unidades autorizadas para registrar beneficiarios.</p></FormPage>;
+
+  return (
+      <FormPage title="Nuevo beneficiario" returnTo="/app/personas/beneficiarios">
+        <p>La rama se determina automáticamente desde la unidad autorizada.</p>
+        <p><Link className="secondary-link" to="/app/personas/beneficiarios/nuevo/apoderado-existente">Usar un apoderado existente</Link></p>
+      <form className="domain-form" noValidate onSubmit={form.handleSubmit(submit)}>
+        <FormErrorSummary errors={errorsForSummary(errors, globalErrors)} />
+        <fieldset><legend>Datos del beneficiario</legend><div className="form-grid">
+          <FormField label="RUT" {...form.register("beneficiario.rut")} error={errors.beneficiario?.rut?.message} />
+          <FormField label="Nombres" {...form.register("beneficiario.nombres")} error={errors.beneficiario?.nombres?.message} />
+          <FormField label="Apellidos" {...form.register("beneficiario.apellidos")} error={errors.beneficiario?.apellidos?.message} />
+          <FormField label="Fecha de nacimiento" type="date" {...form.register("beneficiario.fecha_nacimiento")} error={errors.beneficiario?.fecha_nacimiento?.message} />
+          <FormField label="Dirección" required {...form.register("beneficiario.direccion")} error={errors.beneficiario?.direccion?.message} />
+          <FormField label="Teléfono" type="tel" required {...form.register("beneficiario.telefono")} error={errors.beneficiario?.telefono?.message} />
+          <FormField label="Correo" type="email" {...form.register("beneficiario.email")} error={errors.beneficiario?.email?.message} />
+          <FormSelect label="Sexo" options={[{value:"M",label:"Masculino"},{value:"F",label:"Femenino"},{value:"NB",label:"No binario"},{value:"OT",label:"Otro"}]} {...form.register("beneficiario.sexo")} error={errors.beneficiario?.sexo?.message} />
+          <FormField label="Fecha de ingreso" type="date" {...form.register("beneficiario.fecha_ingreso")} error={errors.beneficiario?.fecha_ingreso?.message} />
+          <FormSelect label="Unidad autorizada" options={options.map((unit) => ({ value: String(unit.id), label: `${unit.nombre} · ${unit.grupo_nombre} · ${unit.rama_nombre}` }))} {...form.register("beneficiario.unidad", { valueAsNumber: true })} error={errors.beneficiario?.unidad?.message} hint={selectedUnit ? `Rama derivada: ${selectedUnit.rama_nombre}.` : "La rama se derivará de esta unidad."} />
+        </div></fieldset>
+        <fieldset><legend>Nuevo apoderado</legend><div className="form-grid">
+          <FormField label="RUT" {...form.register("apoderado.rut")} error={errors.apoderado?.rut?.message} />
+          <FormField label="Nombres" {...form.register("apoderado.nombres")} error={errors.apoderado?.nombres?.message} />
+          <FormField label="Apellidos" {...form.register("apoderado.apellidos")} error={errors.apoderado?.apellidos?.message} />
+          <FormField label="Fecha de nacimiento" type="date" {...form.register("apoderado.fecha_nacimiento")} error={errors.apoderado?.fecha_nacimiento?.message} />
+          <FormField label="Dirección" required {...form.register("apoderado.direccion")} error={errors.apoderado?.direccion?.message} />
+          <FormField label="Teléfono" type="tel" required {...form.register("apoderado.telefono")} error={errors.apoderado?.telefono?.message} />
+          <FormSelect label="Sexo" options={[{value:"M",label:"Masculino"},{value:"F",label:"Femenino"},{value:"NB",label:"No binario"},{value:"OT",label:"Otro"}]} {...form.register("apoderado.sexo")} error={errors.apoderado?.sexo?.message} />
+          <FormField label="Correo" type="email" {...form.register("apoderado.email")} error={errors.apoderado?.email?.message} />
+        </div></fieldset>
+        <fieldset><legend>Relación y autorización</legend><div className="form-grid">
+          <FormSelect label="Parentesco" options={[{value:"PADRE",label:"Padre"},{value:"MADRE",label:"Madre"},{value:"TUTOR",label:"Tutor"},{value:"ABUELO",label:"Abuelo/a"},{value:"OTRO",label:"Otro"}]} {...form.register("relacion.parentesco")} error={errors.relacion?.parentesco?.message} />
+          <FormField label="Fecha de autorización" type="date" {...form.register("relacion.fecha_autorizacion")} error={errors.relacion?.fecha_autorizacion?.message} />
+          <label className="form-checkbox"><input type="checkbox" {...form.register("relacion.autoriza_salidas_terreno")} /> Autoriza salidas a terreno</label>
+        </div></fieldset>
+        <FormActions isSubmitting={mutation.isPending} submitLabel="Crear beneficiario" />
+      </form>
+  </FormPage>
   );
 }
 

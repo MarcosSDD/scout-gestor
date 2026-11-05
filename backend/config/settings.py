@@ -3,9 +3,12 @@ from datetime import timedelta
 from pathlib import Path
 
 from django.core.exceptions import ImproperlyConfigured
+from dotenv import load_dotenv
 
-BASE_DIR = Path(__file__).resolve().parent.parent
+BASE_DIR = Path(__file__).resolve().parent.parent.parent
 
+# Carga el .env desde la raíz del proyecto
+load_dotenv(BASE_DIR / ".env")
 
 def _env_bool(name, default):
     value = os.getenv(name)
