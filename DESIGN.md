@@ -272,6 +272,28 @@ Mantener la base actual de radio 24 px y sombra discreta. Padding actual 26 px; 
 
 No hacer toda una card clicable si incluye acciones independientes anidadas. Mantener título semántico y foco en enlaces reales.
 
+#### PersonCard — implementación actual
+
+Referencia: card de miembro de `sitio/default-member.html`. Implementación aislada en
+`frontend/src/features/ui/PersonCard.tsx` y `PersonCard.module.css`, sin importar Bootstrap
+ni assets de demostración. Disponible para reutilización; todavía no integrada en páginas.
+
+- Composición centrada sin cover: foto circular de 65 px, nombre, rol y enlace con ojo + “Ver”.
+- Superficie blanca, radio de 24 px, sombra suave y padding de 24 px vertical/16 px horizontal.
+- Nombre de 14 px/700; rol de 12 px/500 con gris legible, en lugar del texto de 10 px del template.
+- Acción verde oscuro/blanco, texto de 14 px, icono de 20 px y altura mínima de 44 px.
+- Usa tokens existentes con fallback; no implementa modo oscuro por sí sola.
+- `name`, `role`, `avatarSrc` y `avatarAlt` configuran contenido; `to` o `href` define navegación.
+  `headingAs` permite h2/h3/h4 (h4 por defecto); el consumidor debe elegir la jerarquía correcta.
+- Imagen ausente o fallida: iniciales; una nueva fuente permite volver a intentar la imagen.
+- Foco visible, icono decorativo, nombre accesible “Ver ficha de …” y movimiento reducido.
+- Sin alturas fijas para textos ni truncamiento; el contenedor define columnas y separación.
+- Las fotografías deben llegar autorizadas desde el consumidor; no hay consultas ni lógica RBAC.
+
+Pruebas automatizadas cubren contenido, enlaces, teclado, fallback y múltiples instancias.
+Pendiente: comparación visual en navegador con el template, textos largos, zoom y tamaños
+de viewport de la sección 7. Las pruebas DOM no certifican reflow ni equivalencia visual.
+
 ### 8.3 Formularios
 
 Actual: campos de altura mínima 44 px, radio 12 px, padding horizontal 12 px; textarea de al menos 110 px y redimensionable verticalmente; grid de dos columnas/gap 16 px y una columna en móvil.

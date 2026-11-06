@@ -1,0 +1,90 @@
+.card {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding: 24px 16px;
+  text-align: center;
+  border-radius: var(--radius-card, 24px);
+  background: var(--ui-surface, var(--color-surface, #fff));
+  color: var(--ui-text, var(--color-text, #111));
+  box-shadow: var(--shadow-card, 0 8px 30px rgb(15 35 20 / 6%));
+  font-family: var(--font-sans, Montserrat, system-ui, sans-serif);
+}
+
+.avatar {
+  width: 65px;
+  height: 65px;
+  margin-inline: auto;
+  border-radius: 50%;
+  overflow: hidden;
+  background: var(--ui-primary, var(--color-primary-dark, #1b5e20));
+  color: var(--ui-on-primary, #fff);
+  box-shadow: 0 4px 12px rgb(15 35 20 / 8%);
+}
+
+.avatar img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+}
+
+.initials {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+.name {
+  margin: 16px 0 4px;
+  color: inherit;
+  font-size: .875rem;
+  font-weight: 700;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.role {
+  margin: 0 0 16px;
+  color: var(--ui-text-secondary, var(--color-grey-700, #495057));
+  font-family: var(--font-body, Roboto, system-ui, sans-serif);
+  font-size: .75rem;
+  font-weight: 500;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.action {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  max-width: 100%;
+  padding: 10px 16px;
+  border-radius: var(--radius-pill, 999px);
+  background: var(--ui-primary, var(--color-primary-dark, #1b5e20));
+  color: var(--ui-on-primary, #fff);
+  font-size: .875rem;
+  font-weight: 700;
+  line-height: 1.5;
+  text-decoration: none;
+  transition: box-shadow 160ms ease;
+}
+
+.action svg { width: 20px; height: 20px; flex-shrink: 0; }
+.action:hover { box-shadow: inset 0 0 0 2px currentColor; }
+.action:active { box-shadow: inset 0 0 0 3px currentColor; }
+.action:focus-visible {
+  outline: 3px solid var(--ui-focus, #166534);
+  outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .action { transition: none; }
+}
