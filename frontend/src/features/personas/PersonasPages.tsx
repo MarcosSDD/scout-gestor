@@ -27,6 +27,7 @@ import {
   usePersonasQuery,
 } from "./usePersonasQueries";
 import { useUnidadOptionsQuery } from "../unidades/useStructuralQueries";
+import { CircularActionLink } from "../ui/CircularActionLink";
 
 const stateFilter: ListFilter = {
   name: "estado",
@@ -264,7 +265,7 @@ function BeneficiariosList({
       onRetry={() => void query.refetch()}
       onApplyFilters={list.applyFilters}
       onPageChange={list.goToPage}
-       heroAction={<span className="form-actions"><Link className="primary-button" to="/app/personas/beneficiarios/nuevo">Nuevo beneficiario</Link><Link className="secondary-link" to="/app/personas/beneficiarios/nuevo/apoderado-existente">Con apoderado existente</Link></span>}
+       heroAction={<CircularActionLink to="/app/personas/beneficiarios/nuevo" label="Nuevo Beneficiario" />}
     />
   );
 }
