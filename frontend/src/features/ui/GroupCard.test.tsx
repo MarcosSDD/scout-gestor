@@ -7,6 +7,33 @@ import { GroupCard } from "./GroupCard";
 const content = { title: "Grupo Los Robles", description: "Equipo de apoyo" };
 
 describe("GroupCard", () => {
+  it("tries default images after failures, then stops retrying", () => {
+    render(<GroupCard {...content} avatarSrc="/missing.png" coverSrc="/missing.jpg"
+      avatarFallbackSrc="/default.png" avatarFallbackAlt="Logo de Rama"
+      coverFallbackSrc="/default.jpg" />);
+    fireEvent.error(screen.getByRole("img", { name: content.title }));
+    fireEvent.error(document.querySelector('img[src="/missing.jpg"]')!);
+    const avatar = screen.getByRole("img", { name: "Logo de Rama" });
+    expect(avatar).toHaveAttribute("src", "/default.png");
+    expect(document.querySelector('img[src="/default.jpg"]')).toBeInTheDocument();
+    fireEvent.error(avatar);
+    fireEvent.error(document.querySelector('img[src="/default.jpg"]')!);
+    expect(document.querySelector("img")).not.toBeInTheDocument();
+    expect(screen.getByRole("img", { name: content.title })).toHaveTextContent("GL");
+  });
+
+  it("uses a default directly when no primary source is supplied", () => {
+    render(<GroupCard {...content} avatarFallbackSrc="/default.png" coverFallbackSrc="/default.jpg" />);
+    expect(screen.getByRole("img", { name: content.title })).toHaveAttribute("src", "/default.png");
+    expect(document.querySelector('img[src="/default.jpg"]')).toBeInTheDocument();
+  });
+
+  it("does not retry a default identical to the failed primary source", () => {
+    render(<GroupCard {...content} avatarSrc="/same.png" avatarFallbackSrc="/same.png" />);
+    fireEvent.error(screen.getByRole("img", { name: content.title }));
+    expect(document.querySelector("img")).not.toBeInTheDocument();
+  });
+
   it("renders configurable images, text, heading and custom class", () => {
     render(<GroupCard {...content} coverSrc="/cover.jpg" avatarSrc="/avatar.jpg"
       avatarAlt="Escudo Los Robles" headingAs="h2" className="custom-card" />);

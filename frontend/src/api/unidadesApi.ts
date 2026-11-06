@@ -21,6 +21,10 @@ export type UnidadesQueryParams = {
   rama_id?: number;
 };
 
+export type UnidadesListMeta = PaginatedMeta & {
+  permissions?: Record<string, { can_edit: boolean }>;
+};
+
 export type UnidadDetail = UnidadListItem & {
   grupo_nombre?: string;
   rama_nombre?: string;
@@ -97,9 +101,9 @@ type List<T> = ApiSuccess<T[], PaginatedMeta>;
 
 export async function getUnidades(
   params?: UnidadesQueryParams,
-): Promise<ApiSuccess<UnidadListItem[], PaginatedMeta>> {
+): Promise<ApiSuccess<UnidadListItem[], UnidadesListMeta>> {
   const { data } = await httpClient.get<
-    ApiSuccess<UnidadListItem[], PaginatedMeta>
+    ApiSuccess<UnidadListItem[], UnidadesListMeta>
   >("/unidades/", { params });
   return data;
 }

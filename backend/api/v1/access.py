@@ -252,10 +252,12 @@ def get_editable_beneficiarios_qs(user):
     return Beneficiario.objects.filter(filters).distinct()
 
 
-def can_manage_group_data(user, group_id: int) -> bool:
+def can_manage_group_data(user, group_id: int, *, responsible_group_ids=None) -> bool:
     if is_full_access(user):
         return True
-    return group_id in set(get_responsable_grupo_ids(user))
+    if responsible_group_ids is None:
+        responsible_group_ids = get_responsable_grupo_ids(user)
+    return group_id in set(responsible_group_ids)
 
 
 def can_edit_beneficiario(user, beneficiario: Beneficiario) -> bool:
@@ -449,8 +451,8 @@ def can_edit_apoderado_committee(user, apoderado: Apoderado) -> bool:
     return is_full_access(user)
 
 
-def can_edit_unidad(user, unidad: Unidad) -> bool:
-    return can_manage_group_data(user, unidad.grupo_id)
+def can_edit_unidad(user, unidad: Unidad, *, responsible_group_ids=None) -> bool:
+    return can_manage_group_data(user, unidad.grupo_id, responsible_group_ids=responsible_group_ids)
 
 
 def get_persona_detail_permissions(user, persona: Persona) -> dict[str, bool]:

@@ -12,7 +12,7 @@ from api.v1.access import (
     get_accessible_subgrupo_miembros_qs,
     get_accessible_subgrupos_qs, get_accessible_unidades_qs, get_alta_beneficiario_unidades_qs,
     get_editable_unidad_ids,
-    get_manageable_grupos_qs, is_full_access,
+    get_manageable_grupos_qs, get_responsable_grupo_ids, is_full_access,
 )
 from api.v1.responses import success_response
 from api.v1.unidades.serializers import (
@@ -31,13 +31,18 @@ from unidades.services import (
 
 
 class _ListResponseMixin:
-    def _list_response(self, queryset, serializer_class):
+    def _list_response(self, queryset, serializer_class, permissions_for_page=None):
         page = self.paginate_queryset(queryset)
         if page is not None:
             serializer = serializer_class(page, many=True)
             response = self.get_paginated_response(serializer.data)
-            return success_response(data=serializer.data, meta={key: response.data[key] for key in ("count", "next", "previous")})
-        return success_response(data=serializer_class(queryset, many=True).data)
+            meta = {key: response.data[key] for key in ("count", "next", "previous")}
+            if permissions_for_page is not None:
+                meta["permissions"] = permissions_for_page(page)
+            return success_response(data=serializer.data, meta=meta)
+        data = serializer_class(queryset, many=True).data
+        meta = {"permissions": permissions_for_page(queryset)} if permissions_for_page is not None else None
+        return success_response(data=data, meta=meta)
 
 
 def _reject_fields(request, fields, message="Esta relacion no puede modificarse por este endpoint"):
@@ -81,6 +86,8 @@ def _meta(user, unidad, kind):
 
 
 class UnidadListCreateView(_ListResponseMixin, GenericAPIView):
+    permission_classes = [IsAuthenticated]
+
     def get_queryset(self):
         return get_accessible_unidades_qs(self.request.user).select_related("grupo", "rama").order_by("nombre")
 
@@ -91,7 +98,25 @@ class UnidadListCreateView(_ListResponseMixin, GenericAPIView):
                 queryset = queryset.filter(**{field: request.query_params[param]})
         if request.query_params.get("search"):
             queryset = queryset.filter(nombre__icontains=request.query_params["search"].strip())
-        return self._list_response(queryset, UnidadListSerializer)
+        return self._list_response(queryset, UnidadListSerializer, permissions_for_page=self._permissions_for_page)
+
+    def _permissions_for_page(self, page):
+        responsible_group_ids = None
+        if not is_full_access(self.request.user):
+            # Resolve the responsible groups once for the current page.  The
+            # per-unit authority remains can_edit_unidad; the optional cache
+            # only prevents repeating the same relationship query.
+            responsible_group_ids = set(get_responsable_grupo_ids(self.request.user))
+        return {
+            str(unidad.id): {
+                "can_edit": can_edit_unidad(
+                    self.request.user,
+                    unidad,
+                    responsible_group_ids=responsible_group_ids,
+                )
+            }
+            for unidad in page
+        }
 
     def post(self, request):
         grupo_id = request.data.get("grupo")
@@ -104,6 +129,8 @@ class UnidadListCreateView(_ListResponseMixin, GenericAPIView):
 
 
 class UnidadRetrieveUpdateView(GenericAPIView):
+    permission_classes = [IsAuthenticated]
+
     def get_queryset(self):
         return get_accessible_unidades_qs(self.request.user).select_related("grupo", "rama")
 

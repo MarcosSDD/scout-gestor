@@ -13,6 +13,9 @@ export type GroupCardProps = {
   coverSrc?: string;
   avatarSrc?: string;
   avatarAlt?: string;
+  coverFallbackSrc?: string;
+  avatarFallbackSrc?: string;
+  avatarFallbackAlt?: string;
   title: string;
   description: string;
   iconAction?: GroupCardAction & { icon: ReactNode };
@@ -44,21 +47,28 @@ function CardImage({
   alt,
   className,
   fallback,
+  fallbackSrc,
+  fallbackAlt,
 }: {
   src?: string;
   alt: string;
   className: string;
   fallback?: ReactNode;
+  fallbackSrc?: string;
+  fallbackAlt?: string;
 }) {
-  const [failed, setFailed] = useState(false);
-  return src && !failed ? (
+  const [failedSources, setFailedSources] = useState<string[]>([]);
+  const currentSrc = [src, fallbackSrc].find(
+    (candidate): candidate is string => Boolean(candidate) && !failedSources.includes(candidate!),
+  );
+  return currentSrc ? (
     <img
-      src={src}
-      alt={alt}
+      src={currentSrc}
+      alt={currentSrc === src ? alt : (fallbackAlt ?? alt)}
       className={className}
       loading="lazy"
       decoding="async"
-      onError={() => setFailed(true)}
+      onError={() => setFailedSources((previous) => [...previous, currentSrc])}
     />
   ) : <>{fallback}</>;
 }
@@ -68,6 +78,9 @@ export function GroupCard({
   coverSrc,
   avatarSrc,
   avatarAlt,
+  coverFallbackSrc,
+  avatarFallbackSrc,
+  avatarFallbackAlt,
   title,
   description,
   iconAction,
@@ -86,15 +99,21 @@ export function GroupCard({
       aria-labelledby={titleId}
     >
       <div className={styles.cover} aria-hidden="true">
-        <CardImage key={coverSrc} src={coverSrc} alt="" className={styles.coverImage} />
+        <CardImage
+          key={JSON.stringify([coverSrc, coverFallbackSrc])}
+          src={coverSrc} fallbackSrc={coverFallbackSrc}
+          alt="" className={styles.coverImage}
+        />
       </div>
       <div className={styles.body}>
         <div className={styles.topRow}>
           <div className={styles.avatar}>
             <CardImage
-              key={avatarSrc}
+              key={JSON.stringify([avatarSrc, avatarFallbackSrc])}
               src={avatarSrc}
               alt={imageAlt}
+              fallbackSrc={avatarFallbackSrc}
+              fallbackAlt={avatarFallbackAlt}
               className={styles.avatarImage}
               fallback={
                 <span

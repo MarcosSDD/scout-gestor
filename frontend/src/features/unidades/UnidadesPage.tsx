@@ -1,10 +1,7 @@
-import type {
-  UnidadListItem,
-  UnidadesQueryParams,
-} from "../../api/unidadesApi";
+import { FiEdit2 } from "react-icons/fi";
+import type { UnidadesQueryParams } from "../../api/unidadesApi";
 import {
   DataListPage,
-  type ListColumn,
   type ListFilter,
 } from "../data-list/DataListPage";
 import { useListSearchParams } from "../data-list/useListSearchParams";
@@ -12,6 +9,9 @@ import { useUnidadesQuery } from "./useUnidadesQuery";
 import { useAuth } from "../auth/useAuth";
 import { isAdminUser, isGrupoResponsable } from "../auth/rbac";
 import { CircularActionLink } from "../ui/CircularActionLink";
+import { GroupCard } from "../ui/GroupCard";
+import styles from "./UnidadesPage.module.css";
+import { branchAppearances, getBranchAppearance } from "./branchAppearance";
 
 export function UnidadesPage() {
   const { user } = useAuth();
@@ -34,13 +34,6 @@ export function UnidadesPage() {
       ],
     },
   ];
-  const columns: ListColumn<UnidadListItem>[] = [
-    { label: "Unidad", render: (item) => item.nombre },
-    { label: "Grupo", render: (item) => item.grupo_nombre },
-    { label: "Rama", render: (item) => item.rama_nombre },
-    { label: "Estado", render: (item) => item.estado },
-    { label: "Cupo", render: (item) => item.cupo_maximo ?? "Sin limite" },
-  ];
   const canCreateUnidad = isAdminUser(user) || isGrupoResponsable(user);
   return (
     <DataListPage
@@ -51,8 +44,36 @@ export function UnidadesPage() {
       meta={query.data?.meta}
       filters={filters}
       params={list.params}
-      columns={columns}
-      detailPath={(item) => `/app/unidades/${item.id}`}
+      listClassName={styles.grid}
+      renderItem={(item) => {
+        const appearance = getBranchAppearance(item.rama_nombre);
+        // Missing capabilities fail closed; roles alone do not grant this action.
+        const canEdit =
+          query.data?.meta?.permissions?.[String(item.id)]?.can_edit === true;
+        return (
+          <GroupCard
+            title={item.nombre}
+            headingAs="h4"
+            description={appearance.branchName}
+            avatarSrc={appearance.avatarSrc}
+            avatarAlt={appearance.avatarAlt}
+            coverSrc={appearance.coverSrc}
+            avatarFallbackSrc={branchAppearances.default.avatarSrc}
+            avatarFallbackAlt={branchAppearances.default.avatarAlt}
+            coverFallbackSrc={branchAppearances.default.coverSrc}
+            primaryAction={{ label: "Ingresar", to: `/app/unidades/${item.id}` }}
+            iconAction={
+              canEdit
+                ? {
+                    icon: <FiEdit2 />,
+                    label: `Editar unidad ${item.nombre}`,
+                    to: `/app/unidades/${item.id}/editar`,
+                  }
+                : undefined
+            }
+          />
+        );
+      }}
       heroAction={
         canCreateUnidad ? (
           <CircularActionLink to="/app/unidades/nueva" label="Nueva Unidad" />

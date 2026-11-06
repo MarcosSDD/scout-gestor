@@ -320,3 +320,62 @@ class StructuralAuthorizationTests(StructuralFixtureMixin, APITestCase):
         destinations = self.client.get(reverse("v1:unidades-opciones-destinos-membresia"), {"miembro_id": self.miembro.id})
         self.assertTrue(destinations.data["data"])
         self.assertEqual(set(destinations.data["data"][0]), {"id", "nombre", "unidad", "unidad_nombre"})
+
+    def test_unidades_list_permissions_are_page_scoped_and_match_detail(self):
+        external_group = GrupoScout.objects.create(
+            nombre_oficial="Grupo fuera de alcance",
+            zona=self.grupo.zona,
+            distrito=self.grupo.distrito,
+            tipo_grupo=TipoGrupo.PLURICONFESIONAL,
+            direccion="Direccion",
+            comuna="Comuna",
+        )
+        external = Unidad.objects.create(grupo=external_group, rama=self.unidad.rama, nombre="Unidad externa")
+        for index in range(19):
+            Unidad.objects.create(grupo=self.grupo, rama=self.unidad.rama, nombre=f"Unidad pagina {index:02d}")
+
+        self._auth(self.manager)
+        response = self.client.get(reverse("v1:unidades-list"), {"page": 2})
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(set(response.data["meta"]), {"count", "next", "previous", "permissions"})
+        returned_ids = {str(item["id"]) for item in response.data["data"]}
+        self.assertEqual(set(response.data["meta"]["permissions"]), returned_ids)
+        self.assertNotIn(str(external.id), response.data["meta"]["permissions"])
+        self.assertTrue(all(item["can_edit"] for item in response.data["meta"]["permissions"].values()))
+
+        for unit_id in returned_ids:
+            detail = self.client.get(reverse("v1:unidades-detail", args=[unit_id]))
+            self.assertEqual(
+                response.data["meta"]["permissions"][unit_id],
+                {"can_edit": detail.data["meta"]["permissions"]["can_edit"]},
+            )
+
+    def test_unidades_list_permissions_for_reader_are_false_and_scoped(self):
+        external_group = GrupoScout.objects.create(
+            nombre_oficial="Grupo lector externo",
+            zona=self.grupo.zona,
+            distrito=self.grupo.distrito,
+            tipo_grupo=TipoGrupo.PLURICONFESIONAL,
+            direccion="Direccion",
+            comuna="Comuna",
+        )
+        external = Unidad.objects.create(grupo=external_group, rama=self.unidad.rama, nombre="Unidad lector externa")
+
+        self._auth(self.colaborador)
+        response = self.client.get(reverse("v1:unidades-list"))
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertNotIn(str(external.id), response.data["meta"]["permissions"])
+        self.assertTrue(response.data["meta"]["permissions"])
+        self.assertTrue(all(not item["can_edit"] for item in response.data["meta"]["permissions"].values()))
+
+    def test_unidades_list_permissions_for_staff_are_true(self):
+        staff = get_user_model().objects.create_user(username="staff-list", is_staff=True)
+        self._auth(staff)
+
+        response = self.client.get(reverse("v1:unidades-list"))
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertTrue(response.data["meta"]["permissions"])
+        self.assertTrue(all(item["can_edit"] for item in response.data["meta"]["permissions"].values()))

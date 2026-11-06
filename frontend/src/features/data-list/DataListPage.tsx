@@ -26,7 +26,6 @@ type DataListPageProps<T extends { id: number }> = {
   meta?: PaginatedMeta;
   filters: ListFilter[];
   params: Record<string, unknown>;
-  columns: ListColumn<T>[];
   isLoading: boolean;
   isError: boolean;
   error: ApiError | null;
@@ -35,7 +34,11 @@ type DataListPageProps<T extends { id: number }> = {
   onPageChange: (page: number) => void;
   detailPath?: (item: T) => string;
   heroAction?: ReactNode;
-};
+  listClassName?: string;
+} & (
+  | { columns: ListColumn<T>[]; renderItem?: undefined }
+  | { columns?: never; renderItem: (item: T) => ReactNode }
+);
 
 export function DataListPage<T extends { id: number }>(
   props: DataListPageProps<T>,
@@ -57,6 +60,8 @@ export function DataListPage<T extends { id: number }>(
     onPageChange,
     detailPath,
     heroAction,
+    renderItem,
+    listClassName,
   } = props;
   const page = typeof params.page === "number" ? params.page : 1;
 
@@ -163,10 +168,10 @@ export function DataListPage<T extends { id: number }>(
           }
         />
       ) : (
-        <ul className="data-list" aria-live="polite">
+        <ul className={["data-list", listClassName].filter(Boolean).join(" ")} aria-live="polite">
           {items.map((item) => (
-            <li className="home-card data-list__item" key={item.id}>
-              {columns.map((column, index) => (
+            <li className={renderItem ? undefined : "home-card data-list__item"} key={item.id}>
+              {renderItem ? renderItem(item) : columns.map((column, index) => (
                 <div key={column.label}>
                   <span>{column.label}</span>
                   <strong>
