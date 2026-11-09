@@ -334,6 +334,24 @@ Las pruebas cubren contenido configurable, indicador cero, acciones, navegación
 estados deshabilitados y recuperaciones de imagen. Pendiente: validación visual en los
 viewports, zoom y textos extensos indicados en la sección 7.
 
+#### Ficha de unidad — integración actual
+
+`frontend/src/features/unidades/UnidadDetailPage.tsx` usa `ProfileHeaderCard` como cabecera
+de la ficha. La portada y el avatar proceden de `branchAppearance.ts`; Lobatos y Golondrinas
+usan sus recursos públicos, y los recursos ausentes de otras ramas vuelven a la apariencia
+predeterminada del componente.
+
+- El encabezado es h1; muestra el nombre de unidad, la rama y los indicadores autorizados de
+  beneficiarios activos, subgrupos y equipo adulto. Los indicadores los entrega el detalle de
+  unidad: nunca se derivan de listas paginadas en el cliente.
+- Editar unidad, Nuevo subgrupo y Asignar adulto solo se presentan cuando `meta.permissions`
+  entrega la capacidad correspondiente. No hay acción de baja en esta cabecera.
+- La navegación inferior enlaza Información, Subgrupos y Equipo adulto mediante anclas. Son
+  secciones visibles, no pestañas; el enlace de la ubicación actual usa `aria-current="location"`
+  y las secciones admiten foco y margen frente a la cabecera fija.
+- Cada sección comunica carga, error o ausencia de datos de forma explícita. Las operaciones
+  sobre subgrupos, integrantes y adultos permanecen junto al recurso que afectan.
+
 ### 8.3 Formularios
 
 Actual: campos de altura mínima 44 px, radio 12 px, padding horizontal 12 px; textarea de al menos 110 px y redimensionable verticalmente; grid de dos columnas/gap 16 px y una columna en móvil.

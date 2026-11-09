@@ -32,6 +32,16 @@ export type UnidadDetail = UnidadListItem & {
   cupo_maximo?: number | null;
 };
 
+export type UnidadSummary = {
+  beneficiarios_activos: number;
+  subgrupos: number;
+  adultos_asignados: number;
+};
+
+export type UnidadDetailMeta = DetailMeta & {
+  summary?: UnidadSummary;
+};
+
 export type UnidadPayload = {
   grupo: number;
   rama: number;
@@ -110,8 +120,8 @@ export async function getUnidades(
 
 export async function getUnidad(
   id: number,
-): Promise<ApiSuccess<UnidadDetail, DetailMeta>> {
-  const { data } = await httpClient.get<ApiSuccess<UnidadDetail, DetailMeta>>(
+): Promise<ApiSuccess<UnidadDetail, UnidadDetailMeta>> {
+  const { data } = await httpClient.get<ApiSuccess<UnidadDetail, UnidadDetailMeta>>(
     `/unidades/${id}/`,
   );
   return data;

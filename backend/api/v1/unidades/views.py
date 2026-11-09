@@ -28,6 +28,7 @@ from unidades.services import (
     create_adulto_unidad_rol, create_subgrupo, create_subgrupo_miembro, create_unidad,
     reassign_subgrupo_miembro, update_adulto_unidad_rol, update_subgrupo, update_unidad,
 )
+from unidades.selectors import unidad_detail_summary
 
 
 class _ListResponseMixin:
@@ -67,7 +68,8 @@ def _meta(user, unidad, kind):
     membership_manager = _can_manage_memberships(user, unidad)
     if kind == "unidad":
         permissions = {
-            "can_edit": group_manager,
+            # Must match the authority used by PATCH and the list contract.
+            "can_edit": can_edit_unidad(user, unidad),
             "can_create_subgroup": group_manager,
             "can_manage_memberships": membership_manager,
             "can_manage_adult_assignments": group_manager,
@@ -82,7 +84,10 @@ def _meta(user, unidad, kind):
         permissions = {"can_reassign": membership_manager}
     else:
         permissions = {"can_edit_role": group_manager}
-    return {"permissions": permissions}
+    meta = {"permissions": permissions}
+    if kind == "unidad":
+        meta["summary"] = unidad_detail_summary(unidad.id)
+    return meta
 
 
 class UnidadListCreateView(_ListResponseMixin, GenericAPIView):

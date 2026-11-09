@@ -12,14 +12,15 @@ from unittest.mock import patch
 
 from catalogos.models import ComposicionPermitida, Distrito, Rama, Zona
 from organizacion.models import ConsejoGrupo, GrupoScout, TipoGrupo
-from personas.models import Adulto, Beneficiario, Persona, RolAdulto, SexoPersona
+from personas.models import Adulto, Beneficiario, EstadoPersona, Persona, RolAdulto, SexoPersona
 import unidades.services as unidades_services
 from unidades.models import AdultoUnidadRol, RolAdultoUnidad, Subgrupo, SubgrupoMiembro, Unidad
-from unidades.selectors import duplicate_adult_unit_role_pairs
+from unidades.selectors import duplicate_adult_unit_role_pairs, unidad_detail_summary
 from unidades.services import (
     create_adulto_unidad_rol, create_subgrupo_miembro, reassign_subgrupo_miembro,
     update_adulto_unidad_rol, update_unidad,
 )
+from api.v1.access import can_edit_unidad
 from api.v1.personas.services import reassign_beneficiario
 
 
@@ -305,6 +306,7 @@ class StructuralAuthorizationTests(StructuralFixtureMixin, APITestCase):
         self._auth(self.asistente)
         unit = self.client.get(reverse("v1:unidades-detail", args=[self.unidad.id]))
         self.assertEqual(unit.data["meta"]["permissions"], {"can_edit": False, "can_create_subgroup": False, "can_manage_memberships": True, "can_manage_adult_assignments": False})
+        self.assertEqual(unit.data["meta"]["summary"], {"beneficiarios_activos": 3, "subgrupos": 1, "adultos_asignados": 2})
         self.assertEqual(self.client.get(reverse("v1:unidades-opciones-grupos")).data["data"], [])
         membership_options = self.client.get(reverse("v1:unidades-opciones-beneficiarios"), {"unidad_id": self.unidad.id})
         self.assertEqual({item["id"] for item in membership_options.data["data"]}, {self.disponible.id, self.disponible_colaborador.id})
@@ -320,6 +322,48 @@ class StructuralAuthorizationTests(StructuralFixtureMixin, APITestCase):
         destinations = self.client.get(reverse("v1:unidades-opciones-destinos-membresia"), {"miembro_id": self.miembro.id})
         self.assertTrue(destinations.data["data"])
         self.assertEqual(set(destinations.data["data"][0]), {"id", "nombre", "unidad", "unidad_nombre"})
+
+    def test_unit_detail_summary_is_isolated_and_excludes_inactive_beneficiaries(self):
+        other = Unidad.objects.create(grupo=self.grupo, rama=self.unidad.rama, nombre="Unidad aislada")
+        Subgrupo.objects.create(nombre="Otro equipo", unidad=other)
+        other_beneficiario = self.make_beneficiario("26262626-8", SexoPersona.MASCULINO, other)
+        inactive = self.make_beneficiario("27272727-9", SexoPersona.MASCULINO, self.unidad)
+        inactive.persona.estado = EstadoPersona.INACTIVO
+        inactive.persona.save(update_fields=["estado"])
+        adulto = self.make_adulto("28282828-0", SexoPersona.MASCULINO)
+        AdultoUnidadRol.objects.create(unidad=other, adulto=adulto, rol=RolAdultoUnidad.ASISTENTE)
+
+        self._auth(self.manager)
+        response = self.client.get(reverse("v1:unidades-detail", args=[self.unidad.id]))
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertTrue(response.data["success"])
+        self.assertEqual(set(response.data), {"success", "message", "data", "meta"})
+        self.assertEqual(response.data["meta"]["summary"], {
+            "beneficiarios_activos": 3,
+            "subgrupos": 1,
+            "adultos_asignados": 2,
+        })
+        self.assertNotEqual(other_beneficiario.unidad_id, self.unidad.id)
+        with CaptureQueriesContext(connection) as queries:
+            self.assertEqual(unidad_detail_summary(self.unidad.id), response.data["meta"]["summary"])
+        # All three counters are calculated by one correlated aggregate query.
+        self.assertEqual(len(queries), 1)
+
+    def test_detail_permission_flags_match_edit_authority(self):
+        self._auth(self.colaborador)
+        response = self.client.get(reverse("v1:unidades-detail", args=[self.unidad.id]))
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["meta"]["permissions"], {
+            "can_edit": False,
+            "can_create_subgroup": False,
+            "can_manage_memberships": False,
+            "can_manage_adult_assignments": False,
+        })
+        self.assertEqual(
+            response.data["meta"]["permissions"]["can_edit"],
+            can_edit_unidad(self.colaborador, self.unidad),
+        )
 
     def test_unidades_list_permissions_are_page_scoped_and_match_detail(self):
         external_group = GrupoScout.objects.create(

@@ -1,4 +1,4 @@
-import { useId, useState, type ReactNode } from "react";
+import { useId, useState, type MouseEventHandler, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 
 import styles from "./ProfileHeaderCard.module.css";
@@ -26,7 +26,8 @@ export type ProfileHeaderAction = ActionBase & (
 export type ProfileHeaderNavigationItem = Destination & {
   id: string;
   label: string;
-  current?: boolean;
+  current?: boolean | "page" | "location";
+  onClick?: MouseEventHandler<HTMLAnchorElement>;
 };
 
 export type ProfileHeaderCardProps = {
@@ -91,7 +92,8 @@ function HeaderAction({ action }: { action: ProfileHeaderAction }) {
 }
 
 function NavigationLink({ item }: { item: ProfileHeaderNavigationItem }) {
-  const props = { className: styles.navigationLink, "aria-current": item.current ? "page" as const : undefined };
+  const current = item.current === true ? "page" : item.current || undefined;
+  const props = { className: styles.navigationLink, "aria-current": current, onClick: item.onClick };
   return item.to !== undefined
     ? <Link {...props} to={item.to}>{item.label}</Link>
     : <a {...props} href={item.href}>{item.label}</a>;
