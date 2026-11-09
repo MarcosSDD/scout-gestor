@@ -306,6 +306,34 @@ Pruebas automatizadas cubren contenido, enlaces, teclado, fallback y múltiples 
 Pendiente: comparación visual en navegador con el template, textos largos, zoom y tamaños
 de viewport de la sección 7. Las pruebas DOM no certifican reflow ni equivalencia visual.
 
+#### ProfileHeaderCard — implementación actual
+
+Referencia: cabecera de autor de `sitio/author-page.html`. Implementación reutilizable en
+`frontend/src/features/ui/ProfileHeaderCard.tsx` y `ProfileHeaderCard.module.css`, sin
+Bootstrap, JavaScript legacy ni contenido de demostración. Está preparada para la futura
+ficha de unidad, pero todavía no sustituye `DetailView` ni está integrada en una página.
+
+- Estructura: portada de hasta 240 px, avatar cuadrado redondeado superpuesto, título,
+  subtítulo opcional, indicadores, acciones y navegación inferior opcional.
+- `title` identifica la card y se representa como h2 por defecto; `headingAs` admite h1–h4.
+  `subtitle`, imágenes, respaldos, indicadores, acciones y enlaces se proporcionan como props.
+- Las imágenes siguen la cadena fuente → respaldo → avatar con iniciales / portada neutra,
+  sin reintentos; las fuentes nuevas reinician el intento. El consumidor debe proporcionar
+  únicamente imágenes que pueda mostrar de forma autorizada.
+- Los indicadores son pares valor/etiqueta semánticos. Un valor `0` es válido y no se oculta.
+- Las acciones pueden ser enlace interno, externo o botón, con variante primaria, secundaria
+  o destructiva. Las acciones de icono solo deben declarar un nombre accesible; permisos,
+  confirmaciones, mutaciones y menús pertenecen al consumidor.
+- La navegación inferior representa rutas y marca el enlace actual con `aria-current="page"`;
+  no usa `tablist`, porque no controla paneles. El consumidor implementará tabs reales solo
+  cuando también gestione sus paneles y teclado.
+- En anchos reducidos, indicadores y acciones pasan al flujo bajo la identidad; nunca quedan
+  superpuestos al título. Controles interactivos mantienen al menos 44 px y foco visible.
+
+Las pruebas cubren contenido configurable, indicador cero, acciones, navegación por teclado,
+estados deshabilitados y recuperaciones de imagen. Pendiente: validación visual en los
+viewports, zoom y textos extensos indicados en la sección 7.
+
 ### 8.3 Formularios
 
 Actual: campos de altura mínima 44 px, radio 12 px, padding horizontal 12 px; textarea de al menos 110 px y redimensionable verticalmente; grid de dos columnas/gap 16 px y una columna en móvil.
