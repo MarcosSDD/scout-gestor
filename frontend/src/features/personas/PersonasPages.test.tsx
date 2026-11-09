@@ -10,7 +10,7 @@ import {
   getPersonas,
 } from "../../api/personasApi";
 import { getRamas } from "../../api/catalogosApi";
-import { renderWithQueryClient } from "../../test/renderWithQueryClient";
+import { renderWithQueryClient as renderQuery } from "../../test/renderWithQueryClient";
 import { AuthContext } from "../auth/AuthContext";
 import {
   AdultoDetailPage,
@@ -18,7 +18,12 @@ import {
   BeneficiarioDetailPage,
   OwnPersonaPage,
 } from "./PersonaDetailPages";
-import { AdultosPage, BeneficiariosPage, PersonasPage } from "./PersonasPages";
+import { AdultosPage, ApoderadosPage, BeneficiariosPage, PersonasPage } from "./PersonasPages";
+import { cardAuth } from "./cardTestAuth";
+
+function renderWithQueryClient(children: ReactNode) {
+  return renderQuery(<AuthContext value={cardAuth}>{children}</AuthContext>);
+}
 
 vi.mock("../../api/personasApi", () => ({
   getPersonas: vi.fn(),
@@ -73,6 +78,27 @@ function detailRoute(route: string, initialEntry: string, page: ReactNode) {
 describe("PersonasPage", () => {
   beforeEach(() => vi.clearAllMocks());
 
+  it("renders guardian committee roles, defaults and profile navigation with opt-in metadata", async () => {
+    const { getApoderados } = await import("../../api/personasApi");
+    vi.mocked(getApoderados).mockResolvedValue({ success: true, message: "OK",
+      meta: { count: 3, next: "/next", previous: null },
+      data: [
+        { id: 7, persona: 42, persona_nombre: "Ana Comité", persona_estado: "ACTIVO", es_miembro_comite: true, rol_comite: "Tesorera" },
+        { id: 8, persona: 43, persona_nombre: "Luis Tutor", persona_estado: "ACTIVO", es_miembro_comite: true, rol_comite: " " },
+        { id: 9, persona: 44, persona_nombre: "Eva Tutora", persona_estado: "ACTIVO", es_miembro_comite: false, rol_comite: "Secretaria" },
+      ] });
+    renderWithQueryClient(<MemoryRouter><ApoderadosPage /></MemoryRouter>);
+    expect(await screen.findByRole("heading", { level: 4, name: "Ana Comité" })).toBeInTheDocument();
+    expect(screen.getByText("Tesorera")).toBeInTheDocument();
+    expect(screen.getAllByText("Apoderado")).toHaveLength(2);
+    expect(screen.queryByText("Secretaria")).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Ver ficha de Ana Comité" })).toHaveAttribute("href", "/app/personas/apoderados/7");
+    expect(getApoderados).toHaveBeenLastCalledWith({ include_card_meta: true });
+    expect(downloadPrivatePhoto).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Siguiente" }));
+    expect(getApoderados).toHaveBeenLastCalledWith({ page: 2, include_card_meta: true });
+  });
+
   it("renders minimal PII and persists filters through the URL query", async () => {
     vi.mocked(getPersonas).mockResolvedValue({
       success: true,
@@ -104,7 +130,7 @@ describe("PersonasPage", () => {
       data: [
         {
           id: 1,
-          persona: 1,
+          persona: 101,
           persona_nombre: "María Scout",
           persona_estado: "ACTIVO",
           rol_principal: "GUIADORA",
@@ -130,12 +156,15 @@ describe("PersonasPage", () => {
     );
 
     expect(await screen.findByText("Guiadora de unidad")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 4, name: "María Scout" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Ver ficha de María Scout" })).toHaveAttribute("href", "/app/personas/adultos/1");
+    expect(getAdultos).toHaveBeenCalledWith({ include_card_meta: true });
     expect(screen.getAllByText("Guiadora")).toHaveLength(2);
     fireEvent.change(screen.getByLabelText("Rol"), {
       target: { value: "GUIADORA" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Aplicar filtros" }));
-    expect(getAdultos).toHaveBeenLastCalledWith({ rol_principal: "GUIADORA" });
+    expect(getAdultos).toHaveBeenLastCalledWith({ rol_principal: "GUIADORA", include_card_meta: true });
   });
 
   it("filters beneficiaries by branch and unit names, preserving initial URL filters until applied", async () => {
@@ -173,9 +202,12 @@ describe("PersonasPage", () => {
     vi.mocked(getBeneficiarios).mockResolvedValue({
       success: true,
       message: "OK",
-      data: [],
-      meta: { count: 0, next: null, previous: null },
+      data: [{ id: 8, persona: 42, persona_nombre: "Ana Beneficiaria", persona_estado: "ACTIVO",
+        rama_actual: 2, rama_nombre: "Tropa", unidad: 8, unidad_nombre: "Pumas",
+        grupo: 1, grupo_nombre: "Norte", fecha_ingreso: "2020-01-01" }],
+      meta: { count: 1, next: null, previous: null, cards: { "8": { foto_disponible: true, can_download_photo: true } } },
     });
+    vi.mocked(downloadPrivatePhoto).mockResolvedValue({ url: "blob:card", filename: undefined });
     renderWithQueryClient(
       <MemoryRouter
         initialEntries={["/app/personas/beneficiarios/?rama_id=2&unidad_id=8"]}
@@ -188,12 +220,16 @@ describe("PersonasPage", () => {
       await screen.findByRole("option", { name: "Tropa" }),
     ).toBeInTheDocument();
     expect(screen.getByLabelText("Rama")).toHaveValue("2");
+    expect(screen.getByRole("heading", { level: 4, name: "Ana Beneficiaria" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Ver ficha de Ana Beneficiaria" })).toHaveAttribute("href", "/app/personas/beneficiarios/8");
+    expect(screen.getByText("Beneficiario")).toBeInTheDocument();
+    await waitFor(() => expect(downloadPrivatePhoto).toHaveBeenCalledWith(42));
     expect(screen.getByLabelText("Unidad")).toHaveValue("8");
     expect(
       screen.getByRole("option", { name: "Pumas · Grupo Norte · Inactiva" }),
     ).toBeInTheDocument();
     expect(getBeneficiarios).toHaveBeenLastCalledWith(
-      expect.objectContaining({ rama_id: 2, unidad_id: 8 }),
+      expect.objectContaining({ rama_id: 2, unidad_id: 8, include_card_meta: true }),
     );
 
     fireEvent.change(screen.getByLabelText("Rama"), { target: { value: "" } });

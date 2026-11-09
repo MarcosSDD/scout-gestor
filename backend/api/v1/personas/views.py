@@ -69,6 +69,7 @@ from api.v1.personas.services import (
     DuplicatePersonaRutError, create_beneficiario, create_beneficiario_con_apoderado,
     create_beneficiario_con_apoderado_existente, reassign_beneficiario, renew_adulto_certificate,
 )
+from api.v1.personas.card_meta import card_meta_for_page
 from personas.models import (
     Adulto,
     Apoderado,
@@ -97,7 +98,7 @@ class _FileWriteThrottleMixin:
 
 
 class _ListResponseMixin:
-    def _list_response(self, queryset, serializer_class):
+    def _list_response(self, queryset, serializer_class, *, include_card_meta=False):
         page = self.paginate_queryset(queryset)
         if page is not None:
             serializer = serializer_class(page, many=True)
@@ -107,10 +108,16 @@ class _ListResponseMixin:
                 "next": paginated_response.data["next"],
                 "previous": paginated_response.data["previous"],
             }
+            if include_card_meta:
+                meta["cards"] = card_meta_for_page(user=self.request.user, page=page)
             return success_response(data=serializer.data, meta=meta)
 
         serializer = serializer_class(queryset, many=True)
-        return success_response(data=serializer.data)
+        meta = {"cards": card_meta_for_page(user=self.request.user, page=queryset)} if include_card_meta else None
+        return success_response(data=serializer.data, meta=meta)
+
+    def _include_card_meta(self):
+        return self.request.query_params.get("include_card_meta") == "true"
 
 
 def _integer_query_param(request, name):
@@ -279,7 +286,9 @@ class AdultoListCreateView(_FileWriteThrottleMixin, _ListResponseMixin, GenericA
         return queryset.distinct()
 
     def get(self, request):
-        return self._list_response(self.get_queryset(), AdultoListSerializer)
+        return self._list_response(
+            self.get_queryset(), AdultoListSerializer, include_card_meta=self._include_card_meta()
+        )
 
     def post(self, request):
         if not (request.user.is_staff or request.user.is_superuser):
@@ -347,7 +356,9 @@ class BeneficiarioListCreateView(_ListResponseMixin, GenericAPIView):
 
         queryset = _filter_person_search(queryset, request.query_params.get("search"))
 
-        return self._list_response(queryset, BeneficiarioListSerializer)
+        return self._list_response(
+            queryset, BeneficiarioListSerializer, include_card_meta=self._include_card_meta()
+        )
 
     def post(self, request):
         raise MethodNotAllowed("POST")
@@ -592,7 +603,9 @@ class ApoderadoListCreateView(_ListResponseMixin, GenericAPIView):
         return queryset.distinct()
 
     def get(self, request):
-        return self._list_response(self.get_queryset(), ApoderadoListSerializer)
+        return self._list_response(
+            self.get_queryset(), ApoderadoListSerializer, include_card_meta=self._include_card_meta()
+        )
 
     def post(self, request):
         raise MethodNotAllowed("POST")

@@ -7,6 +7,18 @@ import { PersonCard } from "./PersonCard";
 const content = { name: "Víctor González", role: "Dirigente de Unidad", href: "/persona" };
 
 describe("PersonCard", () => {
+  it("tries photo, default, then initials and resets both sources without looping", () => {
+    const { rerender } = render(<PersonCard {...content} avatarSrc="/photo" avatarFallbackSrc="/default" fallbackAlt="Default" />);
+    fireEvent.error(screen.getByRole("img"));
+    expect(screen.getByRole("img", { name: "Default" })).toHaveAttribute("src", "/default");
+    fireEvent.error(screen.getByRole("img"));
+    expect(screen.getByRole("img")).toHaveTextContent("VG");
+    rerender(<PersonCard {...content} avatarSrc="/photo" avatarFallbackSrc="/new-default" />);
+    expect(screen.getByRole("img")).toHaveAttribute("src", "/photo");
+    rerender(<PersonCard {...content} avatarSrc="/same" avatarFallbackSrc="/same" />);
+    fireEvent.error(screen.getByRole("img"));
+    expect(screen.getByRole("img")).toHaveTextContent("VG");
+  });
   it("renders the configured content and accessible view action", () => {
     render(<PersonCard {...content} avatarSrc="/photo.png" avatarAlt="Retrato de Víctor" className="custom" />);
     expect(screen.getByRole("article", { name: content.name })).toHaveClass("custom");

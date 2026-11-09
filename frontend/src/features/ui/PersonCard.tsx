@@ -9,6 +9,8 @@ export type PersonCardProps = {
   role: string;
   avatarSrc?: string;
   avatarAlt?: string;
+  avatarFallbackSrc?: string;
+  fallbackAlt?: string;
   headingAs?: "h2" | "h3" | "h4";
   className?: string;
 } & (
@@ -16,14 +18,17 @@ export type PersonCardProps = {
   | { href: string; to?: never }
 );
 
-function PersonAvatar({ src, alt, name }: { src?: string; alt: string; name: string }) {
-  const [failed, setFailed] = useState(false);
+function PersonAvatar({ src, alt, fallbackSrc, fallbackAlt, name }: {
+  src?: string; alt: string; fallbackSrc?: string; fallbackAlt: string; name: string;
+}) {
+  const [failedSources, setFailedSources] = useState<string[]>([]);
+  const source = [src, fallbackSrc].find((value) => value && !failedSources.includes(value));
   const initials = name.trim().split(/\s+/).filter(Boolean).slice(0, 2)
     .map((word) => Array.from(word)[0]).join("").toLocaleUpperCase();
 
-  return src && !failed ? (
-    <img src={src} alt={alt} width={65} height={65} loading="lazy"
-      decoding="async" onError={() => setFailed(true)} />
+  return source ? (
+    <img src={source} alt={source === src ? alt : fallbackAlt} width={65} height={65} loading="lazy"
+      decoding="async" onError={() => setFailedSources((failed) => [...failed, source])} />
   ) : (
     <span className={styles.initials} role={alt ? "img" : undefined}
       aria-label={alt || undefined} aria-hidden={alt ? undefined : true}>
@@ -34,7 +39,8 @@ function PersonAvatar({ src, alt, name }: { src?: string; alt: string; name: str
 
 /** Presentation only: callers supply authorized images and navigation destinations. */
 export function PersonCard({
-  name, role, avatarSrc, avatarAlt, headingAs: Heading = "h4", className, to, href,
+  name, role, avatarSrc, avatarAlt, avatarFallbackSrc, fallbackAlt,
+  headingAs: Heading = "h4", className, to, href,
 }: PersonCardProps) {
   const titleId = useId();
   const actionProps = {
@@ -47,7 +53,9 @@ export function PersonCard({
     <article className={[styles.card, className].filter(Boolean).join(" ")}
       aria-labelledby={titleId}>
       <div className={styles.avatar}>
-        <PersonAvatar key={avatarSrc} src={avatarSrc} alt={avatarAlt ?? name} name={name} />
+        <PersonAvatar key={JSON.stringify([avatarSrc, avatarFallbackSrc])}
+          src={avatarSrc} alt={avatarAlt ?? name} fallbackSrc={avatarFallbackSrc}
+          fallbackAlt={fallbackAlt ?? name} name={name} />
       </div>
       <Heading id={titleId} className={styles.name}>{name}</Heading>
       <p className={styles.role}>{role}</p>

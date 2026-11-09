@@ -3,6 +3,14 @@ import { downloadPrivateFile } from "./privateFileApi";
 import type { ApiSuccess, DetailMeta, PaginatedMeta } from "./types";
 
 type ListQueryParams = { page?: number; search?: string; estado?: string };
+type CardQueryParams = { include_card_meta?: boolean };
+export type PersonaCardMeta = {
+  foto_disponible: boolean;
+  can_download_photo: boolean;
+};
+export type PersonasCardListMeta = PaginatedMeta & {
+  cards?: Record<string, PersonaCardMeta>;
+};
 
 export type PersonaListItem = {
   id: number;
@@ -168,42 +176,42 @@ export type BeneficiarioExistenteAltaPayload = {
 export type BeneficiarioExistenteAltaResult = BeneficiarioAltaResult;
 
 export type PersonasQueryParams = ListQueryParams;
-export type AdultosQueryParams = ListQueryParams & {
+export type AdultosQueryParams = ListQueryParams & CardQueryParams & {
   rol_principal?: string;
   certificado_vigente?: string;
   unidad_id?: number;
   grupo_id?: number;
 };
-export type BeneficiariosQueryParams = ListQueryParams & {
+export type BeneficiariosQueryParams = ListQueryParams & CardQueryParams & {
   unidad_id?: number;
   rama_id?: number;
   grupo_id?: number;
 };
-export type ApoderadosQueryParams = ListQueryParams & {
+export type ApoderadosQueryParams = ListQueryParams & CardQueryParams & {
   es_miembro_comite?: string;
   beneficiario_id?: number;
   unidad_id?: number;
   grupo_id?: number;
 };
 
-type ListResponse<T> = ApiSuccess<T[], PaginatedMeta>;
+type ListResponse<T, M = PaginatedMeta> = ApiSuccess<T[], M>;
 
-async function getList<T>(
+async function getList<T, M = PaginatedMeta>(
   path: string,
   params?: object,
-): Promise<ListResponse<T>> {
-  const { data } = await httpClient.get<ListResponse<T>>(path, { params });
+): Promise<ListResponse<T, M>> {
+  const { data } = await httpClient.get<ListResponse<T, M>>(path, { params });
   return data;
 }
 
 export const getPersonas = (params?: PersonasQueryParams) =>
   getList<PersonaListItem>("/personas/", params);
 export const getAdultos = (params?: AdultosQueryParams) =>
-  getList<AdultoListItem>("/personas/adultos/", params);
+  getList<AdultoListItem, PersonasCardListMeta>("/personas/adultos/", params);
 export const getBeneficiarios = (params?: BeneficiariosQueryParams) =>
-  getList<BeneficiarioListItem>("/personas/beneficiarios/", params);
+  getList<BeneficiarioListItem, PersonasCardListMeta>("/personas/beneficiarios/", params);
 export const getApoderados = (params?: ApoderadosQueryParams) =>
-  getList<ApoderadoListItem>("/personas/apoderados/", params);
+  getList<ApoderadoListItem, PersonasCardListMeta>("/personas/apoderados/", params);
 
 async function getDetail<T>(path: string): Promise<ApiSuccess<T, DetailMeta>> {
   const { data } = await httpClient.get<ApiSuccess<T, DetailMeta>>(path);

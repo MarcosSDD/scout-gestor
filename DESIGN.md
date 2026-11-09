@@ -276,7 +276,8 @@ No hacer toda una card clicable si incluye acciones independientes anidadas. Man
 
 Referencia: card de miembro de `sitio/default-member.html`. Implementación aislada en
 `frontend/src/features/ui/PersonCard.tsx` y `PersonCard.module.css`, sin importar Bootstrap
-ni assets de demostración. Disponible para reutilización; todavía no integrada en páginas.
+ni assets de demostración. Integrada en los listados de beneficiarios, apoderados y adultos
+mediante `renderItem` de `DataListPage`; las otras listas mantienen su presentación.
 
 - Composición centrada sin cover: foto circular de 65 px, nombre, rol y enlace con ojo + “Ver”.
 - Superficie blanca, radio de 24 px, sombra suave y padding de 24 px vertical/16 px horizontal.
@@ -285,10 +286,21 @@ ni assets de demostración. Disponible para reutilización; todavía no integrad
 - Usa tokens existentes con fallback; no implementa modo oscuro por sí sola.
 - `name`, `role`, `avatarSrc` y `avatarAlt` configuran contenido; `to` o `href` define navegación.
   `headingAs` permite h2/h3/h4 (h4 por defecto); el consumidor debe elegir la jerarquía correcta.
-- Imagen ausente o fallida: iniciales; una nueva fuente permite volver a intentar la imagen.
+- Imagen ausente o fallida: respaldo configurable y finalmente iniciales, sin bucles;
+  una nueva fuente permite volver a intentar la imagen. Las listas de personas usan
+  `/images/avatar-default.svg`, un avatar neutro local, como respaldo.
 - Foco visible, icono decorativo, nombre accesible “Ver ficha de …” y movimiento reducido.
 - Sin alturas fijas para textos ni truncamiento; el contenedor define columnas y separación.
 - Las fotografías deben llegar autorizadas desde el consumidor; no hay consultas ni lógica RBAC.
+- El adaptador de personas descarga fotos privadas mediante el cliente autenticado solo si
+  los metadatos de la página confirman disponibilidad y permiso. No guarda blobs en caché
+  persistente ni React Query, y libera las URLs temporales al dejar de utilizarlas.
+- En las listas, el nombre es h4 y el rol es el principal del adulto, el rol de comité del
+  apoderado (o “Apoderado”) o “Beneficiario”. Solo hay acción ojo + “Ver”; no lápiz.
+  La ruta de ficha usa el ID del perfil, mientras que la foto usa el ID de Persona.
+- La cuadrícula pertenece a la página y se adapta al ancho disponible; filtros, paginación
+  y estados compartidos siguen en `DataListPage`. Los detalles adicionales se consultan
+  en las fichas, no se añaden datos personales para llenar las tarjetas.
 
 Pruebas automatizadas cubren contenido, enlaces, teclado, fallback y múltiples instancias.
 Pendiente: comparación visual en navegador con el template, textos largos, zoom y tamaños

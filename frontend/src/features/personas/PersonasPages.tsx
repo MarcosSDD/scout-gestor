@@ -1,14 +1,11 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "react-router-dom";
 
 import { getRamas } from "../../api/catalogosApi";
 import type {
   AdultoListItem,
   AdultosQueryParams,
-  ApoderadoListItem,
   ApoderadosQueryParams,
-  BeneficiarioListItem,
   BeneficiariosQueryParams,
   PersonaListItem,
   PersonasQueryParams,
@@ -16,7 +13,6 @@ import type {
 import { toApiError } from "../../api/errors";
 import {
   DataListPage,
-  type ListColumn,
   type ListFilter,
 } from "../data-list/DataListPage";
 import { useListSearchParams } from "../data-list/useListSearchParams";
@@ -28,6 +24,8 @@ import {
 } from "./usePersonasQueries";
 import { useUnidadOptionsQuery } from "../unidades/useStructuralQueries";
 import { CircularActionLink } from "../ui/CircularActionLink";
+import { PersonaListCard } from "./PersonaListCard";
+import styles from "./PersonasPages.module.css";
 
 const stateFilter: ListFilter = {
   name: "estado",
@@ -56,7 +54,7 @@ function adultRoleLabel({
   rol_principal: role,
   rol_principal_display: display,
 }: AdultoListItem) {
-  return display ?? adultRoleLabels[role] ?? role;
+  return display?.trim() || adultRoleLabels[role] || role.trim() || "Adulto";
 }
 
 export function PersonasPage() {
@@ -93,7 +91,7 @@ export function AdultosPage() {
     "rol_principal",
     "certificado_vigente",
   ]);
-  const query = useAdultosQuery(list.params as AdultosQueryParams);
+  const query = useAdultosQuery({ ...list.params, include_card_meta: true } as AdultosQueryParams);
   const filters: ListFilter[] = [
     searchFilter,
     stateFilter,
@@ -119,17 +117,6 @@ export function AdultosPage() {
       ],
     },
   ];
-  const columns: ListColumn<AdultoListItem>[] = [
-    { label: "Nombre", render: (item) => item.persona_nombre },
-    { label: "Rol", render: adultRoleLabel },
-    {
-      label: "Certificado",
-      render: (item) =>
-        item.certificado_vigente
-          ? `Vigente hasta ${item.certificado_vigencia_hasta}`
-          : "Vencido",
-    },
-  ];
   return (
     <DataListPage
       eyebrow="Gestion de personas"
@@ -139,8 +126,10 @@ export function AdultosPage() {
       meta={query.data?.meta}
       filters={filters}
       params={list.params}
-      columns={columns}
-      detailPath={(item) => `/app/personas/adultos/${item.id}`}
+      listClassName={styles.cards}
+      renderItem={(item) => <PersonaListCard personaId={item.persona}
+        name={item.persona_nombre} role={adultRoleLabel(item)}
+        to={`/app/personas/adultos/${item.id}`} cardMeta={query.data?.meta?.cards?.[item.id]} />}
       isLoading={query.isLoading}
       isError={query.isError}
       error={query.error as never}
@@ -188,6 +177,7 @@ function BeneficiariosList({
   const unidades = useUnidadOptionsQuery(numberOrUndefined(ramaId));
   const query = useBeneficiariosQuery({
     ...list.params,
+    include_card_meta: true,
     unidad_id: numberOrUndefined(list.params.unidad_id),
     rama_id: numberOrUndefined(list.params.rama_id),
   } as BeneficiariosQueryParams);
@@ -242,12 +232,6 @@ function BeneficiariosList({
       onChange: (event) => setUnidadId(event.target.value),
     },
   ];
-  const columns: ListColumn<BeneficiarioListItem>[] = [
-    { label: "Nombre", render: (item) => item.persona_nombre },
-    { label: "Rama", render: (item) => item.rama_nombre ?? "Sin rama" },
-    { label: "Unidad", render: (item) => item.unidad_nombre ?? "Sin unidad" },
-    { label: "Ingreso", render: (item) => item.fecha_ingreso },
-  ];
   return (
     <DataListPage
       eyebrow="Gestion de personas"
@@ -257,8 +241,10 @@ function BeneficiariosList({
       meta={query.data?.meta}
       filters={filters}
       params={list.params}
-      columns={columns}
-      detailPath={(item) => `/app/personas/beneficiarios/${item.id}`}
+      listClassName={styles.cards}
+      renderItem={(item) => <PersonaListCard personaId={item.persona}
+        name={item.persona_nombre} role="Beneficiario"
+        to={`/app/personas/beneficiarios/${item.id}`} cardMeta={query.data?.meta?.cards?.[item.id]} />}
       isLoading={query.isLoading}
       isError={query.isError}
       error={query.error as never}
@@ -272,7 +258,7 @@ function BeneficiariosList({
 
 export function ApoderadosPage() {
   const list = useListSearchParams(["search", "estado", "es_miembro_comite"]);
-  const query = useApoderadosQuery(list.params as ApoderadosQueryParams);
+   const query = useApoderadosQuery({ ...list.params, include_card_meta: true } as ApoderadosQueryParams);
   const filters: ListFilter[] = [
     searchFilter,
     stateFilter,
@@ -286,15 +272,6 @@ export function ApoderadosPage() {
       ],
     },
   ];
-  const columns: ListColumn<ApoderadoListItem>[] = [
-    { label: "Nombre", render: (item) => item.persona_nombre },
-    {
-      label: "Comite",
-      render: (item) =>
-        item.es_miembro_comite ? item.rol_comite || "Miembro" : "No pertenece",
-    },
-    { label: "Estado", render: (item) => item.persona_estado },
-  ];
   return (
     <DataListPage
       eyebrow="Gestion de personas"
@@ -304,8 +281,11 @@ export function ApoderadosPage() {
       meta={query.data?.meta}
       filters={filters}
       params={list.params}
-      columns={columns}
-      detailPath={(item) => `/app/personas/apoderados/${item.id}`}
+      listClassName={styles.cards}
+      renderItem={(item) => <PersonaListCard personaId={item.persona}
+        name={item.persona_nombre}
+        role={(item.es_miembro_comite && item.rol_comite.trim()) || "Apoderado"}
+        to={`/app/personas/apoderados/${item.id}`} cardMeta={query.data?.meta?.cards?.[item.id]} />}
       isLoading={query.isLoading}
       isError={query.isError}
       error={query.error as never}

@@ -735,6 +735,97 @@ class PersonasUnidadesApiTests(APITestCase):
         self.assertEqual(response.data["data"][0]["rol_principal"], "GUIADORA")
         self.assertEqual(response.data["data"][0]["rol_principal_display"], "Guiadora")
 
+    def test_listados_de_perfiles_incluyen_card_meta_solo_con_opt_in(self):
+        self._authenticate()
+        persona = self._create_persona_fixture(
+            rut="66.666.667-4", email="card-meta@example.test", foto=self._foto_png()
+        )
+        adulto = Adulto.objects.create(
+            persona=persona,
+            rol_principal=RolAdulto.DIRIGENTE,
+            certificado_inhabilidades="certificados/card-meta.pdf",
+            certificado_vigencia_hasta=timezone.localdate() + timezone.timedelta(days=30),
+        )
+        beneficiario = self._create_beneficiario_fixture(persona)
+        apoderado = Apoderado.objects.create(persona=persona)
+
+        for route, profile_id in (
+            ("v1:adultos-list", adulto.id),
+            ("v1:beneficiarios-list", beneficiario.id),
+            ("v1:apoderados-list", apoderado.id),
+        ):
+            default_response = self.client.get(reverse(route))
+            self.assertEqual(default_response.status_code, status.HTTP_200_OK)
+            self.assertNotIn("cards", default_response.data.get("meta", {}))
+
+            response = self.client.get(reverse(route), {"include_card_meta": "true"})
+            self.assertEqual(response.status_code, status.HTTP_200_OK)
+            self.assertEqual(
+                response.data["meta"]["cards"][str(profile_id)],
+                {"foto_disponible": True, "can_download_photo": True},
+            )
+
+        photo_response = self.client.get(reverse("v1:personas-foto", kwargs={"pk": persona.id}))
+        self.assertEqual(photo_response.status_code, status.HTTP_200_OK)
+
+    def test_card_meta_deniega_foto_sin_revelar_existencia_y_coincide_con_endpoint(self):
+        actor = self._create_alta_actor(
+            username="card-reader",
+            rut="66.666.668-2",
+            rol=RolAdultoUnidad.ASISTENTE,
+        )
+        self.client.credentials()
+        login = self.client.post(
+            reverse("v1:auth-token"),
+            {"email": "card-reader@scouts.cl", "password": "testpass123"},
+            format="json",
+        )
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {login.data['data']['access']}")
+        target_persona = self._create_persona_fixture(
+            rut="66.666.669-0", email="card-target@example.test", foto=self._foto_png()
+        )
+        target = self._create_beneficiario_fixture(target_persona)
+
+        response = self.client.get(reverse("v1:beneficiarios-list"), {"include_card_meta": "true"})
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(
+            response.data["meta"]["cards"][str(target.id)],
+            {"foto_disponible": False, "can_download_photo": False},
+        )
+        photo_response = self.client.get(reverse("v1:personas-foto", kwargs={"pk": target_persona.id}))
+        self.assertEqual(photo_response.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_card_meta_se_limita_a_la_pagina_actual(self):
+        self._authenticate()
+        adultos = []
+        for index in range(21):
+            persona = self._create_persona_fixture(
+                rut=f"7000000{index}-0", email=f"card-page-{index}@example.test"
+            )
+            adultos.append(
+                Adulto.objects.create(
+                    persona=persona,
+                    rol_principal=RolAdulto.DIRIGENTE,
+                    certificado_inhabilidades="certificados/card-page.pdf",
+                    certificado_vigencia_hasta=timezone.localdate() + timezone.timedelta(days=30),
+                )
+            )
+
+        first_page = self.client.get(reverse("v1:adultos-list"), {"include_card_meta": "true"})
+        second_page = self.client.get(
+            reverse("v1:adultos-list"), {"include_card_meta": "true", "page": 2}
+        )
+
+        self.assertEqual(first_page.status_code, status.HTTP_200_OK)
+        self.assertEqual(second_page.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(first_page.data["meta"]["cards"]), 20)
+        self.assertEqual(len(second_page.data["meta"]["cards"]), 1)
+        self.assertEqual(
+            set(first_page.data["meta"]["cards"]) | set(second_page.data["meta"]["cards"]),
+            {str(adulto.id) for adulto in adultos},
+        )
+
     def test_apoderado_beneficiario_valida_fecha_autorizacion(self):
         self._authenticate()
 
