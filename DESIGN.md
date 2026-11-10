@@ -351,6 +351,27 @@ Las pruebas cubren contenido configurable, indicador cero, acciones, navegación
 estados deshabilitados y recuperaciones de imagen. Pendiente: validación visual en los
 viewports, zoom y textos extensos indicados en la sección 7.
 
+#### PersonProfileHeaderCard — implementación actual
+
+Referencia: cabecera de perfil de `sitio/user-page.html`. Implementación reutilizable en
+`frontend/src/features/ui/PersonProfileHeaderCard.tsx` y su CSS Module, sin Bootstrap,
+JavaScript legacy ni contenido de demostración. Está preparada para sustituir la cabecera de
+las fichas de personas en una integración posterior; por sí misma no consulta ni modifica datos.
+
+- Estructura: portada con margen interior, avatar superpuesto circular por defecto (o cuadrado
+  redondeado), nombre, rol, acciones autorizadas y navegación inferior opcional.
+- Las imágenes usan fuente → respaldo → iniciales para el avatar y una portada neutra para la
+  portada. El consumidor entrega únicamente URLs de imágenes autorizadas y libera sus URLs
+  temporales; la card no descarga archivos privados ni gestiona tokens.
+- Las acciones son explícitas y opcionales. Pueden ser enlaces internos, externos o botones y
+  admiten variantes primaria, secundaria y destructiva. Las acciones secundarias pueden vivir
+  en un menú accesible de “Más acciones”; no existen acciones predeterminadas de editar,
+  eliminar ni progresión.
+- La navegación son enlaces de ruta o anclas con `aria-current`, no un `tablist`: solo usar tabs
+  reales cuando la pantalla propietaria controle los paneles y teclado correspondientes.
+- En móvil, identidad, acciones y navegación permanecen en el flujo y los controles conservan
+  una superficie interactiva mínima de 44 px, foco visible y textos sin truncar.
+
 #### Ficha de unidad — integración actual
 
 `frontend/src/features/unidades/UnidadDetailPage.tsx` usa `ProfileHeaderCard` como cabecera
