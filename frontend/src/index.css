@@ -1297,8 +1297,7 @@ a {
 }
 
 .grupos-pagination button,
-.grupo-section-nav a,
-.grupos-back-link {
+.grupo-section-nav a {
   min-height: 40px;
   border: 0;
   border-radius: 12px;
@@ -1420,7 +1419,6 @@ a {
 .grupos-filters select:focus-visible,
 .grupos-pagination button:focus-visible,
 .grupo-section-nav a:focus-visible,
-.grupos-back-link:focus-visible,
 .grupo-list-card__link:focus-visible,
 .grupo-tree summary:focus-visible {
   outline: 3px solid #166534;

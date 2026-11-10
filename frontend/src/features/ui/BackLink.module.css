@@ -1,0 +1,36 @@
+.backLink {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  max-width: 100%;
+  padding: 10px 14px;
+  border: 0;
+  border-radius: var(--radius-control, 12px);
+  background: var(--color-soft-bg, #f1f8e9);
+  color: var(--ui-primary, var(--color-primary-dark, #1b5e20));
+  font: inherit;
+  font-weight: 800;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 160ms ease, box-shadow 160ms ease;
+}
+
+/* The shell standardizes outline icons with `fill: none`; this Font Awesome glyph is filled. */
+:global(.shell-wrapper) .backLink svg {
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  fill: currentColor;
+  stroke: none;
+}
+.backLink:hover:not(:disabled) { box-shadow: inset 0 0 0 2px currentColor; }
+.backLink:active:not(:disabled) { box-shadow: inset 0 0 0 3px currentColor; }
+.backLink:focus-visible { outline: 3px solid var(--ui-focus, #166534); outline-offset: 3px; }
+.backLink:disabled { cursor: not-allowed; opacity: .68; }
+
+@media (prefers-reduced-motion: reduce) { .backLink { transition: none; } }

@@ -5,6 +5,7 @@ import { GrupoStateCard } from "./GrupoStateCard";
 import { useGrupoEstructuraQuery, useGrupoQuery } from "./useGruposQueries";
 import { useAuth } from "../auth/useAuth";
 import { isAdminUser, isGrupoResponsable } from "../auth/rbac";
+import { BackLink } from "../ui/BackLink";
 
 export function GrupoDetailPage() {
   const { user } = useAuth();
@@ -62,9 +63,7 @@ export function GrupoDetailPage() {
       className="home-feed grupos-page"
       aria-labelledby="grupo-detail-title"
     >
-      <Link className="grupos-back-link" to="/app/grupos">
-        ← Volver a grupos
-      </Link>
+      <BackLink to="/app/grupos" label="Volver a grupos" />
       <article className="home-card home-card--hero grupos-hero-card">
         <div>
           <p className="shell-panel-caption">

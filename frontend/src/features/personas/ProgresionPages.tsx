@@ -4,6 +4,7 @@ import { useForm, useWatch } from "react-hook-form";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { toast } from "react-toastify";
 import { toApiError } from "../../api/errors";
+import { BackLink } from "../ui/BackLink";
 import { FormActions } from "../forms/FormActions";
 import { applyDrfErrors } from "../forms/applyDrfErrors";
 import { FormCheckboxGroup } from "../forms/FormCheckboxGroup";
@@ -131,9 +132,7 @@ export function ProgresionFormPage() {
       className="home-feed form-page"
       aria-labelledby="progress-form-title"
     >
-      <Link className="grupos-back-link" to="..">
-        Volver
-      </Link>
+      <BackLink to=".." />
       <article className="home-card">
         <h1 id="progress-form-title">
           {progresionIdNumber ? "Editar progreso" : "Registrar progreso"}

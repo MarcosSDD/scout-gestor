@@ -4,6 +4,7 @@ import { downloadPrivateCertificate } from "../../api/personasApi";
 
 import type { DetailItem } from "../details/DetailView";
 import { DetailView } from "../details/DetailView";
+import { BackLink } from "../ui/BackLink";
 import { useAuth } from "../auth/useAuth";
 import { AuthContext } from "../auth/AuthContext";
 import {
@@ -99,9 +100,7 @@ export function OwnPersonaPage() {
         className="home-feed detail-page"
         aria-labelledby="account-title"
       >
-        <Link className="grupos-back-link" to="/app">
-          Volver a inicio
-        </Link>
+        <BackLink to="/app" label="Volver a inicio" />
         <article className="home-card detail-card">
           <p className="shell-panel-caption">Cuenta</p>
           <h1 id="account-title">Mi perfil</h1>

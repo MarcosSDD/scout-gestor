@@ -4,6 +4,7 @@ import { useForm, useWatch, type UseFormSetError } from "react-hook-form";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { toast } from "react-toastify";
 import { toApiError } from "../../api/errors";
+import { BackLink } from "../ui/BackLink";
 import { FormActions } from "../forms/FormActions";
 import { applyDrfErrors } from "../forms/applyDrfErrors";
 import { FormErrorSummary } from "../forms/FormErrorSummary";
@@ -63,9 +64,7 @@ function FormPage({
 }) {
   return (
     <section className="home-feed form-page" aria-labelledby="form-title">
-      <Link className="grupos-back-link" to={returnTo}>
-        Volver
-      </Link>
+      <BackLink to={returnTo} />
       <article className="home-card">
         <h1 id="form-title">{title}</h1>
         {children}

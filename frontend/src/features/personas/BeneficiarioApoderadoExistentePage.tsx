@@ -1,7 +1,8 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useForm, useWatch } from "react-hook-form";
-import { Link, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
+import { BackLink } from "../ui/BackLink";
 import { toast } from "react-toastify";
 
 import { toApiError } from "../../api/errors";
@@ -167,5 +168,5 @@ export function BeneficiarioApoderadoExistentePage() {
 }
 
 function Page({ title, children }: { title: string; children: ReactNode }) {
-  return <section className="home-feed form-page" aria-labelledby="form-title"><Link className="grupos-back-link" to="/app/personas/beneficiarios">Volver</Link><article className="home-card"><h1 id="form-title">{title}</h1>{children}</article></section>;
+  return <section className="home-feed form-page" aria-labelledby="form-title"><BackLink to="/app/personas/beneficiarios" /><article className="home-card"><h1 id="form-title">{title}</h1>{children}</article></section>;
 }

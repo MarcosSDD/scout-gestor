@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
 
 import {
   downloadPrivatePhoto,
@@ -7,6 +6,7 @@ import {
 } from "../../api/privateFileApi";
 import { getApiErrorKind } from "../../api/errors";
 import type { ApiError, DetailPermissions } from "../../api/types";
+import { BackLink } from "../ui/BackLink";
 
 export type DetailItem = {
   label: string;
@@ -129,9 +129,7 @@ export function DetailView({
   }
   return (
     <section className="home-feed detail-page" aria-labelledby="detail-title">
-      <Link className=" grupos-back-link" to={backTo}>
-        Volver a {backLabel}
-      </Link>
+      <BackLink to={backTo} label={`Volver a ${backLabel}`} />
       <article className="home-card detail-card">
         <div>
           <p className="shell-panel-caption">{eyebrow}</p>

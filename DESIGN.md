@@ -260,6 +260,23 @@ Tamaños propuestos: compacto 44 px, estándar 48 px, acceso 60 px; padding hori
 
 Estados: hover cambia fondo/borde; pressed aumenta énfasis sin desplazar layout; foco siempre visible; disabled realmente no interactuable; loading conserva etiqueta y ancho, comunica estado y evita envíos duplicados. No confiar solo en bajar opacidad para explicar por qué una acción no está disponible.
 
+#### BackLink — implementación actual
+
+`frontend/src/features/ui/BackLink.tsx` es el estándar para volver a una sección conocida.
+Reemplaza los usos dispersos de `grupos-back-link` en fichas, formularios, progresión, acceso
+denegado y operaciones de unidad.
+
+- Usa el icono Font Awesome `fa-circle-arrow-left` mediante `react-icons/fa6`; se representa
+  como SVG decorativo (`aria-hidden`) para no depender de la hoja de estilos legacy de Font
+  Awesome ni repetir el texto del enlace.
+- La variante de navegación requiere un destino React Router explícito y admite etiqueta,
+  rutas relativas y opciones de navegación. No usa `history.back()` porque no garantiza un
+  destino dentro de la aplicación.
+- La variante botón conserva el mismo aspecto y se reserva para flujos que confirman cambios
+  sin guardar; la pantalla mantiene el diálogo, la decisión y la restauración de foco.
+- Fondo verde suave, texto verde oscuro, radio de 12 px, icono de 20 px, separación de 8 px,
+  altura mínima de 44 px y foco visible. No trunca etiquetas extensas.
+
 ### 8.2 Cards
 
 Mantener la base actual de radio 24 px y sombra discreta. Padding actual 26 px; receta nueva 24 px en escritorio y 16–20 px en móvil.

@@ -7,6 +7,7 @@ import {
   type ProfileHeaderAction,
   type ProfileHeaderNavigationItem,
 } from "../ui/ProfileHeaderCard";
+import { BackLink } from "../ui/BackLink";
 import { branchAppearances, getBranchAppearance } from "./branchAppearance";
 import { useUnidadDetailQuery } from "./useUnidadesQuery";
 import {
@@ -58,7 +59,7 @@ export function UnidadDetailPage() {
   return (
     <>
       <section className={styles.page} aria-label="Ficha de unidad">
-        <Link className="grupos-back-link" to="/app/unidades">Volver a unidades</Link>
+        <BackLink to="/app/unidades" label="Volver a unidades" />
         <ProfileHeaderCard title={data.nombre} subtitle={appearance.branchName} headingAs="h1"
           coverSrc={appearance.coverSrc} coverFallbackSrc={branchAppearances.default.coverSrc}
           avatarSrc={appearance.avatarSrc} avatarAlt={appearance.avatarAlt}

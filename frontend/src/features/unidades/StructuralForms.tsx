@@ -2,7 +2,6 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm, useWatch } from "react-hook-form";
 import {
-  Link,
   useNavigate,
   useParams,
   useSearchParams,
@@ -16,6 +15,7 @@ import { FormErrorSummary } from "../forms/FormErrorSummary";
 import { FormField } from "../forms/FormField";
 import { FormSelect } from "../forms/FormSelect";
 import { UnsavedChangesDialog } from "../forms/UnsavedChangesDialog";
+import { BackLink } from "../ui/BackLink";
 import { useUnsavedChanges } from "../forms/useUnsavedChanges";
 import { allowDirtyNavigation } from "../forms/useDirtyNavigationGuard";
 import { PaginatedOptionPicker } from "./PaginatedOptionPicker";
@@ -60,20 +60,11 @@ export function ConfirmingBackLink({ dirty }: { dirty: boolean }) {
   const navigate = useNavigate();
   if (!dirty)
     return (
-      <Link className="grupos-back-link" to="/app/unidades">
-        ← Volver
-      </Link>
+      <BackLink to="/app/unidades" />
     );
   return (
     <>
-      <button
-        ref={triggerRef}
-        className="grupos-back-link"
-        type="button"
-        onClick={() => setOpen(true)}
-      >
-        ← Volver
-      </button>
+      <BackLink buttonRef={(node) => { triggerRef.current = node; }} onClick={() => setOpen(true)} />
       <UnsavedChangesDialog
         open={open}
         restoreFocusRef={triggerRef}
