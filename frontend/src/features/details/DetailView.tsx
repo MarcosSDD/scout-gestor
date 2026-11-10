@@ -4,14 +4,12 @@ import {
   downloadPrivatePhoto,
   revokePrivateFile,
 } from "../../api/privateFileApi";
-import { getApiErrorKind } from "../../api/errors";
 import type { ApiError, DetailPermissions } from "../../api/types";
 import { BackLink } from "../ui/BackLink";
+import { DetailFields, type DetailItem } from "./DetailFields";
+import { DetailState } from "./DetailState";
 
-export type DetailItem = {
-  label: string;
-  value?: string | number | boolean | null;
-};
+export type { DetailItem } from "./DetailFields";
 
 function PrivatePhoto({
   personaId,
@@ -87,46 +85,15 @@ export function DetailView({
   photoVersion,
   permissions,
 }: DetailViewProps) {
-  if (isLoading)
+  if (isLoading || error)
     return (
-      <article className="home-card detail-state" role="status">
-        Cargando ficha…
-      </article>
+      <DetailState
+        title="la ficha"
+        isLoading={isLoading}
+        error={error}
+        onRetry={onRetry}
+      />
     );
-  if (error) {
-    const kind = getApiErrorKind(error);
-    const heading =
-      kind === "unauthorized"
-        ? "Sesión no autorizada"
-        : kind === "forbidden"
-          ? "Acceso denegado"
-          : kind === "not-found"
-            ? "Ficha no encontrada"
-            : "No fue posible cargar la ficha";
-    return (
-      <article className="home-card detail-state" role="alert">
-        <h1>{heading}</h1>
-        <p>
-          {kind === "unauthorized"
-            ? "Tu sesión ya no permite acceder a esta información. Inicia sesión nuevamente."
-            : kind === "forbidden"
-              ? "El backend no permite ver esta información."
-              : kind === "not-found"
-                ? "La ficha no existe o ya no está disponible."
-                : error.error.message}
-        </p>
-        {kind === "other" ? (
-          <button
-            className="primary-button dashboard-retry-button"
-            type="button"
-            onClick={onRetry}
-          >
-            Reintentar
-          </button>
-        ) : null}
-      </article>
-    );
-  }
   return (
     <section className="home-feed detail-page" aria-labelledby="detail-title">
       <BackLink to={backTo} label={`Volver a ${backLabel}`} />
@@ -144,27 +111,7 @@ export function DetailView({
             version={photoVersion}
           />
         ) : null}
-        <dl className="detail-list">
-          {items
-            .filter(
-              (item) =>
-                item.value !== undefined &&
-                item.value !== null &&
-                item.value !== "",
-            )
-            .map((item) => (
-              <div key={item.label}>
-                <dt>{item.label}</dt>
-                <dd>
-                  {typeof item.value === "boolean"
-                    ? item.value
-                      ? "Sí"
-                      : "No"
-                    : item.value}
-                </dd>
-              </div>
-            ))}
-        </dl>
+        <DetailFields items={items} />
       </article>
     </section>
   );
