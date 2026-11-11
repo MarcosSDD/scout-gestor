@@ -1,0 +1,5 @@
+.page { display: grid; gap: 24px; }
+.section { scroll-margin-top: 112px; }
+.section:focus-visible { outline: 3px solid var(--ui-focus, #166534); outline-offset: 3px; }
+
+@media (max-width: 991.98px) { .section { scroll-margin-top: 94px; } }

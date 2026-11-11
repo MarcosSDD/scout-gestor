@@ -355,8 +355,8 @@ viewports, zoom y textos extensos indicados en la sección 7.
 
 Referencia: cabecera de perfil de `sitio/user-page.html`. Implementación reutilizable en
 `frontend/src/features/ui/PersonProfileHeaderCard.tsx` y su CSS Module, sin Bootstrap,
-JavaScript legacy ni contenido de demostración. Está preparada para sustituir la cabecera de
-las fichas de personas en una integración posterior; por sí misma no consulta ni modifica datos.
+JavaScript legacy ni contenido de demostración. La ficha de beneficiario es su primera
+integración; por sí misma no consulta ni modifica datos.
 
 - Estructura: portada con margen interior, avatar superpuesto circular por defecto (o cuadrado
   redondeado), nombre, rol, acciones autorizadas y navegación inferior opcional.
@@ -371,6 +371,13 @@ las fichas de personas en una integración posterior; por sí misma no consulta 
   reales cuando la pantalla propietaria controle los paneles y teclado correspondientes.
 - En móvil, identidad, acciones y navegación permanecen en el flujo y los controles conservan
   una superficie interactiva mínima de 44 px, foco visible y textos sin truncar.
+
+La ficha de beneficiario mantiene el retorno explícito, usa el nombre como único `h1` y presenta
+la información personal y scout en una sección visible “Información”. Editar beneficiario y
+Asignar unidad aparecen únicamente cuando sus capacidades propias lo autorizan; Progresiones es
+un enlace de navegación únicamente con `can_manage_progression`. Su adaptador de foto privada
+descarga por ID de Persona solo con disponibilidad y permiso, no guarda blobs en caché y libera
+la URL temporal al cambiar identidad, permiso o versión.
 
 #### Ficha de unidad — integración actual
 

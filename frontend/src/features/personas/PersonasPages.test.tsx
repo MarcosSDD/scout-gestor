@@ -357,7 +357,7 @@ describe("PersonasPage", () => {
     expect(downloadPrivatePhoto).toHaveBeenCalledWith(42);
   });
 
-  it("renders a beneficiary detail from the nested persona contract and downloads its photo by persona ID", async () => {
+  it("renders the beneficiary profile header with only authorized actions and progression navigation", async () => {
     vi.mocked(getBeneficiario).mockResolvedValue({
       success: true,
       message: "OK",
@@ -389,10 +389,40 @@ describe("PersonasPage", () => {
     expect(
       await screen.findByRole("heading", { name: "Ana María Rojas Soto" }),
     ).toBeInTheDocument();
+    expect(screen.getByText("Beneficiario")).toBeInTheDocument();
     expect(screen.getByText("Calle Scout 10")).toBeInTheDocument();
     expect(screen.getByText("Tropa")).toBeInTheDocument();
-    await screen.findByAltText("Foto de perfil autorizada");
+    expect(screen.getByRole("link", { name: "Editar beneficiario" })).toHaveAttribute(
+      "href", "/app/personas/beneficiarios/8/editar",
+    );
+    expect(screen.queryByRole("link", { name: "Asignar unidad" })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Progresiones" })).toHaveAttribute(
+      "href", "/app/personas/beneficiarios/8/progresiones",
+    );
+    await screen.findByAltText("Foto de Ana María Rojas Soto");
     expect(downloadPrivatePhoto).toHaveBeenCalledWith(42);
+  });
+
+  it("fails closed for beneficiary header actions and private photos", async () => {
+    vi.mocked(getBeneficiario).mockResolvedValue({
+      success: true,
+      message: "OK",
+      data: { id: 8, persona, rama_nombre: "Tropa", unidad_nombre: "Pumas" },
+      meta: { permissions: { can_edit: false, can_reassign_unit: false, can_manage_progression: false, can_download_photo: false } },
+    });
+    renderWithQueryClient(
+      detailRoute(
+        "/app/personas/beneficiarios/:beneficiarioId",
+        "/app/personas/beneficiarios/8",
+        <BeneficiarioDetailPage />,
+      ),
+    );
+
+    expect(await screen.findByRole("heading", { name: "Ana María Rojas Soto" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Editar beneficiario" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Asignar unidad" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Progresiones" })).not.toBeInTheDocument();
+    expect(downloadPrivatePhoto).not.toHaveBeenCalled();
   });
 
   it("renders a guardian detail from the nested persona contract and downloads its photo by persona ID", async () => {

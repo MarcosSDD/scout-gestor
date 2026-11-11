@@ -1,10 +1,24 @@
+import { FiEdit2, FiMapPin } from "react-icons/fi";
 import { useContext, useState } from "react";
-import { Link, useParams } from "react-router-dom";
-import { downloadPrivateCertificate } from "../../api/personasApi";
+import { Link, useLocation, useParams } from "react-router-dom";
+import {
+  downloadPrivateCertificate,
+  type BeneficiarioDetail,
+} from "../../api/personasApi";
+import type { DetailPermissions } from "../../api/types";
 
 import type { DetailItem } from "../details/DetailView";
 import { DetailView } from "../details/DetailView";
+import { DetailFields } from "../details/DetailFields";
+import { DetailState } from "../details/DetailState";
 import { BackLink } from "../ui/BackLink";
+import {
+  PersonProfileHeaderCard,
+} from "../ui/PersonProfileHeaderCard";
+import type {
+  ProfileHeaderAction,
+  ProfileHeaderNavigationItem,
+} from "../ui/ProfileHeaderCard";
 import { useAuth } from "../auth/useAuth";
 import { AuthContext } from "../auth/AuthContext";
 import {
@@ -13,6 +27,8 @@ import {
   useBeneficiarioDetailQuery,
   usePersonaDetailQuery,
 } from "./usePersonasQueries";
+import { useAuthorizedPersonaPhoto } from "./useAuthorizedPersonaPhoto";
+import styles from "./PersonaDetailPage.module.css";
 
 function idFromParam(value?: string) {
   const id = Number(value);
@@ -166,6 +182,7 @@ export function BeneficiarioDetailPage() {
   const data = query.data?.data;
   const person = data?.persona;
   const permissions = query.data?.meta?.permissions;
+  const location = useLocation();
   const isGuardianOnly = Boolean(
     user?.is_apoderado &&
       !user.is_staff &&
@@ -173,52 +190,59 @@ export function BeneficiarioDetailPage() {
       !user.responsable_grupo_ids.length &&
       !user.unidad_roles.length,
   );
-  return (
-    <>
-      {data &&
-      (permissions?.can_edit ||
-        permissions?.can_reassign_unit ||
-        permissions?.can_manage_progression) ? (
-        <DetailActions
-          links={[
-            ...(permissions.can_edit
-              ? [{ to: "editar", label: "Editar beneficiario" }]
-              : []),
-            ...(permissions.can_reassign_unit
-              ? [{ to: "asignacion", label: "Asignar unidad" }]
-              : []),
-            ...(permissions.can_manage_progression
-              ? [{ to: "progresiones", label: "Ver progresión" }]
-              : []),
-          ]}
-        />
-      ) : null}
-      <DetailView
-        title={person ? personName(person) || "Beneficiario" : "Beneficiario"}
-        eyebrow="Ficha de beneficiario"
-        backTo={isGuardianOnly ? "/app" : "/app/personas/beneficiarios"}
-        backLabel={isGuardianOnly ? "inicio" : "beneficiarios"}
-        items={
-          data
-            ? [
-                ...personItems(data.persona),
-                { label: "Rama", value: data.rama_nombre },
-                { label: "Unidad", value: data.unidad_nombre },
-                { label: "Grupo", value: data.grupo_nombre },
-                { label: "Ingreso", value: data.fecha_ingreso },
-              ]
-            : []
-        }
-        isLoading={query.isLoading}
-        error={query.error as never}
-        onRetry={() => void query.refetch()}
-        personaId={person?.id}
-        photoAvailable={person?.foto_disponible}
-        photoVersion={person?.updated_at}
-        permissions={permissions}
-      />
-    </>
-  );
+  if (query.isLoading || query.error)
+    return <DetailState title="la ficha de beneficiario" isLoading={query.isLoading}
+      error={query.error as never} onRetry={() => void query.refetch()} />;
+  if (!data || !person) return null;
+  return <BeneficiarioDetailLayout data={data} permissions={permissions}
+    backTo={isGuardianOnly ? "/app" : "/app/personas/beneficiarios"}
+    backLabel={isGuardianOnly ? "inicio" : "beneficiarios"} hash={location.hash} />;
+}
+
+function BeneficiarioDetailLayout({
+  data, permissions, backTo, backLabel, hash,
+}: {
+  data: BeneficiarioDetail;
+  permissions?: DetailPermissions;
+  backTo: string;
+  backLabel: string;
+  hash: string;
+}) {
+  const name = personName(data.persona) || "Beneficiario";
+  const photoSrc = useAuthorizedPersonaPhoto({
+    personaId: data.persona.id,
+    available: data.persona.foto_disponible,
+    canDownload: permissions?.can_download_photo,
+    version: data.persona.updated_at,
+  });
+  const actions: ProfileHeaderAction[] = [
+    ...(permissions?.can_edit ? [{ label: "Editar beneficiario", to: `/app/personas/beneficiarios/${data.id}/editar`, icon: <FiEdit2 /> }] : []),
+    ...(permissions?.can_reassign_unit ? [{ label: "Asignar unidad", to: `/app/personas/beneficiarios/${data.id}/asignacion`, icon: <FiMapPin />, variant: "secondary" as const }] : []),
+  ];
+  const navigation: ProfileHeaderNavigationItem[] = [
+    { id: "informacion", label: "Acerca de", href: "#informacion", current: !hash || hash === "#informacion" ? "location" : false,
+      onClick: () => window.requestAnimationFrame(() => document.getElementById("informacion")?.focus()) },
+    ...(permissions?.can_manage_progression ? [{ id: "progresiones", label: "Progresiones", to: `/app/personas/beneficiarios/${data.id}/progresiones` }] : []),
+  ];
+  return <section className={`home-feed ${styles.page}`} aria-label={`Ficha de ${name}`}>
+    <BackLink to={backTo} label={`Volver a ${backLabel}`} />
+    <PersonProfileHeaderCard name={name} role="Beneficiario" headingAs="h1"
+      avatarSrc={photoSrc} avatarAlt={`Foto de ${name}`}
+      avatarFallbackSrc="/images/avatar-default.svg" avatarFallbackAlt="Avatar predeterminado"
+      actions={actions} navigation={navigation} />
+    <section id="informacion" className={`home-card ${styles.section}`} tabIndex={-1}
+      aria-labelledby="beneficiary-information-title">
+      <p className="shell-panel-caption">Ficha de beneficiario</p>
+      <h2 id="beneficiary-information-title">Información</h2>
+      <DetailFields items={[
+        ...personItems(data.persona),
+        { label: "Rama", value: data.rama_nombre },
+        { label: "Unidad", value: data.unidad_nombre },
+        { label: "Grupo", value: data.grupo_nombre },
+        { label: "Ingreso", value: data.fecha_ingreso },
+      ]} />
+    </section>
+  </section>;
 }
 
 function DetailActions({
