@@ -121,6 +121,41 @@ def get_alta_beneficiario_unidades_qs(user):
     return active_units.filter(Q(grupo_id__in=responsible_groups) | Q(pk__in=assigned_units)).distinct()
 
 
+def get_alta_apoderado_beneficiarios_qs(user):
+    """Active beneficiaries which may receive a newly-created guardian.
+
+    This is deliberately narrower than the normal read scope: being a guardian
+    (including being the actor's own guardian) never grants this capability.
+    """
+    active = Beneficiario.objects.filter(
+        persona__estado=EstadoPersona.ACTIVO,
+        unidad__estado=EstadoUnidad.ACTIVA,
+    )
+    if is_full_access(user):
+        return active
+    persona = get_user_persona(user)
+    adulto = getattr(persona, "adulto", None) if persona else None
+    if (
+        not persona
+        or persona.estado != EstadoPersona.ACTIVO
+        or not adulto
+        or not adulto.certificado_inhabilidades
+        or adulto.certificado_vigencia_hasta < timezone.localdate()
+    ):
+        return Beneficiario.objects.none()
+    groups = adulto.consejos_de_grupo.values("grupo_id")
+    assigned = AdultoUnidadRol.objects.filter(
+        adulto=adulto,
+        rol__in=[RolAdultoUnidad.RESPONSABLE, RolAdultoUnidad.ASISTENTE],
+        unidad__estado=EstadoUnidad.ACTIVA,
+    ).values("unidad_id")
+    return active.filter(Q(unidad__grupo_id__in=groups) | Q(unidad_id__in=assigned)).distinct()
+
+
+def can_add_apoderado(user, beneficiario: Beneficiario) -> bool:
+    return get_alta_apoderado_beneficiarios_qs(user).filter(pk=beneficiario.pk).exists()
+
+
 def get_accessible_grupos_qs(user):
     if is_full_access(user):
         return GrupoScout.objects.all()
@@ -484,6 +519,7 @@ def get_beneficiario_detail_permissions(user, beneficiario: Beneficiario) -> dic
             or beneficiario.unidad.grupo_id in set(get_responsable_grupo_ids(user))
             or beneficiario.unidad_id in set(get_editable_unidad_ids(user))
         ),
+        "can_add_apoderado": can_add_apoderado(user, beneficiario),
     }
 
 

@@ -91,6 +91,38 @@ export const beneficiarioExistenteAltaSchema = z.object({
       context.addIssue({ code: "custom", path: ["fecha_autorizacion"], message: "Indica la fecha de autorización." });
   }),
 });
+const altaApoderadoIdentitySchema = z
+  .object({
+    rut: z.string().trim().min(1, "Ingresa el RUT."),
+    nombres: z.string().trim().min(1, "Ingresa los nombres.").max(120),
+    apellidos: z.string().trim().min(1, "Ingresa los apellidos.").max(120),
+    fecha_nacimiento: z.string().min(1, "Indica la fecha de nacimiento."),
+    sexo: z.enum(["M", "F", "NB", "OT"], { message: "Selecciona el sexo." }),
+    direccion: z.string().trim().min(1, "Ingresa la dirección.").max(200),
+    telefono: z.string().trim().min(1, "Ingresa el teléfono.").max(30),
+    email: z.union([z.literal(""), z.email("Ingresa un correo válido.")]),
+  })
+  .strict();
+const altaApoderadoRelacionSchema = z
+  .object({
+    beneficiario: z.number().int().positive(),
+    parentesco: z.enum(["PADRE", "MADRE", "TUTOR", "ABUELO", "OTRO"], {
+      message: "Selecciona el parentesco.",
+    }),
+    autoriza_salidas_terreno: z.boolean(),
+    fecha_autorizacion: z.string(),
+  })
+  .strict()
+  .superRefine((value, context) => {
+    if (value.autoriza_salidas_terreno && !value.fecha_autorizacion)
+      context.addIssue({ code: "custom", path: ["fecha_autorizacion"], message: "Indica la fecha de autorización." });
+  });
+export const apoderadoAltaSchema = z
+  .object({
+    apoderado: altaApoderadoIdentitySchema,
+    relaciones: z.array(altaApoderadoRelacionSchema).min(1, "Selecciona al menos un beneficiario."),
+  })
+  .strict();
 export const asignacionSchema = z.object({
   unidad: z.number().int().positive("Selecciona una unidad."),
   rama_actual: z.number().int().positive("Selecciona una rama."),
@@ -126,6 +158,7 @@ export type PersonaFormValues = z.input<typeof personaSchema>;
 export type BeneficiarioFormValues = z.output<typeof beneficiarioSchema>;
 export type BeneficiarioAltaFormValues = z.output<typeof beneficiarioAltaSchema>;
 export type BeneficiarioExistenteAltaFormValues = z.output<typeof beneficiarioExistenteAltaSchema>;
+export type ApoderadoAltaFormValues = z.output<typeof apoderadoAltaSchema>;
 export type AsignacionFormValues = z.output<typeof asignacionSchema>;
 export type CertificadoFormValues = z.output<typeof certificadoSchema>;
 export type ProgresionFormValues = z.output<typeof progresionSchema>;

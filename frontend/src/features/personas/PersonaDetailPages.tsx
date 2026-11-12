@@ -1,4 +1,4 @@
-import { FiEdit2, FiMapPin } from "react-icons/fi";
+import { FiEdit2, FiMapPin, FiUserPlus } from "react-icons/fi";
 import { useContext, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
 import {
@@ -122,7 +122,7 @@ export function OwnPersonaPage() {
           <h1 id="account-title">Mi perfil</h1>
           <p>Tu cuenta no tiene una persona asociada.</p>
         </article>
-      </section>
+    </section>
     );
   return <PersonaDetailPage own forcedId={user.persona_id} />;
 }
@@ -218,6 +218,16 @@ function BeneficiarioDetailLayout({
   const actions: ProfileHeaderAction[] = [
     ...(permissions?.can_edit ? [{ label: "Editar beneficiario", to: `/app/personas/beneficiarios/${data.id}/editar`, icon: <FiEdit2 /> }] : []),
     ...(permissions?.can_reassign_unit ? [{ label: "Asignar unidad", to: `/app/personas/beneficiarios/${data.id}/asignacion`, icon: <FiMapPin />, variant: "secondary" as const }] : []),
+    ...(permissions?.can_add_apoderado
+      ? [
+          {
+            label: "Nuevo apoderado",
+            to: `/app/personas/beneficiarios/${data.id}/apoderados/nuevo`,
+            icon: <FiUserPlus />,
+            variant: "secondary" as const,
+          },
+        ]
+      : []),
   ];
   const navigation: ProfileHeaderNavigationItem[] = [
     { id: "informacion", label: "Acerca de", href: "#informacion", current: !hash || hash === "#informacion" ? "location" : false,
@@ -241,7 +251,7 @@ function BeneficiarioDetailLayout({
         { label: "Grupo", value: data.grupo_nombre },
         { label: "Ingreso", value: data.fecha_ingreso },
       ]} />
-    </section>
+      </section>
   </section>;
 }
 

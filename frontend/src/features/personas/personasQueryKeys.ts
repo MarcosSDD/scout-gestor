@@ -10,4 +10,6 @@ export const personasQueryKeys = {
   altaUnidades: ["personas", "altas", "beneficiario", "unidades"] as const,
   altaApoderados: (params: { unidad_id: number; search: string; page: number }) =>
     ["personas", "altas", "beneficiario", "apoderados", params] as const,
+  altaApoderadoBeneficiarios: (params: { search: string; page: number }) =>
+    ["personas", "altas", "apoderado", "beneficiarios", params] as const,
 };

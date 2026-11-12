@@ -1602,6 +1602,29 @@ class PersonasUnidadesApiTests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertEqual(Persona.objects.count(), before)
 
+    def test_vs03_alta_apoderado_usa_relaciones_y_devuelve_dto_compuesto(self):
+        target_persona = self._create_persona_fixture(
+            rut="10.100.001-K", nombres="Objetivo", apellidos="Uno", fecha_nacimiento="2012-01-01",
+        )
+        target = self._create_beneficiario_fixture(target_persona)
+        self._authenticate()
+        payload = {
+            "apoderado": {
+                "rut": "10.100.002-8", "nombres": "Nuevo", "apellidos": "Apoderado",
+                "fecha_nacimiento": "1980-01-01", "sexo": SexoPersona.FEMENINO,
+                "direccion": "Direccion", "telefono": "123", "email": "nuevo@example.test",
+            },
+            "relaciones": [{"beneficiario": target.id, "parentesco": Parentesco.MADRE}],
+        }
+        response = self.client.post(reverse("v1:personas-alta-apoderado"), payload, format="json")
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(set(response.data["data"]), {"apoderado", "apoderado_beneficiarios"})
+        self.assertEqual(len(response.data["data"]["apoderado_beneficiarios"]), 1)
+        self.assertEqual(response.data["data"]["apoderado_beneficiarios"][0]["beneficiario"], target.id)
+        self.assertEqual(Apoderado.objects.count(), 1)
+        self.assertEqual(ApoderadoBeneficiario.objects.count(), 1)
+
 
 class EstructuraJerarquiaApiTests(APITestCase):
     def setUp(self):
@@ -2783,7 +2806,7 @@ class RbacApiTests(APITestCase):
         )
         self.assertEqual(
             beneficiario_permissions,
-            {"can_edit": True, "can_download_photo": True, "can_manage_progression": True, "can_reassign_unit": True},
+            {"can_edit": True, "can_download_photo": True, "can_manage_progression": True, "can_reassign_unit": True, "can_add_apoderado": True},
         )
         self.assertEqual(
             apoderado_permissions,
@@ -2838,7 +2861,7 @@ class RbacApiTests(APITestCase):
         self.assertTrue(adulto_response.data["data"]["certificado_disponible"])
         self.assertEqual(
             beneficiario_permissions,
-            {"can_edit": True, "can_download_photo": True, "can_manage_progression": True, "can_reassign_unit": True},
+            {"can_edit": True, "can_download_photo": True, "can_manage_progression": True, "can_reassign_unit": True, "can_add_apoderado": True},
         )
         self.assertEqual(
             apoderado_permissions,
@@ -2856,8 +2879,8 @@ class RbacApiTests(APITestCase):
 
     def test_asistente_y_colaborador_reciben_permisos_segun_su_rol(self):
         cases = (
-            ("asis", {"can_edit": True, "can_download_photo": False, "can_manage_progression": True, "can_reassign_unit": True}),
-            ("colab", {"can_edit": False, "can_download_photo": False, "can_manage_progression": False, "can_reassign_unit": False}),
+            ("asis", {"can_edit": True, "can_download_photo": False, "can_manage_progression": True, "can_reassign_unit": True, "can_add_apoderado": True}),
+            ("colab", {"can_edit": False, "can_download_photo": False, "can_manage_progression": False, "can_reassign_unit": False, "can_add_apoderado": False}),
         )
 
         for username, expected_beneficiario_permissions in cases:
@@ -2909,7 +2932,7 @@ class RbacApiTests(APITestCase):
         self.assertEqual(persona_permissions, {"can_edit": True, "can_edit_identity": False, "can_edit_contact": True, "can_replace_photo": True, "can_download_photo": True})
         self.assertEqual(
             beneficiario_permissions,
-            {"can_edit": False, "can_download_photo": True, "can_manage_progression": False, "can_reassign_unit": False},
+            {"can_edit": False, "can_download_photo": True, "can_manage_progression": False, "can_reassign_unit": False, "can_add_apoderado": False},
         )
         self.assertTrue(beneficiario_response.data["data"]["persona"]["foto_disponible"])
         self.assertEqual(

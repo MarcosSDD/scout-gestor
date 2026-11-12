@@ -21,9 +21,17 @@ from api.v1.personas.views import (
     RegistroProgresionScoutListCreateView,
     RegistroProgresionScoutRetrieveUpdateView,
     ValidarRutView,
+    AltaApoderadoView,
+    BeneficiariosAltaApoderadoOptionsView,
 )
 
 urlpatterns = [
+    path("altas/apoderado/", AltaApoderadoView.as_view(), name="personas-alta-apoderado"),
+    path(
+        "opciones/beneficiarios-alta-apoderado/",
+        BeneficiariosAltaApoderadoOptionsView.as_view(),
+        name="personas-opciones-beneficiarios-alta-apoderado",
+    ),
     path("altas/beneficiario/", AltaBeneficiarioView.as_view(), name="personas-alta-beneficiario"),
     path(
         "altas/beneficiario/apoderado-existente/",

@@ -34,6 +34,7 @@ from api.v1.personas.serializers import (
     ValidarRutSerializer,
     AltaBeneficiarioConApoderadoSerializer,
     AltaBeneficiarioConApoderadoExistenteSerializer,
+    AltaApoderadoConBeneficiariosSerializer,
     ApoderadoAltaOptionSerializer,
 )
 from api.v1.access import (
@@ -59,6 +60,7 @@ from api.v1.access import (
     can_select_apoderado_for_beneficiario_alta,
     get_apoderados_for_beneficiario_alta,
     get_alta_beneficiario_unidades_qs,
+    get_alta_apoderado_beneficiarios_qs,
     get_adulto_detail_permissions,
     get_apoderado_detail_permissions,
     get_beneficiario_detail_permissions,
@@ -68,6 +70,7 @@ from api.v1.responses import success_response
 from api.v1.personas.services import (
     DuplicatePersonaRutError, create_beneficiario, create_beneficiario_con_apoderado,
     create_beneficiario_con_apoderado_existente, reassign_beneficiario, renew_adulto_certificate,
+    create_apoderado_con_beneficiarios,
 )
 from api.v1.personas.card_meta import card_meta_for_page
 from personas.models import (
@@ -457,6 +460,44 @@ class ApoderadosAltaOptionsView(AltaBeneficiarioApoderadoExistenteView):
         raise MethodNotAllowed("POST")
 
 
+class AltaApoderadoView(_ListResponseMixin, GenericAPIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        serializer = AltaApoderadoConBeneficiariosSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            guardian, relations = create_apoderado_con_beneficiarios(user=request.user, data=serializer.validated_data)
+        except DuplicatePersonaRutError as exc:
+            raise AltaConflict() from exc
+        except DjangoValidationError as exc:
+            details = exc.message_dict if hasattr(exc, "message_dict") else {"non_field_errors": exc.messages}
+            raise ValidationError(details) from exc
+        return success_response(
+            data={
+                "apoderado": {"id": guardian.id, "persona": guardian.persona_id},
+                "apoderado_beneficiarios": [
+                    {"id": relation.id, "beneficiario": relation.beneficiario_id} for relation in relations
+                ],
+            },
+            message="Apoderado creado",
+            status_code=status.HTTP_201_CREATED,
+        )
+
+
+class BeneficiariosAltaApoderadoOptionsView(_ListResponseMixin, GenericAPIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        queryset = get_alta_apoderado_beneficiarios_qs(request.user).select_related("persona").order_by(
+            "persona__apellidos", "persona__nombres", "pk"
+        )
+        search = request.query_params.get("search", "").strip()
+        if search:
+            queryset = queryset.filter(Q(persona__nombres__icontains=search) | Q(persona__apellidos__icontains=search))
+        return self._list_response(queryset, ApoderadoAltaOptionSerializer)
+
+
 class BeneficiarioRetrieveUpdateView(GenericAPIView):
     queryset = Beneficiario.objects.select_related("persona", "rama_actual", "unidad").prefetch_related(
         "registros_progresion__areas"
@@ -603,9 +644,14 @@ class ApoderadoListCreateView(_ListResponseMixin, GenericAPIView):
         return queryset.distinct()
 
     def get(self, request):
-        return self._list_response(
+        response = self._list_response(
             self.get_queryset(), ApoderadoListSerializer, include_card_meta=self._include_card_meta()
         )
+        meta = response.data.setdefault("meta", {})
+        meta["permissions"] = {
+            "can_create": get_alta_apoderado_beneficiarios_qs(request.user).exists(),
+        }
+        return response
 
     def post(self, request):
         raise MethodNotAllowed("POST")

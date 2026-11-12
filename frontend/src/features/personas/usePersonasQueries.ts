@@ -11,6 +11,7 @@ import {
   getPersona,
   getPersonas,
   getApoderadosAlta,
+  getBeneficiariosAltaApoderado,
   type AdultosQueryParams,
   type ApoderadosQueryParams,
   type BeneficiariosQueryParams,
@@ -79,6 +80,19 @@ export const useBeneficiarioAltaApoderadosQuery = (
     queryFn: async () => {
       try {
         return await getApoderadosAlta({ unidad_id: unidadId, search: search || undefined, page });
+      } catch (error) {
+        throw toApiError(error);
+      }
+    },
+  });
+
+export const useApoderadoAltaBeneficiariosQuery = (search: string, page: number) =>
+  useQuery({
+    queryKey: personasQueryKeys.altaApoderadoBeneficiarios({ search, page }),
+    placeholderData: keepPreviousData,
+    queryFn: async () => {
+      try {
+        return await getBeneficiariosAltaApoderado({ search: search || undefined, page });
       } catch (error) {
         throw toApiError(error);
       }

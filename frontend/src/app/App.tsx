@@ -37,6 +37,7 @@ import {
   NuevoBeneficiarioPage,
 } from "../features/personas/PersonaForms";
 import { BeneficiarioApoderadoExistentePage } from "../features/personas/BeneficiarioApoderadoExistentePage";
+import { ApoderadoAltaPage } from "../features/personas/ApoderadoAltaPage";
 import {
   ProgresionFormPage,
   ProgresionesPage,
@@ -284,9 +285,14 @@ function App() {
           element={<ProgresionFormPage />}
         />
         <Route path="apoderados" element={<ApoderadosPage />} />
+        <Route path="apoderados/nuevo" element={<ApoderadoAltaPage />} />
         <Route
           path="apoderados/:apoderadoId"
           element={<ApoderadoDetailPage />}
+        />
+        <Route
+          path="beneficiarios/:beneficiarioId/apoderados/nuevo"
+          element={<ApoderadoAltaPage />}
         />
         <Route path=":personaId" element={<PersonaDetailPage />} />
         <Route path=":personaId/editar" element={<PersonaFormPage />} />

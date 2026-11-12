@@ -292,6 +292,7 @@ export function ApoderadosPage() {
       onRetry={() => void query.refetch()}
       onApplyFilters={list.applyFilters}
       onPageChange={list.goToPage}
+       heroAction={query.data?.meta?.permissions?.can_create ? <CircularActionLink to="/app/personas/apoderados/nuevo" label="Nuevo apoderado" /> : undefined}
     />
   );
 }

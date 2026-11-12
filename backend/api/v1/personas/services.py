@@ -275,6 +275,116 @@ def create_beneficiario_con_apoderado_existente(*, user, data: dict):
 
 
 @transaction.atomic
+def create_apoderado_con_beneficiarios(*, user, data: dict):
+    """Create one guardian and all of its authorized links atomically.
+
+    Unlike beneficiary altas this operation does not touch capacity or group
+    counters.  All scope-bearing rows are locked separately because
+    ``Beneficiario.unidad`` is nullable and PostgreSQL cannot safely lock an
+    outer-joined relation with ``FOR UPDATE``.
+    """
+    from api.v1.access import is_full_access
+    from organizacion.models import ConsejoGrupo
+    from unidades.models import AdultoUnidadRol, RolAdultoUnidad
+
+    # Lock the authentication row too: account/persona relation changes must
+    # not race the authority decision made below.
+    user.__class__.objects.select_for_update().get(pk=user.pk)
+    actor_persona = Persona.objects.select_for_update().filter(usuario_id=user.pk).first()
+    actor_adulto = (
+        Adulto.objects.select_for_update().filter(persona=actor_persona).first()
+        if actor_persona else None
+    )
+    if actor_adulto:
+        locked_consejos = list(ConsejoGrupo.objects.select_for_update().filter(responsable_grupo=actor_adulto))
+        assignments = list(AdultoUnidadRol.objects.select_for_update().filter(adulto=actor_adulto))
+    else:
+        assignments = []
+
+    target_ids = [item["beneficiario"] for item in data["relaciones"]]
+    locked_targets = {
+        target.pk: target
+        for target in Beneficiario.objects.select_for_update(of=("self",)).filter(pk__in=target_ids)
+    }
+    locked_personas = {
+        persona.pk: persona
+        for persona in Persona.objects.select_for_update().filter(
+            pk__in=[target.persona_id for target in locked_targets.values()]
+        )
+    }
+    locked_units = {
+        unit.pk: unit
+        for unit in Unidad.objects.select_for_update().filter(
+            pk__in=[target.unidad_id for target in locked_targets.values() if target.unidad_id]
+        )
+    }
+
+    if is_full_access(user):
+        authorized_ids = set(
+            Beneficiario.objects.filter(
+                pk__in=locked_targets,
+                persona__estado=EstadoPersona.ACTIVO,
+                unidad__estado=EstadoUnidad.ACTIVA,
+            ).values_list("pk", flat=True)
+        )
+    else:
+        if (
+            not actor_persona or actor_persona.estado != EstadoPersona.ACTIVO
+            or not actor_adulto or not actor_adulto.certificado_inhabilidades
+            or actor_adulto.certificado_vigencia_hasta < timezone.localdate()
+        ):
+            raise ValidationError({"relaciones": "No tiene permisos para crear este apoderado"})
+        group_ids = {consejo.grupo_id for consejo in locked_consejos}
+        assigned_ids = {
+            assignment.unidad_id for assignment in assignments
+            if assignment.rol in (RolAdultoUnidad.RESPONSABLE, RolAdultoUnidad.ASISTENTE)
+        }
+        authorized_ids = {
+            target_id for target_id, target in locked_targets.items()
+            if target.persona_id in locked_personas
+            and locked_personas[target.persona_id].estado == EstadoPersona.ACTIVO
+            and target.unidad_id in locked_units
+            and locked_units[target.unidad_id].estado == EstadoUnidad.ACTIVA
+            and (locked_units[target.unidad_id].grupo_id in group_ids or target.unidad_id in assigned_ids)
+        }
+    if set(target_ids) != authorized_ids:
+        raise ValidationError({"relaciones": "Uno o más beneficiarios no están disponibles"})
+
+    guardian_data = data["apoderado"]
+    guardian_person = Persona(**guardian_data)
+    guardian_person.estado = EstadoPersona.ACTIVO
+    if Persona.objects.filter(rut=guardian_person.rut).exists():
+        raise DuplicatePersonaRutError
+    guardian_person.full_clean()
+    guardian_person._history_user = user
+    try:
+        guardian_person.save()
+    except IntegrityError as exc:
+        if _is_persona_rut_integrity_error(exc):
+            raise DuplicatePersonaRutError from exc
+        raise
+
+    guardian = Apoderado(persona=guardian_person)
+    guardian.full_clean()
+    guardian._history_user = user
+    guardian.save()
+    relations = []
+    for item in data["relaciones"]:
+        relation = ApoderadoBeneficiario(
+            apoderado=guardian,
+            beneficiario=locked_targets[item["beneficiario"]],
+            parentesco=item["parentesco"],
+            autoriza_salidas_terreno=item.get("autoriza_salidas_terreno", False),
+            fecha_autorizacion=item.get("fecha_autorizacion"),
+        )
+        relation.full_clean()
+        relation._history_user = user
+        relation.save()
+        relations.append(relation)
+    return guardian, relations
+
+
+@transaction.atomic
 def renew_adulto_certificate(*, user, adulto: Adulto, data: dict) -> Adulto:
     """Replace an adult certificate and delete the superseded file after commit."""
     adulto = Adulto.objects.select_for_update().select_related("persona").get(pk=adulto.pk)

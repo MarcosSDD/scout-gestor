@@ -7,6 +7,7 @@ import {
   getAdulto,
   getApoderado,
   getBeneficiario,
+  getBeneficiariosAltaApoderado,
   getPersonas,
 } from "../../api/personasApi";
 import { getRamas } from "../../api/catalogosApi";
@@ -30,6 +31,7 @@ vi.mock("../../api/personasApi", () => ({
   getAdultos: vi.fn(),
   getBeneficiarios: vi.fn(),
   getApoderados: vi.fn(),
+  getBeneficiariosAltaApoderado: vi.fn(),
   getAdulto: vi.fn(),
   getBeneficiario: vi.fn(),
   getApoderado: vi.fn(),
@@ -76,12 +78,20 @@ function detailRoute(route: string, initialEntry: string, page: ReactNode) {
 }
 
 describe("PersonasPage", () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(getBeneficiariosAltaApoderado).mockResolvedValue({
+      success: true,
+      message: "OK",
+      data: [{ id: 1, nombre_completo: "Beneficiario autorizado" }],
+      meta: { count: 1, next: null, previous: null },
+    });
+  });
 
   it("renders guardian committee roles, defaults and profile navigation with opt-in metadata", async () => {
     const { getApoderados } = await import("../../api/personasApi");
     vi.mocked(getApoderados).mockResolvedValue({ success: true, message: "OK",
-      meta: { count: 3, next: "/next", previous: null },
+      meta: { count: 3, next: "/next", previous: null, permissions: { can_create: true } },
       data: [
         { id: 7, persona: 42, persona_nombre: "Ana Comité", persona_estado: "ACTIVO", es_miembro_comite: true, rol_comite: "Tesorera" },
         { id: 8, persona: 43, persona_nombre: "Luis Tutor", persona_estado: "ACTIVO", es_miembro_comite: true, rol_comite: " " },
@@ -94,6 +104,7 @@ describe("PersonasPage", () => {
     expect(screen.queryByText("Secretaria")).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Ver ficha de Ana Comité" })).toHaveAttribute("href", "/app/personas/apoderados/7");
     expect(getApoderados).toHaveBeenLastCalledWith({ include_card_meta: true });
+    expect(await screen.findByRole("link", { name: "Nuevo apoderado" })).toHaveAttribute("href", "/app/personas/apoderados/nuevo");
     expect(downloadPrivatePhoto).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Siguiente" }));
     expect(getApoderados).toHaveBeenLastCalledWith({ page: 2, include_card_meta: true });

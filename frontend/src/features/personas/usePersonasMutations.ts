@@ -6,6 +6,7 @@ import {
   createProgresion,
   createBeneficiarioAlta,
   createBeneficiarioConApoderadoExistente,
+  createApoderadoAlta,
   getAreasDesarrollo,
   getProgresion,
   getProgresiones,
@@ -21,6 +22,7 @@ import {
   type ProgresionPayload,
   type BeneficiarioAltaPayload,
   type BeneficiarioExistenteAltaPayload,
+  type ApoderadoAltaPayload,
 } from "../../api/personasApi";
 import { personasQueryKeys } from "./personasQueryKeys";
 import { unidadesQueryKeys } from "../unidades/unidadesQueryKeys";
@@ -82,6 +84,15 @@ export function useBeneficiarioExistenteAltaMutation() {
       void queryClient.invalidateQueries({ queryKey: ["personas"] });
       void queryClient.invalidateQueries({ queryKey: ["unidades"] });
       return result;
+    },
+  });
+}
+export function useApoderadoAltaMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (values: ApoderadoAltaPayload) => request(() => createApoderadoAlta(values)),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["personas"] });
     },
   });
 }

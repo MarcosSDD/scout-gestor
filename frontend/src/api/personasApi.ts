@@ -10,6 +10,7 @@ export type PersonaCardMeta = {
 };
 export type PersonasCardListMeta = PaginatedMeta & {
   cards?: Record<string, PersonaCardMeta>;
+  permissions?: { can_create?: boolean };
 };
 
 export type PersonaListItem = {
@@ -174,6 +175,32 @@ export type BeneficiarioExistenteAltaPayload = {
   fecha_autorizacion?: string;
 };
 export type BeneficiarioExistenteAltaResult = BeneficiarioAltaResult;
+export type BeneficiarioAltaApoderadoOption = {
+  id: number;
+  nombre_completo: string;
+};
+export type ApoderadoAltaPayload = {
+  apoderado: {
+    rut: string;
+    nombres: string;
+    apellidos: string;
+    fecha_nacimiento: string;
+    sexo: "M" | "F" | "NB" | "OT";
+    direccion: string;
+    telefono: string;
+    email?: string;
+  };
+  relaciones: Array<{
+    beneficiario: number;
+    parentesco: "PADRE" | "MADRE" | "TUTOR" | "ABUELO" | "OTRO";
+    autoriza_salidas_terreno: boolean;
+    fecha_autorizacion?: string;
+  }>;
+};
+export type ApoderadoAltaResult = {
+  apoderado: { id: number; persona: number };
+  apoderado_beneficiarios: Array<{ id: number; beneficiario: number }>;
+};
 
 export type PersonasQueryParams = ListQueryParams;
 export type AdultosQueryParams = ListQueryParams & CardQueryParams & {
@@ -251,6 +278,22 @@ export async function createBeneficiarioConApoderadoExistente(
   const { data } = await httpClient.post<
     ApiSuccess<BeneficiarioExistenteAltaResult, BeneficiarioAltaMeta>
   >("/personas/altas/beneficiario/apoderado-existente/", payload);
+  return data;
+}
+export async function getBeneficiariosAltaApoderado(params: {
+  search?: string;
+  page?: number;
+}) {
+  const { data } = await httpClient.get<
+    ApiSuccess<BeneficiarioAltaApoderadoOption[], PaginatedMeta>
+  >("/personas/opciones/beneficiarios-alta-apoderado/", { params });
+  return data;
+}
+export async function createApoderadoAlta(payload: ApoderadoAltaPayload) {
+  const { data } = await httpClient.post<ApiSuccess<ApoderadoAltaResult>>(
+    "/personas/altas/apoderado/",
+    payload,
+  );
   return data;
 }
 

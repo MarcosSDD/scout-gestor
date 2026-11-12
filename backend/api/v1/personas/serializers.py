@@ -671,3 +671,38 @@ class ApoderadoAltaOptionSerializer(serializers.Serializer):
 
     def get_nombre_completo(self, obj):
         return f"{obj.persona.nombres} {obj.persona.apellidos}"
+
+
+class AltaApoderadoRelacionSerializer(serializers.Serializer):
+    beneficiario = serializers.IntegerField(min_value=1)
+    parentesco = serializers.ChoiceField(choices=Parentesco.choices)
+    autoriza_salidas_terreno = serializers.BooleanField(default=False)
+    fecha_autorizacion = serializers.DateField(required=False, allow_null=True)
+
+    def to_internal_value(self, data):
+        unexpected = set(data) - set(self.fields)
+        if unexpected:
+            raise serializers.ValidationError({field: "Este campo no está permitido en el alta de apoderado" for field in sorted(unexpected)})
+        return super().to_internal_value(data)
+
+    def validate(self, attrs):
+        if attrs["autoriza_salidas_terreno"] and not attrs.get("fecha_autorizacion"):
+            raise serializers.ValidationError({"fecha_autorizacion": "La fecha es obligatoria cuando autoriza salidas"})
+        return attrs
+
+
+class AltaApoderadoConBeneficiariosSerializer(serializers.Serializer):
+    apoderado = AltaApoderadoSerializer()
+    relaciones = AltaApoderadoRelacionSerializer(many=True, min_length=1, max_length=50)
+
+    def to_internal_value(self, data):
+        unexpected = set(data) - set(self.fields)
+        if unexpected:
+            raise serializers.ValidationError({field: "Este campo no está permitido en el alta de apoderado" for field in sorted(unexpected)})
+        return super().to_internal_value(data)
+
+    def validate_relaciones(self, value):
+        ids = [item["beneficiario"] for item in value]
+        if len(ids) != len(set(ids)):
+            raise serializers.ValidationError("No puede repetir beneficiarios")
+        return value
