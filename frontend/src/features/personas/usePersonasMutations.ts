@@ -7,22 +7,26 @@ import {
   createBeneficiarioAlta,
   createBeneficiarioConApoderadoExistente,
   createApoderadoAlta,
+  createAdultoAlta,
   getAreasDesarrollo,
   getProgresion,
   getProgresiones,
-  patchBeneficiario,
+  patchBeneficiarioEdicion,
+  patchApoderadoEdicion,
   patchBeneficiarioAsignacion,
   patchCertificado,
   patchPersona,
   patchProgresion,
   type BeneficiarioAsignacion,
-  type BeneficiarioPatch,
+  type BeneficiarioEdicionPatch,
+  type ApoderadoEdicionPatch,
   type CertificadoPatch,
   type PersonaPatch,
   type ProgresionPayload,
   type BeneficiarioAltaPayload,
   type BeneficiarioExistenteAltaPayload,
   type ApoderadoAltaPayload,
+  type AdultoAltaPayload,
 } from "../../api/personasApi";
 import { personasQueryKeys } from "./personasQueryKeys";
 import { unidadesQueryKeys } from "../unidades/unidadesQueryKeys";
@@ -47,6 +51,10 @@ function invalidarPersona(
   if (beneficiarioId)
     void queryClient.invalidateQueries({
       queryKey: personasQueryKeys.beneficiario(beneficiarioId),
+    });
+  if (beneficiarioId)
+    void queryClient.invalidateQueries({
+      queryKey: personasQueryKeys.beneficiarioEdicion(beneficiarioId),
     });
   if (adultoId)
     void queryClient.invalidateQueries({
@@ -96,12 +104,41 @@ export function useApoderadoAltaMutation() {
     },
   });
 }
-export function useBeneficiarioMutation(id: number) {
+export function useAdultoAltaMutation() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (values: BeneficiarioPatch) =>
-      request(() => patchBeneficiario(id, values)),
+    mutationFn: (values: AdultoAltaPayload) => request(() => createAdultoAlta(values)),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["personas", "adultos"] });
+      void queryClient.invalidateQueries({ queryKey: personasQueryKeys.altaAdultoUnidades });
+      void queryClient.invalidateQueries({ queryKey: unidadesQueryKeys.all });
+      void queryClient.invalidateQueries({ queryKey: ["grupos"] });
+      void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+    },
+  });
+}
+export function useBeneficiarioEdicionMutation(id: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (values: BeneficiarioEdicionPatch) =>
+      request(() => patchBeneficiarioEdicion(id, values)),
     onSuccess: () => invalidarPersona(queryClient, undefined, id),
+  });
+}
+export function useApoderadoEdicionMutation(id: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (values: ApoderadoEdicionPatch) =>
+      request(() => patchApoderadoEdicion(id, values)),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({
+        queryKey: personasQueryKeys.apoderadoEdicion(id),
+      });
+      void queryClient.invalidateQueries({
+        queryKey: ["personas", "apoderados", "detail", id],
+      });
+      void queryClient.invalidateQueries({ queryKey: ["personas"] });
+    },
   });
 }
 export function useAsignacionMutation(id: number) {

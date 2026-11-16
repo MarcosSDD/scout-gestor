@@ -2,12 +2,14 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook } from "@testing-library/react";
 import type { PropsWithChildren } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { patchBeneficiarioAsignacion } from "../../api/personasApi";
+import { patchBeneficiarioAsignacion, createAdultoAlta } from "../../api/personasApi";
 import { createTestQueryClient } from "../../test/renderWithQueryClient";
-import { useAsignacionMutation } from "./usePersonasMutations";
+import { useAsignacionMutation, useAdultoAltaMutation } from "./usePersonasMutations";
+import { personasQueryKeys } from "./personasQueryKeys";
 
 vi.mock("../../api/personasApi", () => ({
   patchBeneficiarioAsignacion: vi.fn(),
+  createAdultoAlta: vi.fn(),
 }));
 
 describe("useAsignacionMutation", () => {
@@ -30,6 +32,52 @@ describe("useAsignacionMutation", () => {
     await act(async () => {
       await result.current.mutateAsync({ rama_actual: 2, unidad: 4 });
     });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["grupos"] });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["dashboard"] });
+  });
+});
+
+describe("useAdultoAltaMutation", () => {
+  it("invalida listas de adultos, opciones de alta, unidades, grupos y dashboard tras crear", async () => {
+    vi.mocked(createAdultoAlta).mockResolvedValue({
+      success: true,
+      message: "OK",
+      data: {
+        adulto: { id: 9, persona: 77 },
+        asignacion: { id: 3, unidad: 12, rol: "ASISTENTE" },
+      },
+    } as Awaited<ReturnType<typeof createAdultoAlta>>);
+    const client = createTestQueryClient();
+    const invalidate = vi.spyOn(client, "invalidateQueries");
+    function Wrapper({ children }: PropsWithChildren) {
+      return (
+        <QueryClientProvider client={client}>{children}</QueryClientProvider>
+      );
+    }
+    const { result } = renderHook(() => useAdultoAltaMutation(), {
+      wrapper: Wrapper,
+    });
+    await act(async () => {
+      await result.current.mutateAsync({
+        unidad: 12,
+        rol_unidad: "ASISTENTE",
+        rol_principal: "DIRIGENTE",
+        rut: "12.345.678-5",
+        nombres: "Nueva",
+        apellidos: "Dirigente",
+        fecha_nacimiento: "1995-05-05",
+        sexo: "F",
+        direccion: "D",
+        telefono: "T",
+        certificado_inhabilidades: new File(["x"], "certificado.pdf", { type: "application/pdf" }),
+        certificado_vigencia_hasta: "2030-01-01",
+      });
+    });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["personas", "adultos"] });
+    expect(invalidate).toHaveBeenCalledWith({
+      queryKey: personasQueryKeys.altaAdultoUnidades,
+    });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["unidades"] });
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ["grupos"] });
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ["dashboard"] });
   });

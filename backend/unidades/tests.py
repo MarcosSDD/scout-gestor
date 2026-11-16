@@ -1,12 +1,16 @@
-from django.test import TestCase
+import threading
+
+from django.db import IntegrityError, close_old_connections, connection
+from django.test import TestCase, TransactionTestCase
 from django.core.exceptions import ValidationError
-from django.db import IntegrityError
 from django.utils import timezone
+from django.contrib.auth import get_user_model
 
 from catalogos.models import ComposicionPermitida, Distrito, Rama, Zona
 from organizacion.models import GrupoScout, TipoGrupo
 from personas.models import Adulto, Persona, RolAdulto, SexoPersona
 from unidades.models import AdultoUnidadRol, RolAdultoUnidad, Unidad
+from api.v1.personas.services import create_adulto_con_asignacion
 
 
 class AdultoUnidadRolTests(TestCase):
@@ -60,5 +64,107 @@ class AdultoUnidadRolTests(TestCase):
         AdultoUnidadRol.objects.create(unidad=self.unidad, adulto=adulto_1, rol=RolAdultoUnidad.RESPONSABLE)
         with self.assertRaises(IntegrityError):
             AdultoUnidadRol.objects.create(unidad=self.unidad, adulto=adulto_2, rol=RolAdultoUnidad.RESPONSABLE)
+
+
+class ConcurrentResponsibleAssignmentTests(TransactionTestCase):
+    """Verify the first RESPONSABLE write under PostgreSQL row locking."""
+
+    reset_sequences = True
+
+    def setUp(self):
+        # The catalog seed migrations use explicit primary keys; use an isolated
+        # range so this test does not depend on their sequence state.
+        test_id = 910001
+        self.zona = Zona.objects.create(pk=test_id, nombre="Zona concurrente")
+        self.distrito = Distrito.objects.create(pk=test_id, nombre="Distrito concurrente", zona=self.zona)
+        self.rama = Rama.objects.create(
+            pk=test_id,
+            nombre="Rama concurrente",
+            edad_minima=11,
+            edad_maxima=15,
+            composicion_permitida=ComposicionPermitida.SOLO_HOMBRES,
+            nomenclatura_subgrupos="Patrullas",
+        )
+        self.grupo = GrupoScout.objects.create(
+            pk=test_id,
+            nombre_oficial="Grupo concurrente",
+            distrito=self.distrito,
+            zona=self.zona,
+            tipo_grupo=TipoGrupo.PLURICONFESIONAL,
+            direccion="Direccion concurrente",
+            comuna="Santiago",
+        )
+        self.unidad = Unidad.objects.create(pk=test_id, grupo=self.grupo, rama=self.rama, nombre="Unidad concurrente")
+        User = get_user_model()
+        self.users = [
+            User.objects.create_user(
+                pk=test_id + index,
+                username=f"concurrente-{index}",
+                password="testpass123",
+                is_staff=True,
+                is_superuser=True,
+            )
+            for index in (1, 2)
+        ]
+
+    def _data(self, index):
+        rut = ("22222222-2", "33333333-3")[index - 1]
+        return {
+            "unidad": self.unidad,
+            "rut": rut,
+            "nombres": f"Adulto {index}",
+            "apellidos": "Concurrente",
+            "fecha_nacimiento": "1990-01-01",
+            "sexo": SexoPersona.MASCULINO,
+            "direccion": "Direccion",
+            "telefono": "123",
+            "email": f"concurrente-{index}@test.com",
+            "rol_principal": RolAdulto.GUIA,
+            "certificado_inhabilidades": "certificados/test.pdf",
+            "certificado_vigencia_hasta": timezone.localdate() + timezone.timedelta(days=30),
+            "rol_unidad": RolAdultoUnidad.RESPONSABLE,
+        }
+
+    def test_postgresql_concurrent_first_responsible_creates_one_complete_identity(self):
+        if connection.vendor != "postgresql":
+            self.skipTest("La carrera de asignacion requiere el bloqueo de filas de PostgreSQL.")
+
+        barrier = threading.Barrier(2)
+        results = []
+        errors = []
+
+        def attempt(index):
+            close_old_connections()
+            try:
+                barrier.wait(timeout=10)
+                adulto, asignacion = create_adulto_con_asignacion(
+                    user=self.users[index - 1],
+                    data=self._data(index),
+                )
+                results.append((index, adulto.pk, asignacion.pk))
+            except ValidationError:
+                results.append((index, None, None))
+            except Exception as exc:  # Surface unexpected worker failures in the test thread.
+                errors.append(exc)
+            finally:
+                close_old_connections()
+
+        threads = [threading.Thread(target=attempt, args=(index,)) for index in (1, 2)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(timeout=15)
+
+        self.assertTrue(all(not thread.is_alive() for thread in threads), "La carrera no termino a tiempo.")
+        self.assertEqual(errors, [])
+        self.assertEqual(sum(adulto_id is not None for _, adulto_id, _ in results), 1)
+        self.assertEqual(len(results), 2)
+        failed_index = next(index for index, adulto_id, _ in results if adulto_id is None)
+        failed_rut = self._data(failed_index)["rut"]
+        self.assertEqual(AdultoUnidadRol.objects.filter(unidad=self.unidad, rol=RolAdultoUnidad.RESPONSABLE).count(), 1)
+        self.assertEqual(Adulto.objects.filter(persona__rut__in=("22222222-2", "33333333-3")).count(), 1)
+        self.assertEqual(Persona.objects.filter(rut__in=("22222222-2", "33333333-3")).count(), 1)
+        self.assertFalse(Persona.objects.filter(rut=failed_rut).exists())
+        self.assertFalse(Adulto.objects.filter(persona__rut=failed_rut).exists())
 
 # Create your tests here.

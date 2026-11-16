@@ -1172,6 +1172,23 @@ class PersonasUnidadesApiTests(APITestCase):
         self.assertEqual(Beneficiario.objects.count(), 0)
         self.assertEqual(Apoderado.objects.count(), 0)
 
+    def test_servicio_no_usa_staff_obsoleto_despues_de_revocarlo(self):
+        user = get_user_model().objects.create_user(
+            username="alta-revoked-staff",
+            password="testpass123",
+            is_staff=True,
+        )
+        serializer = AltaBeneficiarioConApoderadoSerializer(data=self._alta_payload())
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+        get_user_model().objects.filter(pk=user.pk).update(is_staff=False)
+
+        from api.v1.personas.services import create_beneficiario_con_apoderado
+
+        with self.assertRaises(ValidationError):
+            create_beneficiario_con_apoderado(user=user, data=serializer.validated_data)
+        self.assertEqual(Beneficiario.objects.count(), 0)
+        self.assertEqual(Apoderado.objects.count(), 0)
+
     def _assert_no_new_alta_records(self, counts):
         self.assertEqual(Persona.objects.count(), counts["personas"])
         self.assertEqual(Beneficiario.objects.count(), counts["beneficiarios"])
@@ -2273,6 +2290,77 @@ class RbacApiTests(APITestCase):
         )
         self.assertEqual(response.status_code, status.HTTP_200_OK)
 
+    def test_edicion_beneficiario_get_expone_capacidades_y_campos_editables(self):
+        self._auth("asis")
+        response = self.client.get(reverse("v1:beneficiarios-edicion", kwargs={"pk": self.beneficiario.id}))
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        permissions = response.data["meta"]["permissions"]
+        self.assertEqual(
+            set(("can_edit", "can_edit_identity", "can_edit_contact", "can_edit_profile_data")),
+            set(permissions),
+        )
+        self.assertTrue(permissions["can_edit"])
+        self.assertFalse(permissions["can_edit_identity"])
+        self.assertTrue(permissions["can_edit_contact"])
+        self.assertTrue(permissions["can_edit_profile_data"])
+        self.assertIn("fecha_ingreso", response.data["data"]["beneficiario"])
+        self.assertNotIn("estado", response.data["data"]["persona"])
+
+    def test_edicion_beneficiario_rechaza_inyeccion_anidada_sin_escritura(self):
+        self._auth("asis")
+        before = self.beneficiario.persona.estado
+        response = self.client.patch(
+            reverse("v1:beneficiarios-edicion", kwargs={"pk": self.beneficiario.id}),
+            {"persona": {"estado": "INACTIVO"}},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(Persona.objects.get(pk=self.beneficiario.persona_id).estado, before)
+
+    def test_guardian_hibrido_no_usa_excepcion_propia_para_contacto_de_beneficiario(self):
+        user = get_user_model().objects.create_user("hybrid", email="hybrid@example.test", password="testpass123")
+        persona = Persona.objects.create(
+            usuario=user,
+            rut="20.000.011-2",
+            nombres="Hibrido",
+            apellidos="Beneficiario",
+            fecha_nacimiento="2013-04-01",
+            sexo=SexoPersona.MASCULINO,
+            direccion="Original",
+            telefono="11",
+        )
+        beneficiary = Beneficiario.objects.create(
+            persona=persona,
+            rama_actual=self.rama,
+            unidad=self.unidad,
+            fecha_ingreso=timezone.localdate(),
+        )
+        guardian = Apoderado.objects.create(persona=persona)
+        ApoderadoBeneficiario.objects.create(
+            apoderado=guardian,
+            beneficiario=self.beneficiario,
+            parentesco=Parentesco.MADRE,
+        )
+        ApoderadoBeneficiario.objects.create(
+            apoderado=guardian,
+            beneficiario=beneficiary,
+            parentesco=Parentesco.MADRE,
+        )
+        self.client.force_authenticate(user=user)
+
+        detail = self.client.get(reverse("v1:beneficiarios-edicion", kwargs={"pk": beneficiary.id}))
+        self.assertEqual(detail.status_code, status.HTTP_200_OK)
+        self.assertFalse(detail.data["meta"]["permissions"]["can_edit_contact"])
+        response = self.client.patch(
+            reverse("v1:beneficiarios-edicion", kwargs={"pk": beneficiary.id}),
+            {"persona": {"direccion": "No autorizado"}},
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(Persona.objects.get(pk=persona.pk).direccion, "Original")
+
     def test_asistente_puede_crear_progresion_unidad(self):
         self._auth("asis")
         response = self.client.post(
@@ -2291,8 +2379,8 @@ class RbacApiTests(APITestCase):
     def test_apoderado_edita_solo_su_persona(self):
         self._auth("apo")
         response_ok = self.client.patch(
-            reverse("v1:personas-detail", kwargs={"pk": self.user_apo.persona.id}),
-            {"telefono": "999"},
+            reverse("v1:apoderados-edicion", kwargs={"pk": self.rel.apoderado_id}),
+            {"persona": {"telefono": "999"}},
             format="json",
         )
         self.assertEqual(response_ok.status_code, status.HTTP_200_OK)
@@ -2432,7 +2520,9 @@ class RbacApiTests(APITestCase):
         )
         self._auth("apo")
         url = reverse("v1:personas-detail", kwargs={"pk": self.user_apo.persona.pk})
-        self.assertEqual(self.client.patch(url, {"telefono": "42"}, format="json").status_code, status.HTTP_200_OK)
+        self.assertEqual(self.client.patch(url, {"telefono": "42"}, format="json").status_code, status.HTTP_403_FORBIDDEN)
+        composed_url = reverse("v1:apoderados-edicion", kwargs={"pk": self.rel.apoderado_id})
+        self.assertEqual(self.client.patch(composed_url, {"persona": {"telefono": "42"}}, format="json").status_code, status.HTTP_200_OK)
         self.assertEqual(self.client.patch(url, {"nombres": "No"}, format="json").status_code, status.HTTP_403_FORBIDDEN)
 
     def test_colaborador_y_usuario_sin_persona_no_mutan_persona(self):
@@ -2806,7 +2896,7 @@ class RbacApiTests(APITestCase):
         )
         self.assertEqual(
             beneficiario_permissions,
-            {"can_edit": True, "can_download_photo": True, "can_manage_progression": True, "can_reassign_unit": True, "can_add_apoderado": True},
+            {"can_edit": True, "can_edit_identity": True, "can_edit_contact": True, "can_edit_profile_data": True, "can_download_photo": True, "can_manage_progression": True, "can_reassign_unit": True, "can_add_apoderado": True},
         )
         self.assertEqual(
             apoderado_permissions,
@@ -2861,7 +2951,7 @@ class RbacApiTests(APITestCase):
         self.assertTrue(adulto_response.data["data"]["certificado_disponible"])
         self.assertEqual(
             beneficiario_permissions,
-            {"can_edit": True, "can_download_photo": True, "can_manage_progression": True, "can_reassign_unit": True, "can_add_apoderado": True},
+            {"can_edit": True, "can_edit_identity": True, "can_edit_contact": True, "can_edit_profile_data": True, "can_download_photo": True, "can_manage_progression": True, "can_reassign_unit": True, "can_add_apoderado": True},
         )
         self.assertEqual(
             apoderado_permissions,
@@ -2879,8 +2969,8 @@ class RbacApiTests(APITestCase):
 
     def test_asistente_y_colaborador_reciben_permisos_segun_su_rol(self):
         cases = (
-            ("asis", {"can_edit": True, "can_download_photo": False, "can_manage_progression": True, "can_reassign_unit": True, "can_add_apoderado": True}),
-            ("colab", {"can_edit": False, "can_download_photo": False, "can_manage_progression": False, "can_reassign_unit": False, "can_add_apoderado": False}),
+            ("asis", {"can_edit": True, "can_edit_identity": False, "can_edit_contact": True, "can_edit_profile_data": True, "can_download_photo": False, "can_manage_progression": True, "can_reassign_unit": True, "can_add_apoderado": True}),
+            ("colab", {"can_edit": False, "can_edit_identity": False, "can_edit_contact": False, "can_edit_profile_data": False, "can_download_photo": False, "can_manage_progression": False, "can_reassign_unit": False, "can_add_apoderado": False}),
         )
 
         for username, expected_beneficiario_permissions in cases:
@@ -2932,7 +3022,7 @@ class RbacApiTests(APITestCase):
         self.assertEqual(persona_permissions, {"can_edit": True, "can_edit_identity": False, "can_edit_contact": True, "can_replace_photo": True, "can_download_photo": True})
         self.assertEqual(
             beneficiario_permissions,
-            {"can_edit": False, "can_download_photo": True, "can_manage_progression": False, "can_reassign_unit": False, "can_add_apoderado": False},
+            {"can_edit": False, "can_edit_identity": False, "can_edit_contact": False, "can_edit_profile_data": False, "can_download_photo": True, "can_manage_progression": False, "can_reassign_unit": False, "can_add_apoderado": False},
         )
         self.assertTrue(beneficiario_response.data["data"]["persona"]["foto_disponible"])
         self.assertEqual(
@@ -2986,3 +3076,113 @@ class RbacApiTests(APITestCase):
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data["data"], [])
+
+    def test_apoderado_edicion_rechaza_inyeccion_de_fk_sin_escritura(self):
+        self._auth("asis")
+        url = reverse("v1:apoderados-edicion", kwargs={"pk": self.rel.apoderado_id})
+        before = self.rel.parentesco
+        response = self.client.patch(
+            url,
+            {"relaciones": [{"id": self.rel.id, "beneficiario": self.beneficiario_otro.id}]},
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.rel.refresh_from_db()
+        self.assertEqual(self.rel.parentesco, before)
+
+    def test_apoderado_edicion_actualiza_relacion_y_revierte_todo_si_falla(self):
+        second_persona = Persona.objects.create(
+            rut="20.000.025-0", nombres="Segundo", apellidos="Beneficiario",
+            fecha_nacimiento="2013-04-01", sexo=SexoPersona.MASCULINO,
+            direccion="Dir", telefono="25",
+        )
+        second_beneficiario = Beneficiario.objects.create(
+            persona=second_persona, rama_actual=self.rama, unidad=self.unidad,
+            fecha_ingreso=timezone.localdate(),
+        )
+        second_relation = ApoderadoBeneficiario.objects.create(
+            apoderado=self.rel.apoderado, beneficiario=second_beneficiario,
+            parentesco=Parentesco.PADRE, autoriza_salidas_terreno=True,
+            fecha_autorizacion=timezone.localdate(),
+        )
+        self._auth("asis")
+        url = reverse("v1:apoderados-edicion", kwargs={"pk": self.rel.apoderado_id})
+        response = self.client.patch(
+            url,
+            {"relaciones": [
+                {"id": self.rel.id, "parentesco": Parentesco.TUTOR},
+                {"id": second_relation.id, "fecha_autorizacion": None},
+            ]},
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.rel.refresh_from_db()
+        second_relation.refresh_from_db()
+        self.assertEqual(self.rel.parentesco, Parentesco.MADRE)
+        self.assertEqual(second_relation.fecha_autorizacion, timezone.localdate())
+
+        response = self.client.patch(
+            url,
+            {"relaciones": [{
+                "id": self.rel.id, "parentesco": Parentesco.TUTOR,
+                "autoriza_salidas_terreno": False, "fecha_autorizacion": None,
+            }]},
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
+        self.rel.refresh_from_db()
+        self.assertEqual(self.rel.parentesco, Parentesco.TUTOR)
+        self.assertFalse(self.rel.autoriza_salidas_terreno)
+
+    def test_apoderado_compartido_con_adulto_fuera_de_scope_no_puede_editar_identidad(self):
+        shared = Persona.objects.create(
+            rut="20.000.026-9", nombres="Compartido", apellidos="Guardian",
+            fecha_nacimiento="1980-01-01", sexo=SexoPersona.FEMENINO,
+            direccion="Original", telefono="26",
+        )
+        guardian = Apoderado.objects.create(persona=shared)
+        Beneficiario.objects.create(
+            persona=shared, rama_actual=self.rama, unidad=self.unidad_otra,
+            fecha_ingreso=timezone.localdate(),
+        )
+        Adulto.objects.create(
+            persona=shared, rol_principal=RolAdulto.DIRIGENTE,
+            certificado_inhabilidades="certificados/test.pdf",
+            certificado_vigencia_hasta=timezone.localdate() + timezone.timedelta(days=30),
+        )
+        AdultoUnidadRol.objects.create(
+            unidad=self.unidad_otra, adulto=shared.adulto, rol=RolAdultoUnidad.ASISTENTE,
+        )
+        relation = ApoderadoBeneficiario.objects.create(
+            apoderado=guardian, beneficiario=self.beneficiario, parentesco=Parentesco.MADRE,
+        )
+        self._auth("asis")
+        url = reverse("v1:apoderados-edicion", kwargs={"pk": guardian.pk})
+        response = self.client.patch(url, {"persona": {"nombres": "No autorizado"}}, format="json")
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        shared.refresh_from_db()
+        relation.refresh_from_db()
+        self.assertEqual(shared.nombres, "Compartido")
+        self.assertEqual(relation.parentesco, Parentesco.MADRE)
+
+    def test_persona_patch_no_bypassea_apoderado_hibrido(self):
+        persona = self.user_apo.persona
+        Beneficiario.objects.create(
+            persona=persona, rama_actual=self.rama, unidad=self.unidad,
+            fecha_ingreso=timezone.localdate(),
+        )
+        self._auth("apo")
+        url = reverse("v1:personas-detail", kwargs={"pk": persona.pk})
+        response = self.client.patch(url, {"direccion": "No autorizado"}, format="json")
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        persona.refresh_from_db()
+        self.assertEqual(persona.direccion, "Dir")
+
+    def test_patch_legacy_apoderado_rechaza_forma_no_committee(self):
+        self._auth("apo")
+        url = reverse("v1:apoderados-detail", kwargs={"pk": self.rel.apoderado_id})
+        for payload in ({}, {"persona": {"telefono": "No"}}, {"campo_privado": "No"}):
+            response = self.client.patch(url, payload, format="json")
+            self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.user_apo.persona.refresh_from_db()
+        self.assertEqual(self.user_apo.persona.telefono, "5")

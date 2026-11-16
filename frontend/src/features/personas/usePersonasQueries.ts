@@ -5,8 +5,10 @@ import {
   getAdulto,
   getAdultos,
   getApoderado,
+  getApoderadoEdicion,
   getApoderados,
   getBeneficiario,
+  getBeneficiarioEdicion,
   getBeneficiarios,
   getPersona,
   getPersonas,
@@ -17,7 +19,7 @@ import {
   type BeneficiariosQueryParams,
   type PersonasQueryParams,
 } from "../../api/personasApi";
-import { getBeneficiarioAltaUnidadOptions } from "../../api/unidadesApi";
+import { getBeneficiarioAltaUnidadOptions, getAdultoAltaUnidadOptions } from "../../api/unidadesApi";
 import { personasQueryKeys } from "./personasQueryKeys";
 
 function listQuery<T>(key: readonly unknown[], request: () => Promise<T>) {
@@ -62,6 +64,19 @@ export const useBeneficiarioAltaUnidadesQuery = () =>
     queryFn: async () => {
       try {
         return await getBeneficiarioAltaUnidadOptions();
+      } catch (error) {
+        throw toApiError(error);
+      }
+    },
+  });
+
+/** Dedicated endpoint returns only units authorized for the composed adult alta. */
+export const useAdultoAltaUnidadesQuery = () =>
+  useQuery({
+    queryKey: personasQueryKeys.altaAdultoUnidades,
+    queryFn: async () => {
+      try {
+        return await getAdultoAltaUnidadOptions();
       } catch (error) {
         throw toApiError(error);
       }
@@ -129,9 +144,21 @@ export const useBeneficiarioDetailQuery = (id: number) =>
       getBeneficiario(id),
     ),
   );
+export const useBeneficiarioEdicionQuery = (id: number) =>
+  useQuery(
+    detailQuery(personasQueryKeys.beneficiarioEdicion(id), () =>
+      getBeneficiarioEdicion(id),
+    ),
+  );
 export const useApoderadoDetailQuery = (id: number) =>
   useQuery(
     detailQuery(["personas", "apoderados", "detail", id], () =>
       getApoderado(id),
+    ),
+  );
+export const useApoderadoEdicionQuery = (id: number) =>
+  useQuery(
+    detailQuery(personasQueryKeys.apoderadoEdicion(id), () =>
+      getApoderadoEdicion(id),
     ),
   );

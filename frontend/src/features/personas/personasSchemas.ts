@@ -41,9 +41,70 @@ export const personaSchema = z.object({
   estado: z.enum(["ACTIVO", "INACTIVO"]).optional(),
   foto: fotoSchema.optional(),
 });
-export const beneficiarioSchema = z.object({
-  fecha_ingreso: z.string().min(1, "Indica la fecha de ingreso."),
+export const beneficiarioEdicionSchema = z
+  .object({
+    persona: z
+      .object({
+        nombres: z.string().trim().min(1, "Ingresa los nombres.").max(100).optional(),
+        apellidos: z.string().trim().min(1, "Ingresa los apellidos.").max(100).optional(),
+        fecha_nacimiento: z.string().optional(),
+        sexo: z.union([z.literal(""), z.enum(["M", "F", "NB", "OT"])]).optional(),
+        direccion: optionalText,
+        telefono: optionalText,
+        email: z.union([z.literal(""), z.email("Ingresa un correo válido.")]).optional(),
+      })
+      .strict(),
+    beneficiario: z
+      .object({
+        fecha_ingreso: z.string().min(1, "Indica la fecha de ingreso.").optional(),
+      })
+      .strict(),
+  })
+  .strict();
+export const beneficiarioEdicionPayloadSchema = beneficiarioEdicionSchema.partial().strict();
+const parentescoSchema = z.enum(["PADRE", "MADRE", "TUTOR", "ABUELO", "OTRO"], {
+  message: "Selecciona el parentesco.",
 });
+const apoderadoEdicionRelacionFieldsSchema = z
+  .object({
+    id: z.number().int().positive(),
+    parentesco: parentescoSchema,
+    autoriza_salidas_terreno: z.boolean(),
+    fecha_autorizacion: z.string(),
+  })
+  .strict();
+const apoderadoEdicionRelacionSchema = apoderadoEdicionRelacionFieldsSchema
+  .superRefine((value, context) => {
+    if (value.autoriza_salidas_terreno && !value.fecha_autorizacion)
+      context.addIssue({
+        code: "custom",
+        path: ["fecha_autorizacion"],
+        message: "Indica la fecha de autorización.",
+      });
+  });
+export const apoderadoEdicionSchema = z
+  .object({
+    persona: beneficiarioEdicionSchema.shape.persona,
+    relaciones: z.array(apoderadoEdicionRelacionSchema),
+  })
+  .strict();
+export const apoderadoEdicionPayloadSchema = z
+  .object({
+    persona: beneficiarioEdicionSchema.shape.persona.partial().optional(),
+    relaciones: z
+      .array(
+        apoderadoEdicionRelacionFieldsSchema
+          .pick({ id: true })
+          .extend({
+            parentesco: parentescoSchema.optional(),
+            autoriza_salidas_terreno: z.boolean().optional(),
+            fecha_autorizacion: z.string().optional(),
+          })
+          .strict(),
+      )
+      .optional(),
+  })
+  .strict();
 const identitySchema = z.object({
   rut: z.string().trim().min(1, "Ingresa el RUT."),
   nombres: z.string().trim().min(1, "Ingresa los nombres.").max(100),
@@ -141,6 +202,37 @@ export const certificadoSchema = z.object({
     ),
 });
 const today = () => new Date().toISOString().slice(0, 10);
+/** Strict flat contract for the composed adult alta (VS-06). The fixed profile is supplied by the page, not the form. */
+export const adultoAltaSchema = z
+  .object({
+    unidad: z.number().int().positive("Selecciona una unidad."),
+    rol_unidad: z.enum(["RESPONSABLE", "ASISTENTE", "COLABORADOR"], {
+      message: "Selecciona el cargo.",
+    }),
+    rut: z.string().trim().min(1, "Ingresa el RUT.").max(12),
+    nombres: z.string().trim().min(1, "Ingresa los nombres.").max(120),
+    apellidos: z.string().trim().min(1, "Ingresa los apellidos.").max(120),
+    fecha_nacimiento: z.string().min(1, "Indica la fecha de nacimiento."),
+    sexo: z.enum(["M", "F", "NB", "OT"], { message: "Selecciona el sexo." }),
+    direccion: z.string().trim().min(1, "Ingresa la dirección.").max(200),
+    telefono: z.string().trim().min(1, "Ingresa el teléfono.").max(30),
+    email: z.union([z.literal(""), z.email("Ingresa un correo válido.")]).optional(),
+    certificado_inhabilidades: z
+      .instanceof(File, { message: "Adjunta el certificado en PDF." })
+      .refine(
+        (file) => file.type === "application/pdf" || /\.pdf$/i.test(file.name),
+        "El certificado debe ser un PDF.",
+      )
+      .refine(
+        (file) => file.size <= 5 * 1024 * 1024,
+        "El certificado no puede superar 5 MB.",
+      ),
+    certificado_vigencia_hasta: z
+      .string()
+      .min(1, "Indica la vigencia.")
+      .refine((date) => date >= today(), "La vigencia no puede estar vencida."),
+  })
+  .strict();
 export const progresionSchema = z.object({
   beneficiario: z.number().int().positive(),
   fecha: z
@@ -155,10 +247,12 @@ export const progresionSchema = z.object({
 });
 
 export type PersonaFormValues = z.input<typeof personaSchema>;
-export type BeneficiarioFormValues = z.output<typeof beneficiarioSchema>;
+export type BeneficiarioEdicionFormValues = z.output<typeof beneficiarioEdicionSchema>;
+export type ApoderadoEdicionFormValues = z.output<typeof apoderadoEdicionSchema>;
 export type BeneficiarioAltaFormValues = z.output<typeof beneficiarioAltaSchema>;
 export type BeneficiarioExistenteAltaFormValues = z.output<typeof beneficiarioExistenteAltaSchema>;
 export type ApoderadoAltaFormValues = z.output<typeof apoderadoAltaSchema>;
 export type AsignacionFormValues = z.output<typeof asignacionSchema>;
 export type CertificadoFormValues = z.output<typeof certificadoSchema>;
+export type AdultoAltaFormValues = z.output<typeof adultoAltaSchema>;
 export type ProgresionFormValues = z.output<typeof progresionSchema>;

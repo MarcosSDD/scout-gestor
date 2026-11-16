@@ -28,6 +28,8 @@ export type DetailPermissions = {
   can_edit?: boolean;
   can_edit_identity?: boolean;
   can_edit_contact?: boolean;
+  can_edit_profile_data?: boolean;
+  can_edit_relations?: boolean;
   can_replace_photo?: boolean;
   can_download_photo?: boolean;
   can_download_certificate?: boolean;

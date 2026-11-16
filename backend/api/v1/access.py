@@ -7,7 +7,12 @@ from unidades.models import AdultoUnidadRol, EstadoUnidad, RolAdultoUnidad, Subg
 
 
 def is_full_access(user) -> bool:
-    return bool(user and user.is_authenticated and (user.is_staff or user.is_superuser))
+    return bool(
+        user
+        and user.is_authenticated
+        and user.is_active
+        and (user.is_staff or user.is_superuser)
+    )
 
 
 def get_user_persona(user):
@@ -97,6 +102,10 @@ def get_alta_beneficiario_unidades_qs(user):
     the alta requires an active person, an adult profile, and a valid certificate
     for every non-staff authority path.
     """
+    return _get_alta_unidades_qs(user)
+
+
+def _get_alta_unidades_qs(user):
     active_units = Unidad.objects.filter(estado=EstadoUnidad.ACTIVA)
     if is_full_access(user):
         return active_units
@@ -119,6 +128,42 @@ def get_alta_beneficiario_unidades_qs(user):
         unidad__estado=EstadoUnidad.ACTIVA,
     ).values("unidad_id")
     return active_units.filter(Q(grupo_id__in=responsible_groups) | Q(pk__in=assigned_units)).distinct()
+
+
+def get_alta_adulto_unidades_qs(user):
+    return _get_alta_unidades_qs(user)
+
+
+ALTA_ADULTO_ROLES_COMPLETOS = (
+    RolAdultoUnidad.RESPONSABLE,
+    RolAdultoUnidad.ASISTENTE,
+    RolAdultoUnidad.COLABORADOR,
+)
+ALTA_ADULTO_ROLES_UNIDAD = (
+    RolAdultoUnidad.ASISTENTE,
+    RolAdultoUnidad.COLABORADOR,
+)
+
+
+def allowed_alta_adulto_roles(*, full_access: bool, responsible_group: bool, unit_role):
+    if full_access or responsible_group:
+        return ALTA_ADULTO_ROLES_COMPLETOS
+    if unit_role in (RolAdultoUnidad.RESPONSABLE, RolAdultoUnidad.ASISTENTE):
+        return ALTA_ADULTO_ROLES_UNIDAD
+    return ()
+
+
+def get_alta_adulto_roles_permitidos(user, unidad):
+    if not unidad:
+        return ()
+    responsible = unidad.grupo_id in set(get_responsable_grupo_ids(user))
+    unit_role = get_unidad_roles(user).filter(
+        unidad_id=unidad.pk,
+        rol__in=(RolAdultoUnidad.RESPONSABLE, RolAdultoUnidad.ASISTENTE),
+    ).values_list("rol", flat=True).first()
+    return allowed_alta_adulto_roles(
+        full_access=is_full_access(user), responsible_group=responsible, unit_role=unit_role
+    )
 
 
 def get_alta_apoderado_beneficiarios_qs(user):
@@ -421,6 +466,18 @@ def can_edit_persona_contact(user, persona: Persona) -> bool:
     return _covers_persona_scopes(user, get_persona_write_scopes(persona), identity=False)
 
 
+def can_edit_beneficiario_persona_contact(user, beneficiario: Beneficiario) -> bool:
+    """Contact authority for VS-04, excluding the own-guardian exception.
+
+    A guardian's self-contact exception applies only to the guardian's own
+    Persona.  It must never authorize editing a beneficiary Persona, including
+    when that Persona also has a guardian profile.
+    """
+    if is_full_access(user):
+        return True
+    return _covers_persona_scopes(user, get_persona_write_scopes(beneficiario.persona), identity=False)
+
+
 def can_replace_persona_photo(user, persona: Persona) -> bool:
     return can_edit_persona_contact(user, persona)
 
@@ -510,10 +567,16 @@ def get_adulto_detail_permissions(user, adulto: Adulto) -> dict[str, bool]:
 
 
 def get_beneficiario_detail_permissions(user, beneficiario: Beneficiario) -> dict[str, bool]:
+    can_edit_identity = can_edit_persona_identity(user, beneficiario.persona)
+    can_edit_contact = can_edit_beneficiario_persona_contact(user, beneficiario)
+    can_edit_profile_data = can_edit_beneficiario(user, beneficiario)
     return {
-        "can_edit": can_edit_beneficiario(user, beneficiario),
+        "can_edit": can_edit_identity or can_edit_contact or can_edit_profile_data,
+        "can_edit_identity": can_edit_identity,
+        "can_edit_contact": can_edit_contact,
+        "can_edit_profile_data": can_edit_profile_data,
         "can_download_photo": can_view_persona_photo(user, beneficiario.persona),
-        "can_manage_progression": can_manage_beneficiario_progression(user, beneficiario),
+        "can_manage_progression": can_edit_profile_data,
         "can_reassign_unit": bool(beneficiario.unidad_id) and (
             is_full_access(user)
             or beneficiario.unidad.grupo_id in set(get_responsable_grupo_ids(user))

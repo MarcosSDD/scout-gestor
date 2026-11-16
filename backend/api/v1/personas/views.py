@@ -1,3 +1,4 @@
+from django.core.exceptions import PermissionDenied as DjangoPermissionDenied
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db.models import Q
 from django.http import FileResponse
@@ -26,6 +27,7 @@ from api.v1.personas.serializers import (
     BeneficiarioAsignacionSerializer,
     BeneficiarioListSerializer,
     BeneficiarioWriteSerializer,
+    BeneficiarioEdicionSerializer,
     PersonaDetailSerializer,
     PersonaListSerializer,
     PersonaWriteSerializer,
@@ -35,7 +37,9 @@ from api.v1.personas.serializers import (
     AltaBeneficiarioConApoderadoSerializer,
     AltaBeneficiarioConApoderadoExistenteSerializer,
     AltaApoderadoConBeneficiariosSerializer,
+    AltaAdultoSerializer,
     ApoderadoAltaOptionSerializer,
+    ApoderadoEdicionSerializer,
 )
 from api.v1.access import (
     can_download_adulto_certificate,
@@ -60,6 +64,7 @@ from api.v1.access import (
     can_select_apoderado_for_beneficiario_alta,
     get_apoderados_for_beneficiario_alta,
     get_alta_beneficiario_unidades_qs,
+    get_alta_adulto_unidades_qs, get_alta_adulto_roles_permitidos,
     get_alta_apoderado_beneficiarios_qs,
     get_adulto_detail_permissions,
     get_apoderado_detail_permissions,
@@ -71,6 +76,12 @@ from api.v1.personas.services import (
     DuplicatePersonaRutError, create_beneficiario, create_beneficiario_con_apoderado,
     create_beneficiario_con_apoderado_existente, reassign_beneficiario, renew_adulto_certificate,
     create_apoderado_con_beneficiarios,
+    edit_beneficiario_compuesto,
+    DuplicatePersonaIdentityError,
+    edit_apoderado_compuesto,
+    get_apoderado_edicion,
+    assert_generic_persona_patch_allowed,
+    create_adulto_con_asignacion,
 )
 from api.v1.personas.card_meta import card_meta_for_page
 from personas.models import (
@@ -223,6 +234,10 @@ class PersonaRetrieveUpdateView(_FileWriteThrottleMixin, GenericAPIView):
 
     def patch(self, request, pk):
         instance = get_object_or_404(self.get_queryset(), pk=pk)
+        try:
+            instance = assert_generic_persona_patch_allowed(user=request.user, persona=instance)
+        except DjangoPermissionDenied as exc:
+            raise PermissionDenied(str(exc)) from exc
         fields = set(request.data)
         if not fields:
             if not can_edit_persona(request.user, instance):
@@ -289,9 +304,13 @@ class AdultoListCreateView(_FileWriteThrottleMixin, _ListResponseMixin, GenericA
         return queryset.distinct()
 
     def get(self, request):
-        return self._list_response(
+        response = self._list_response(
             self.get_queryset(), AdultoListSerializer, include_card_meta=self._include_card_meta()
         )
+        response.data.setdefault("meta", {})["permissions"] = {
+            "can_create": get_alta_adulto_unidades_qs(request.user).exists()
+        }
+        return response
 
     def post(self, request):
         if not (request.user.is_staff or request.user.is_superuser):
@@ -301,6 +320,38 @@ class AdultoListCreateView(_FileWriteThrottleMixin, _ListResponseMixin, GenericA
         instance = serializer.save()
         payload = _detail(AdultoDetailSerializer, instance, request)
         return success_response(data=payload, message="Adulto creado", status_code=status.HTTP_201_CREATED)
+
+
+class AltaAdultoView(_FileWriteThrottleMixin, GenericAPIView):
+    permission_classes = [IsAuthenticated]
+    parser_classes = [MultiPartParser, FormParser]
+
+    def post(self, request):
+        serializer = AltaAdultoSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        unidad = data["unidad"]
+        if (unidad.estado != EstadoUnidad.ACTIVA
+                or not get_alta_adulto_unidades_qs(request.user).filter(pk=unidad.pk).exists()):
+            raise PermissionDenied("No tiene permisos para crear adultos en esta unidad")
+        if data["rol_unidad"] not in get_alta_adulto_roles_permitidos(request.user, unidad):
+            raise PermissionDenied("No tiene permisos para asignar este rol")
+        if Persona.objects.filter(rut=data["rut"]).exists():
+            raise AltaConflict()
+        try:
+            adulto, asignacion = create_adulto_con_asignacion(user=request.user, data=data)
+        except DuplicatePersonaRutError as exc:
+            raise AltaConflict() from exc
+        except DjangoValidationError as exc:
+            details = exc.message_dict if hasattr(exc, "message_dict") else {"non_field_errors": exc.messages}
+            raise ValidationError(details) from exc
+        except DjangoPermissionDenied as exc:
+            raise PermissionDenied(str(exc)) from exc
+        return success_response(
+            data={"adulto": {"id": adulto.pk, "persona": adulto.persona_id},
+                  "asignacion": {"id": asignacion.pk, "unidad": asignacion.unidad_id, "rol": asignacion.rol}},
+            message="Alta de adulto creada", status_code=status.HTTP_201_CREATED,
+        )
 
 
 class AdultoRetrieveUpdateView(_FileWriteThrottleMixin, GenericAPIView):
@@ -520,9 +571,66 @@ class BeneficiarioRetrieveUpdateView(GenericAPIView):
         _reject_immutable_relationships(request, {"persona", "rama_actual", "unidad"})
         serializer = BeneficiarioWriteSerializer(instance, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
-        instance = serializer.save()
+        if set(serializer.validated_data) - {"fecha_ingreso"}:
+            raise ValidationError({field: "Esta relacion no puede modificarse por este endpoint" for field in set(serializer.validated_data) - {"fecha_ingreso"}})
+        try:
+            instance = edit_beneficiario_compuesto(
+                user=request.user,
+                beneficiario=instance,
+                data={"beneficiario": serializer.validated_data},
+            )
+        except DjangoPermissionDenied as exc:
+            raise PermissionDenied(str(exc)) from exc
+        except DuplicatePersonaRutError as exc:
+            raise AltaConflict() from exc
+        except DjangoValidationError as exc:
+            details = exc.message_dict if hasattr(exc, "message_dict") else {"non_field_errors": exc.messages}
+            raise ValidationError(details) from exc
         payload = _detail(BeneficiarioDetailSerializer, instance, request)
         return success_response(data=payload, message="Beneficiario actualizado")
+
+
+class BeneficiarioEdicionView(GenericAPIView):
+    """Single atomic endpoint for the editable beneficiary profile fields."""
+
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        return get_accessible_beneficiarios_qs(self.request.user).select_related(
+            "persona", "unidad__rama", "unidad__grupo", "rama_actual"
+        )
+
+    def _get(self, pk):
+        return get_object_or_404(self.get_queryset(), pk=pk)
+
+    def get(self, request, pk):
+        beneficiary = self._get(pk)
+        permissions = get_beneficiario_detail_permissions(request.user, beneficiary)
+        persona = beneficiary.persona
+        data = {"persona": {}, "beneficiario": {}}
+        if permissions["can_edit_identity"]:
+            data["persona"].update({field: getattr(persona, field) for field in ("rut", "nombres", "apellidos", "fecha_nacimiento", "sexo")})
+        if permissions["can_edit_contact"]:
+            data["persona"].update({field: getattr(persona, field) for field in ("direccion", "telefono", "email")})
+        if permissions["can_edit_profile_data"]:
+            data["beneficiario"]["fecha_ingreso"] = beneficiary.fecha_ingreso
+        data["contexto"] = {"unidad": {"id": beneficiary.unidad_id, "nombre": beneficiary.unidad.nombre if beneficiary.unidad else None}, "rama": {"id": beneficiary.rama_actual_id, "nombre": beneficiary.rama_actual.nombre if beneficiary.rama_actual else None}}
+        return success_response(data=data, meta={"permissions": {"can_edit": permissions["can_edit"], "can_edit_identity": permissions["can_edit_identity"], "can_edit_contact": permissions["can_edit_contact"], "can_edit_profile_data": permissions["can_edit_profile_data"]}})
+
+    def patch(self, request, pk):
+        beneficiary = self._get(pk)
+        serializer = BeneficiarioEdicionSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            updated = edit_beneficiario_compuesto(user=request.user, beneficiario=beneficiary, data=serializer.validated_data)
+        except DjangoPermissionDenied as exc:
+            raise PermissionDenied(str(exc)) from exc
+        except DuplicatePersonaRutError as exc:
+            raise AltaConflict() from exc
+        except DjangoValidationError as exc:
+            details = exc.message_dict if hasattr(exc, "message_dict") else {"non_field_errors": exc.messages}
+            raise ValidationError(details) from exc
+        return success_response(data=_detail(BeneficiarioDetailSerializer, updated, request), message="Beneficiario actualizado")
 
 
 class BeneficiarioAsignacionView(GenericAPIView):
@@ -617,6 +725,96 @@ class RegistroProgresionScoutRetrieveUpdateView(GenericAPIView):
         return success_response(data=payload, message="Registro de progresion actualizado")
 
 
+def _apoderado_edicion_payload(guardian, relations, permissions):
+    persona = guardian.persona
+    persona_data = {}
+    if permissions["can_edit_identity"]:
+        persona_data.update({
+            "rut": persona.rut,
+            "nombres": persona.nombres,
+            "apellidos": persona.apellidos,
+            "fecha_nacimiento": persona.fecha_nacimiento,
+            "sexo": persona.sexo,
+        })
+    if permissions["can_edit_contact"]:
+        persona_data.update({
+            "direccion": persona.direccion,
+            "telefono": persona.telefono,
+            "email": persona.email,
+        })
+    return {
+        "persona": persona_data,
+        "apoderado": {"id": guardian.pk},
+        "relaciones": [
+            {
+                "id": relation.pk,
+                "parentesco": relation.parentesco,
+                "autoriza_salidas_terreno": relation.autoriza_salidas_terreno,
+                "fecha_autorizacion": relation.fecha_autorizacion,
+                "beneficiario": {
+                    "id": relation.beneficiario_id,
+                    "persona": {
+                        "id": relation.beneficiario.persona_id,
+                        "nombres": relation.beneficiario.persona.nombres,
+                        "apellidos": relation.beneficiario.persona.apellidos,
+                        "estado": relation.beneficiario.persona.estado,
+                    },
+                    "unidad": (
+                        {"id": relation.beneficiario.unidad_id, "nombre": relation.beneficiario.unidad.nombre}
+                        if relation.beneficiario.unidad_id and relation.beneficiario.unidad else None
+                    ),
+                },
+            }
+            for relation in relations
+        ],
+    }
+
+
+class ApoderadoEdicionView(GenericAPIView):
+    """Single atomic edit surface for guardian identity/contact/links."""
+
+    permission_classes = [IsAuthenticated]
+
+    def _current(self, request, pk):
+        result = get_apoderado_edicion(user=request.user, apoderado_id=pk)
+        if result is None:
+            from django.http import Http404
+            raise Http404
+        return result
+
+    def get(self, request, pk):
+        guardian, relations, permissions = self._current(request, pk)
+        return success_response(
+            data=_apoderado_edicion_payload(guardian, relations, permissions),
+            meta={"permissions": permissions},
+        )
+
+    def patch(self, request, pk):
+        serializer = ApoderadoEdicionSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        # The service repeats every authorization decision after locking all
+        # account, scope, profile, relationship, beneficiary and unit rows.
+        try:
+            guardian = edit_apoderado_compuesto(
+                user=request.user,
+                apoderado_id=pk,
+                data=serializer.validated_data,
+            )
+        except DjangoPermissionDenied as exc:
+            raise PermissionDenied(str(exc)) from exc
+        except DuplicatePersonaIdentityError as exc:
+            raise AltaConflict() from exc
+        except DjangoValidationError as exc:
+            details = exc.message_dict if hasattr(exc, "message_dict") else {"non_field_errors": exc.messages}
+            raise ValidationError(details) from exc
+        current = self._current(request, pk)
+        guardian, relations, permissions = current
+        return success_response(
+            data=_apoderado_edicion_payload(guardian, relations, permissions),
+            message="Apoderado actualizado",
+        )
+
+
 class ApoderadoListCreateView(_ListResponseMixin, GenericAPIView):
     queryset = Apoderado.objects.select_related("persona").order_by("persona__apellidos", "persona__nombres")
 
@@ -672,7 +870,9 @@ class ApoderadoRetrieveUpdateView(GenericAPIView):
         instance = get_object_or_404(self.get_queryset(), pk=pk)
         if not can_edit_apoderado(request.user, instance):
             raise PermissionDenied("No tiene permisos para editar este apoderado")
-        _reject_immutable_relationships(request, {"persona"})
+        if not request.data:
+            raise ValidationError({"non_field_errors": "Debe enviar al menos un campo para actualizar"})
+        _reject_unexpected_fields(request, {"es_miembro_comite", "rol_comite"})
         if not can_edit_apoderado_committee(request.user, instance) and ({"es_miembro_comite", "rol_comite"} & set(request.data)):
             raise PermissionDenied("No tiene permisos para editar datos de comite")
         serializer = ApoderadoWriteSerializer(instance, data=request.data, partial=True)

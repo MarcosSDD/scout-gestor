@@ -4,6 +4,7 @@ import {
   getMembresiaDestinoOptions,
   getUnidadOptions,
   getUnidades,
+  getAdultoAltaUnidadOptions,
   patchAdultoUnidadRol,
   reassignSubgrupoMiembro,
 } from "./unidadesApi";
@@ -76,5 +77,31 @@ describe("unidadesApi", () => {
       "/unidades/opciones/unidades/",
       { params: { rama_id: 4 } },
     );
+  });
+
+  it("requests adult alta unit options from the dedicated endpoint", async () => {
+    vi.mocked(httpClient.get).mockResolvedValue({
+      data: {
+        success: true,
+        message: "OK",
+        data: [
+          {
+            id: 12,
+            nombre: "Tropa Puma",
+            grupo: 3,
+            grupo_nombre: "Grupo Norte",
+            rama: 2,
+            rama_nombre: "Tropa",
+            roles_permitidos: ["ASISTENTE", "COLABORADOR"],
+          },
+        ],
+      },
+    });
+    const result = await getAdultoAltaUnidadOptions();
+    expect(httpClient.get).toHaveBeenCalledWith(
+      "/unidades/opciones/altas-adulto/",
+      { params: {} },
+    );
+    expect(result.data[0]?.roles_permitidos).toEqual(["ASISTENTE", "COLABORADOR"]);
   });
 });

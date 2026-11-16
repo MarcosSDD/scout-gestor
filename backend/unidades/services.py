@@ -4,7 +4,7 @@ from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 
 from catalogos.models import ComposicionPermitida
-from personas.models import Adulto, Beneficiario, EstadoPersona, RolAdulto, SexoPersona
+from personas.models import Adulto, Beneficiario, EstadoPersona, SexoPersona
 from unidades.models import AdultoUnidadRol, RolAdultoUnidad, Subgrupo, SubgrupoMiembro, Unidad
 
 
@@ -140,16 +140,6 @@ def create_adulto_unidad_rol(*, user, data):
             asignacion = _save(AdultoUnidadRol(unidad=unidad, adulto=adulto, rol=data["rol"]), user)
     except IntegrityError as exc:
         raise ValidationError({"rol": "No fue posible asignar el rol; la unidad ya tiene una persona responsable."}) from exc
-
-    roles_especiales = {RolAdulto.APODERADO, RolAdulto.RESP_GRUPO, RolAdulto.COLABORADOR}
-    if adulto.rol_principal not in roles_especiales:
-        if adulto.persona.sexo == SexoPersona.FEMENINO:
-            adulto.rol_principal = RolAdulto.GUIA
-        elif adulto.persona.sexo == SexoPersona.MASCULINO:
-            adulto.rol_principal = RolAdulto.DIRIGENTE
-        else:
-            return asignacion
-        _save(adulto, user)
 
     return asignacion
 

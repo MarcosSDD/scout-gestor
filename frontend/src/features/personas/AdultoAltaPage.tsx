@@ -1,0 +1,242 @@
+import { zodResolver } from "@hookform/resolvers/zod";
+import { useEffect, useState, type ReactNode } from "react";
+import { useForm, useWatch, type Path } from "react-hook-form";
+import { useNavigate } from "react-router-dom";
+import { toast } from "react-toastify";
+
+import { toApiError } from "../../api/errors";
+import type { RolPrincipalAlta } from "../../api/personasApi";
+import type { RolUnidad } from "../../api/unidadesApi";
+import { applyDrfErrors } from "../forms/applyDrfErrors";
+import { FormActions } from "../forms/FormActions";
+import { FormErrorSummary } from "../forms/FormErrorSummary";
+import { FormField } from "../forms/FormField";
+import { FormFileInput } from "../forms/FormFileInput";
+import { FormSelect } from "../forms/FormSelect";
+import { allowDirtyNavigation } from "../forms/useDirtyNavigationGuard";
+import { useUnsavedChanges } from "../forms/useUnsavedChanges";
+import { BackLink } from "../ui/BackLink";
+import { adultoAltaSchema, type AdultoAltaFormValues } from "./personasSchemas";
+import { useAdultoAltaMutation } from "./usePersonasMutations";
+import { useAdultoAltaUnidadesQuery } from "./usePersonasQueries";
+
+const sexOptions = [
+  { value: "M", label: "Masculino" },
+  { value: "F", label: "Femenino" },
+  { value: "NB", label: "No binario" },
+  { value: "OT", label: "Otro" },
+];
+const rolUnidadLabels: Record<RolUnidad, string> = {
+  RESPONSABLE: "Responsable",
+  ASISTENTE: "Asistente",
+  COLABORADOR: "Colaborador",
+};
+const rolUnidadHints: Record<RolUnidad, string> = {
+  RESPONSABLE: "Administra la unidad; solo puede existir uno.",
+  ASISTENTE: "Administra la unidad.",
+  COLABORADOR: "Acceso de solo lectura a la unidad.",
+};
+// Flat multipart contract: server errors map directly to these declared fields.
+const adultoAltaFieldPaths = [
+  "unidad", "rol_unidad", "rut", "nombres", "apellidos", "fecha_nacimiento", "sexo",
+  "direccion", "telefono", "email", "certificado_inhabilidades", "certificado_vigencia_hasta",
+] as const satisfies readonly Path<AdultoAltaFormValues>[];
+
+function summaryErrors(
+  errors: Record<string, { message?: string }>,
+  global: string[],
+) {
+  return [
+    ...Object.entries(errors).map(([name, error]) => ({
+      name,
+      message: error?.message,
+    })),
+    ...global.map((message) => ({ message })),
+  ];
+}
+
+export function AdultoAltaPage({ rolPrincipal }: { rolPrincipal: RolPrincipalAlta }) {
+  const navigate = useNavigate();
+  const units = useAdultoAltaUnidadesQuery();
+  const mutation = useAdultoAltaMutation();
+  const [globalErrors, setGlobalErrors] = useState<string[]>([]);
+  const form = useForm<AdultoAltaFormValues>({
+    resolver: zodResolver(adultoAltaSchema),
+    defaultValues: {
+      unidad: 0,
+      rol_unidad: "ASISTENTE",
+      rut: "",
+      nombres: "",
+      apellidos: "",
+      fecha_nacimiento: "",
+      sexo: "M",
+      direccion: "",
+      telefono: "",
+      email: "",
+      certificado_vigencia_hasta: "",
+    },
+  });
+  const errors = form.formState.errors;
+  const options = units.data?.data ?? [];
+  const selectedUnitId = useWatch({ control: form.control, name: "unidad" });
+  const selectedUnit = options.find((unit) => unit.id === selectedUnitId);
+  useUnsavedChanges(form.formState.isDirty);
+
+  // The role selector only offers the cargos the server authorizes for this unit;
+  // the backend still revalidates every POST.
+  useEffect(() => {
+    if (!selectedUnit) return;
+    const allowed = selectedUnit.roles_permitidos;
+    const current = form.getValues("rol_unidad");
+    if (!allowed.includes(current)) {
+      form.setValue("rol_unidad", allowed[0] ?? "ASISTENTE", { shouldValidate: true });
+    }
+  }, [selectedUnit, form]);
+
+  async function submit(values: AdultoAltaFormValues) {
+    if (mutation.isPending) return;
+    setGlobalErrors([]);
+    const { email, ...payload } = values;
+    try {
+      const result = await mutation.mutateAsync({
+        ...payload,
+        ...(email ? { email } : {}),
+        rol_principal: rolPrincipal,
+      });
+      toast.success(rolPrincipal === "DIRIGENTE" ? "Dirigente creado." : "Guiadora creada.");
+      allowDirtyNavigation();
+      navigate(`/app/personas/adultos/${result.data.adulto.id}`);
+    } catch (error) {
+      const apiError = toApiError(error);
+      const global = applyDrfErrors(apiError.error.details, form.setError, adultoAltaFieldPaths);
+      setGlobalErrors(global.length ? global : [apiError.error.message]);
+    }
+  }
+
+  if (units.isLoading)
+    return (
+      <Page title={pageTitle(rolPrincipal)}>
+        <p role="status">Cargando unidades autorizadas…</p>
+      </Page>
+    );
+  if (units.isError)
+    return (
+      <Page title={pageTitle(rolPrincipal)}>
+        <p role="alert">No fue posible cargar tus unidades autorizadas. Intenta nuevamente.</p>
+      </Page>
+    );
+  if (!options.length)
+    return (
+      <Page title={pageTitle(rolPrincipal)}>
+        <p role="alert">No tienes unidades autorizadas para registrar dirigentes o guiadoras.</p>
+      </Page>
+    );
+
+  const roleOptions = (selectedUnit?.roles_permitidos ?? ["RESPONSABLE", "ASISTENTE", "COLABORADOR"])
+    .map((role) => ({ value: role, label: rolUnidadLabels[role] }));
+
+  return (
+    <Page title={pageTitle(rolPrincipal)}>
+      <p>
+        Estás creando el perfil de <strong>{rolPrincipal === "DIRIGENTE" ? "dirigente" : "guiadora"}</strong>.
+        El perfil lo fija esta página y nunca se deduce del sexo de la persona.
+      </p>
+      <form className="domain-form" noValidate onSubmit={form.handleSubmit(submit)}>
+        <FormErrorSummary errors={summaryErrors(errors as Record<string, { message?: string }>, globalErrors)} />
+        <fieldset>
+          <legend>Unidad inicial</legend>
+          <div className="form-grid">
+            <FormSelect
+              label="Unidad autorizada"
+              options={options.map((unit) => ({
+                value: String(unit.id),
+                label: `${unit.nombre} · ${unit.grupo_nombre} · ${unit.rama_nombre}`,
+              }))}
+              {...form.register("unidad", { valueAsNumber: true })}
+              error={errors.unidad?.message}
+              hint={selectedUnit ? undefined : "La rama se determina desde la unidad autorizada."}
+            />
+            <FormSelect
+              label="Cargo en la unidad"
+              options={roleOptions}
+              {...form.register("rol_unidad")}
+              error={errors.rol_unidad?.message}
+              hint={
+                selectedUnit && selectedUnit.roles_permitidos.length
+                  ? rolUnidadHints[selectedUnit.roles_permitidos[0]]
+                  : "Selecciona una unidad para ver los cargos disponibles."
+              }
+            />
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend>Identidad</legend>
+          <div className="form-grid">
+            <FormField label="RUT" {...form.register("rut")} error={errors.rut?.message} />
+            <FormField label="Nombres" {...form.register("nombres")} error={errors.nombres?.message} />
+            <FormField label="Apellidos" {...form.register("apellidos")} error={errors.apellidos?.message} />
+            <FormField
+              label="Fecha de nacimiento"
+              type="date"
+              {...form.register("fecha_nacimiento")}
+              error={errors.fecha_nacimiento?.message}
+            />
+            <FormSelect label="Sexo" options={sexOptions} {...form.register("sexo")} error={errors.sexo?.message} />
+            <FormField label="Dirección" {...form.register("direccion")} error={errors.direccion?.message} />
+            <FormField label="Teléfono" type="tel" {...form.register("telefono")} error={errors.telefono?.message} />
+            <FormField label="Correo" type="email" {...form.register("email")} error={errors.email?.message} />
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend>Certificado de inhabilidades</legend>
+          <div className="form-grid">
+            <FormField
+              label="Vigente hasta"
+              type="date"
+              min={new Date().toISOString().slice(0, 10)}
+              {...form.register("certificado_vigencia_hasta")}
+              error={errors.certificado_vigencia_hasta?.message}
+            />
+            {/* A register ref on a file input resets `value` on setValue and clears
+                the selection, so the field is tracked only through setValue (same
+                pattern as CertificadoFormPage). */}
+            <FormFileInput
+              label="Certificado PDF"
+              name="certificado_inhabilidades"
+              accept="application/pdf"
+              hint="PDF; máximo 5 MB."
+              onChange={(event) => {
+                const file = event.currentTarget.files?.[0];
+                form.setValue("certificado_inhabilidades", file as never, {
+                  shouldDirty: true,
+                  shouldValidate: true,
+                });
+              }}
+              error={errors.certificado_inhabilidades?.message}
+            />
+          </div>
+        </fieldset>
+        <FormActions isSubmitting={mutation.isPending} submitLabel={submitLabel(rolPrincipal)} />
+      </form>
+    </Page>
+  );
+}
+
+function pageTitle(rolPrincipal: RolPrincipalAlta) {
+  return rolPrincipal === "DIRIGENTE" ? "Nuevo dirigente" : "Nueva guiadora";
+}
+function submitLabel(rolPrincipal: RolPrincipalAlta) {
+  return rolPrincipal === "DIRIGENTE" ? "Crear dirigente" : "Crear guiadora";
+}
+
+function Page({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="home-feed form-page" aria-labelledby="form-title">
+      <BackLink to="/app/personas/adultos" />
+      <article className="home-card">
+        <h1 id="form-title">{title}</h1>
+        {children}
+      </article>
+    </section>
+  );
+}

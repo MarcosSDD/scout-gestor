@@ -11,19 +11,21 @@ from api.v1.access import (
     get_accessible_beneficiarios_qs,
     get_accessible_subgrupo_miembros_qs,
     get_accessible_subgrupos_qs, get_accessible_unidades_qs, get_alta_beneficiario_unidades_qs,
+    get_alta_adulto_unidades_qs, get_alta_adulto_roles_permitidos, allowed_alta_adulto_roles,
+    get_unidad_roles,
     get_editable_unidad_ids,
     get_manageable_grupos_qs, get_responsable_grupo_ids, is_full_access,
 )
 from api.v1.responses import success_response
 from api.v1.unidades.serializers import (
     AdultoUnidadRolListSerializer, AdultoUnidadRolWriteSerializer, OpcionGrupoSerializer, OpcionUnidadQuerySerializer,
-    OpcionAltaBeneficiarioUnidadSerializer, OpcionUnidadSerializer,
+    OpcionAltaBeneficiarioUnidadSerializer, OpcionAltaAdultoUnidadSerializer, OpcionUnidadSerializer,
     OpcionDestinoMembresiaSerializer, OpcionPersonaSerializer, SubgrupoListSerializer, SubgrupoMiembroListSerializer,
     SubgrupoMiembroReasignacionSerializer, SubgrupoMiembroWriteSerializer,
     SubgrupoWriteSerializer, UnidadDetailSerializer, UnidadListSerializer, UnidadWriteSerializer,
 )
 from personas.models import Beneficiario, EstadoPersona
-from unidades.models import AdultoUnidadRol, Subgrupo, SubgrupoMiembro, Unidad
+from unidades.models import AdultoUnidadRol, RolAdultoUnidad, Subgrupo, SubgrupoMiembro, Unidad
 from unidades.services import (
     create_adulto_unidad_rol, create_subgrupo, create_subgrupo_miembro, create_unidad,
     reassign_subgrupo_miembro, update_adulto_unidad_rol, update_subgrupo, update_unidad,
@@ -311,6 +313,35 @@ class OpcionesAltaBeneficiarioUnidadesView(GenericAPIView):
             "grupo__nombre_oficial", "nombre"
         )
         return success_response(data=OpcionAltaBeneficiarioUnidadSerializer(queryset, many=True).data)
+
+
+class OpcionesAltaAdultoUnidadesView(GenericAPIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        queryset = list(get_alta_adulto_unidades_qs(request.user).select_related("grupo", "rama").order_by("grupo__nombre_oficial", "nombre"))
+        ids = [unidad.pk for unidad in queryset]
+        responsible_group_ids = set(get_responsable_grupo_ids(request.user))
+        unit_roles = {
+            row.unidad_id: row.rol for row in get_unidad_roles(request.user).filter(
+                unidad_id__in=ids, rol__in=(RolAdultoUnidad.RESPONSABLE, RolAdultoUnidad.ASISTENTE)
+            )
+        }
+        occupied = set(AdultoUnidadRol.objects.filter(
+            unidad_id__in=ids, rol=RolAdultoUnidad.RESPONSABLE
+        ).values_list("unidad_id", flat=True))
+        items = []
+        for unidad in queryset:
+            roles = allowed_alta_adulto_roles(
+                full_access=is_full_access(request.user),
+                responsible_group=unidad.grupo_id in responsible_group_ids,
+                unit_role=unit_roles.get(unidad.pk),
+            )
+            if unidad.pk in occupied:
+                roles = tuple(role for role in roles if role != RolAdultoUnidad.RESPONSABLE)
+            unidad.roles_permitidos = roles
+            items.append(unidad)
+        return success_response(data=OpcionAltaAdultoUnidadSerializer(items, many=True).data)
 
 
 class OpcionesBeneficiariosView(_ListResponseMixin, GenericAPIView):

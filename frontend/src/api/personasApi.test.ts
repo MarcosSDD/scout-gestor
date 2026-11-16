@@ -4,11 +4,15 @@ import {
   getApoderados,
   getBeneficiarios,
   getPersonas,
-  patchBeneficiario,
+  getBeneficiarioEdicion,
+  getApoderadoEdicion,
+  patchBeneficiarioEdicion,
+  patchApoderadoEdicion,
   patchPersona,
   patchProgresion,
   getApoderadosAlta,
   createBeneficiarioConApoderadoExistente,
+  createAdultoAlta,
 } from "./personasApi";
 
 vi.mock("./httpClient", () => ({
@@ -71,11 +75,16 @@ describe("personasApi", () => {
     });
   });
 
-  it("envía PATCH de beneficiario y progresión con los contratos acotados", async () => {
+  it("consulta y actualiza la edición compuesta del beneficiario con el contrato acotado", async () => {
     vi.mocked(httpClient.patch).mockResolvedValue({
       data: { success: true, message: "OK", data: {} },
     });
-    await patchBeneficiario(4, { fecha_ingreso: "2020-01-01" });
+    vi.mocked(httpClient.get).mockResolvedValue({ data: { success: true, message: "OK", data: {} } });
+    await getBeneficiarioEdicion(4);
+    await patchBeneficiarioEdicion(4, {
+      persona: { nombres: "Ana" },
+      beneficiario: { fecha_ingreso: "2020-01-01" },
+    });
     await patchProgresion(7, {
       beneficiario: 4,
       fecha: "2025-01-01",
@@ -83,10 +92,11 @@ describe("personasApi", () => {
       texto: "Avance observado",
       areas: [1, 2],
     });
+    expect(httpClient.get).toHaveBeenCalledWith("/personas/beneficiarios/4/edicion/");
     expect(httpClient.patch).toHaveBeenNthCalledWith(
       1,
-      "/personas/beneficiarios/4/",
-      { fecha_ingreso: "2020-01-01" },
+      "/personas/beneficiarios/4/edicion/",
+      { persona: { nombres: "Ana" }, beneficiario: { fecha_ingreso: "2020-01-01" } },
     );
     expect(httpClient.patch).toHaveBeenNthCalledWith(
       2,
@@ -101,8 +111,69 @@ describe("personasApi", () => {
     );
   });
 
-  it("usa FormData para una foto seleccionada", async () => {
-    vi.mocked(httpClient.patch).mockResolvedValue({
+  it("consulta y actualiza la edición compuesta del apoderado sin FKs de beneficiario", async () => {
+    vi.mocked(httpClient.patch).mockResolvedValue({ data: { success: true, message: "OK", data: {} } });
+    vi.mocked(httpClient.get).mockResolvedValue({ data: { success: true, message: "OK", data: {} } });
+    await getApoderadoEdicion(6);
+    await patchApoderadoEdicion(6, {
+      persona: { telefono: "+56912345678" },
+      relaciones: [{ id: 21, parentesco: "TUTOR" }],
+    });
+    expect(httpClient.get).toHaveBeenCalledWith("/personas/apoderados/6/edicion/");
+    expect(httpClient.patch).toHaveBeenCalledWith("/personas/apoderados/6/edicion/", {
+      persona: { telefono: "+56912345678" },
+      relaciones: [{ id: 21, parentesco: "TUTOR" }],
+    });
+    expect(vi.mocked(httpClient.patch).mock.calls[0]?.[1]).not.toHaveProperty(
+      "relaciones.0.beneficiario",
+    );
+  });
+
+  it("envía el alta de adulto como FormData plano con perfil fijo", async () => {
+    vi.mocked(httpClient.post).mockResolvedValue({
+      data: {
+        success: true,
+        message: "OK",
+        data: {
+          adulto: { id: 9, persona: 77 },
+          asignacion: { id: 3, unidad: 12, rol: "ASISTENTE" },
+        },
+      },
+    });
+    const certificado = new File(["x"], "certificado.pdf", { type: "application/pdf" });
+    await createAdultoAlta({
+      unidad: 12,
+      rol_unidad: "ASISTENTE",
+      rol_principal: "DIRIGENTE",
+      rut: "12.345.678-5",
+      nombres: "Nueva",
+      apellidos: "Dirigente",
+      fecha_nacimiento: "1995-05-05",
+      sexo: "F",
+      direccion: "D",
+      telefono: "T",
+      email: "",
+      certificado_inhabilidades: certificado,
+      certificado_vigencia_hasta: "2030-01-01",
+    });
+    const [path, body] = vi.mocked(httpClient.post).mock.calls[0]!;
+    expect(path).toBe("/personas/altas/adulto/");
+    expect(body).toBeInstanceOf(FormData);
+    const form = body as FormData;
+    expect(form.get("unidad")).toBe("12");
+    expect(form.get("rol_unidad")).toBe("ASISTENTE");
+    expect(form.get("rol_principal")).toBe("DIRIGENTE");
+    expect(form.get("certificado_inhabilidades")).toBe(certificado);
+    // Privileged or unrelated keys never travel in the composed alta payload.
+    expect(form.has("persona")).toBe(false);
+    expect(form.has("adulto")).toBe(false);
+    expect(form.has("usuario")).toBe(false);
+    expect(form.has("estado")).toBe(false);
+    expect(form.has("grupo")).toBe(false);
+    expect(form.has("foto")).toBe(false);
+  });
+
+  it("usa FormData para una foto seleccionada", async () => {    vi.mocked(httpClient.patch).mockResolvedValue({
       data: { success: true, message: "OK", data: {} },
     });
     await patchPersona(2, {

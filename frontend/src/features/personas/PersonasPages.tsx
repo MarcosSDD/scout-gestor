@@ -127,6 +127,14 @@ export function AdultosPage() {
       filters={filters}
       params={list.params}
       listClassName={styles.cards}
+      heroAction={
+        query.data?.meta?.permissions?.can_create ? (
+          <>
+            <CircularActionLink to="/app/personas/adultos/nuevo-dirigente" label="Nuevo dirigente" />
+            <CircularActionLink to="/app/personas/adultos/nuevo-guiadora" label="Nueva guiadora" />
+          </>
+        ) : undefined
+      }
       renderItem={(item) => <PersonaListCard personaId={item.persona}
         name={item.persona_nombre} role={adultRoleLabel(item)}
         to={`/app/personas/adultos/${item.id}`} cardMeta={query.data?.meta?.cards?.[item.id]} />}

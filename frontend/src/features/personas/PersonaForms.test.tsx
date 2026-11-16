@@ -6,11 +6,17 @@ import { AuthContext } from "../auth/AuthContext";
 import { renderWithQueryClient } from "../../test/renderWithQueryClient";
 import {
   applyAltaServerErrors,
+  applyBeneficiarioEdicionServerErrors,
+  applyApoderadoEdicionServerErrors,
+  ApoderadoFormPage,
+  BeneficiarioFormPage,
   NuevoBeneficiarioPage,
   PersonaFormPage,
 } from "./PersonaForms";
 import {
   useBeneficiarioAltaUnidadesQuery,
+  useBeneficiarioEdicionQuery,
+  useApoderadoEdicionQuery,
   usePersonaDetailQuery,
 } from "./usePersonasQueries";
 
@@ -22,16 +28,27 @@ const altaMutation = vi.hoisted(() => ({
   mutateAsync: vi.fn().mockResolvedValue({ data: { beneficiario: { id: 77 } } }),
   isPending: false,
 }));
+const beneficiarioEdicionMutation = vi.hoisted(() => ({
+  mutateAsync: vi.fn().mockResolvedValue({}),
+  isPending: false,
+}));
+const apoderadoEdicionMutation = vi.hoisted(() => ({
+  mutateAsync: vi.fn().mockResolvedValue({}),
+  isPending: false,
+}));
 
 vi.mock("./usePersonasQueries", () => ({
   usePersonaDetailQuery: vi.fn(),
   useBeneficiarioDetailQuery: vi.fn(),
+  useBeneficiarioEdicionQuery: vi.fn(),
+  useApoderadoEdicionQuery: vi.fn(),
   useAdultoDetailQuery: vi.fn(),
   useBeneficiarioAltaUnidadesQuery: vi.fn(),
 }));
 vi.mock("./usePersonasMutations", () => ({
   usePersonaMutation: vi.fn(() => personaMutation),
-  useBeneficiarioMutation: vi.fn(),
+  useBeneficiarioEdicionMutation: vi.fn(() => beneficiarioEdicionMutation),
+  useApoderadoEdicionMutation: vi.fn(() => apoderadoEdicionMutation),
   useAsignacionMutation: vi.fn(),
   useCertificadoMutation: vi.fn(),
   useRamasQuery: vi.fn(),
@@ -64,6 +81,8 @@ describe("PersonaFormPage", () => {
     vi.clearAllMocks();
     personaMutation.mutateAsync.mockResolvedValue({});
     altaMutation.mutateAsync.mockResolvedValue({ data: { beneficiario: { id: 77 } } });
+    beneficiarioEdicionMutation.mutateAsync.mockResolvedValue({});
+    apoderadoEdicionMutation.mutateAsync.mockResolvedValue({});
     vi.mocked(useBeneficiarioAltaUnidadesQuery).mockReturnValue({
       isLoading: false,
       isError: false,
@@ -263,6 +282,106 @@ describe("PersonaFormPage", () => {
     expect(setError).toHaveBeenCalledWith("apoderado.rut", {
       type: "server",
       message: "RUT duplicado",
+    });
+  });
+
+  it("edita solo los campos autorizados y modificados mediante el contrato compuesto", async () => {
+    const user = userEvent.setup();
+    vi.mocked(useBeneficiarioEdicionQuery).mockReturnValue({
+      isLoading: false,
+      isError: false,
+      data: {
+        data: {
+          persona: {
+            nombres: "Nina", apellidos: "Scout", fecha_nacimiento: "2012-01-01", sexo: "F",
+            direccion: "Calle privada", telefono: "+56911111111", email: "nina@example.test",
+          },
+          beneficiario: { fecha_ingreso: "2020-01-01", rama_nombre: "Tropa", unidad_nombre: "Pumas" },
+        },
+        meta: { permissions: { can_edit_identity: true, can_edit_contact: false, can_edit_profile_data: true, can_reassign_unit: true } },
+      },
+    } as ReturnType<typeof useBeneficiarioEdicionQuery>);
+    const router = createMemoryRouter(
+      [{ path: "/app/personas/beneficiarios/:beneficiarioId/editar", element: <BeneficiarioFormPage /> }],
+      { initialEntries: ["/app/personas/beneficiarios/7/editar"] },
+    );
+    renderWithQueryClient(<RouterProvider router={router} />);
+
+    await vi.waitFor(() => expect(screen.getByLabelText("Nombres")).toHaveValue("Nina"));
+    expect(screen.queryByLabelText("Correo")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Unidad")).toHaveValue("Pumas");
+    expect(screen.getByRole("link", { name: "Cambiar asignación de unidad" })).toHaveAttribute(
+      "href", "/app/personas/beneficiarios/7/asignacion",
+    );
+    await user.clear(screen.getByLabelText("Nombres"));
+    await user.type(screen.getByLabelText("Nombres"), "Nina María");
+    await user.click(screen.getByRole("button", { name: "Guardar cambios" }));
+
+    await vi.waitFor(() => expect(beneficiarioEdicionMutation.mutateAsync).toHaveBeenCalledWith({
+      persona: { nombres: "Nina María" },
+    }));
+  });
+
+  it("mapea errores anidados de la edición a los inputs seguros", () => {
+    const setError = vi.fn();
+    applyBeneficiarioEdicionServerErrors(
+      { persona: { email: ["Correo inválido"] }, beneficiario: { fecha_ingreso: ["Fecha inválida"] } },
+      setError,
+    );
+    expect(setError).toHaveBeenCalledWith("persona.email", { type: "server", message: "Correo inválido" });
+    expect(setError).toHaveBeenCalledWith("beneficiario.fecha_ingreso", { type: "server", message: "Fecha inválida" });
+  });
+
+  it("edita únicamente los valores autorizados y modificados del apoderado", async () => {
+    const user = userEvent.setup();
+    vi.mocked(useApoderadoEdicionQuery).mockReturnValue({
+      isLoading: false,
+      isError: false,
+      data: {
+        data: {
+          persona: {
+            nombres: "Ana", apellidos: "Apoderada", fecha_nacimiento: "1980-01-01", sexo: "F",
+            direccion: "Dirección privada", telefono: "+56911111111", email: "ana@example.test",
+          },
+          relaciones: [{
+            id: 12,
+            beneficiario: { id: 44, nombres: "Nina", apellidos: "Scout", rama_nombre: "Tropa", unidad_nombre: "Pumas" },
+            parentesco: "MADRE", autoriza_salidas_terreno: false, fecha_autorizacion: null,
+          }],
+        },
+        meta: { permissions: { can_edit_identity: false, can_edit_contact: true, can_edit_relations: true } },
+      },
+    } as unknown as ReturnType<typeof useApoderadoEdicionQuery>);
+    const router = createMemoryRouter(
+      [{ path: "/app/personas/apoderados/:apoderadoId/editar", element: <ApoderadoFormPage /> }],
+      { initialEntries: ["/app/personas/apoderados/6/editar"] },
+    );
+    renderWithQueryClient(<AuthContext value={auth}><RouterProvider router={router} /></AuthContext>);
+
+    await vi.waitFor(() => expect(screen.getByLabelText("Correo")).toHaveValue("ana@example.test"));
+    expect(screen.queryByLabelText("Nombres")).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Nina Scout" })).toBeInTheDocument();
+    await user.clear(screen.getByLabelText("Teléfono"));
+    await user.type(screen.getByLabelText("Teléfono"), "+56922222222");
+    await user.selectOptions(screen.getByLabelText("Parentesco"), "TUTOR");
+    await user.click(screen.getByRole("button", { name: "Guardar cambios" }));
+
+    await vi.waitFor(() => expect(apoderadoEdicionMutation.mutateAsync).toHaveBeenCalledWith({
+      persona: { telefono: "+56922222222" },
+      relaciones: [{ id: 12, parentesco: "TUTOR" }],
+    }));
+    const payload = apoderadoEdicionMutation.mutateAsync.mock.calls[0][0];
+    expect(payload).not.toHaveProperty("relaciones.0.beneficiario");
+  });
+
+  it("mapea errores de relación anidados al input correspondiente", () => {
+    const setError = vi.fn();
+    applyApoderadoEdicionServerErrors(
+      { relaciones: [{ fecha_autorizacion: ["Fecha obligatoria"] }] },
+      setError,
+    );
+    expect(setError).toHaveBeenCalledWith("relaciones.0.fecha_autorizacion", {
+      type: "server", message: "Fecha obligatoria",
     });
   });
 });

@@ -15,11 +15,15 @@ import { useUnsavedChanges } from "../forms/useUnsavedChanges";
 import { useAuth } from "../auth/useAuth";
 import {
   asignacionSchema,
-  beneficiarioSchema,
+  beneficiarioEdicionSchema,
+  beneficiarioEdicionPayloadSchema,
+  apoderadoEdicionPayloadSchema,
+  apoderadoEdicionSchema,
   certificadoSchema,
   personaSchema,
   type AsignacionFormValues,
-  type BeneficiarioFormValues,
+  type BeneficiarioEdicionFormValues,
+  type ApoderadoEdicionFormValues,
   beneficiarioAltaSchema,
   type BeneficiarioAltaFormValues,
   type CertificadoFormValues,
@@ -27,12 +31,15 @@ import {
 } from "./personasSchemas";
 import {
   useAdultoDetailQuery,
+  useBeneficiarioEdicionQuery,
+  useApoderadoEdicionQuery,
   useBeneficiarioDetailQuery,
   usePersonaDetailQuery,
 } from "./usePersonasQueries";
 import {
   useAsignacionMutation,
-  useBeneficiarioMutation,
+  useBeneficiarioEdicionMutation,
+  useApoderadoEdicionMutation,
   useCertificadoMutation,
   usePersonaMutation,
   useRamasQuery,
@@ -468,18 +475,47 @@ export function NuevoBeneficiarioPage() {
 
 export function BeneficiarioFormPage() {
   const id = idFromParam(useParams().beneficiarioId);
-  const query = useBeneficiarioDetailQuery(id);
-  const mutation = useBeneficiarioMutation(id);
+  const query = useBeneficiarioEdicionQuery(id);
+  const mutation = useBeneficiarioEdicionMutation(id);
   const navigate = useNavigate();
   const [globalErrors, setGlobalErrors] = useState<string[]>([]);
-  const form = useForm<BeneficiarioFormValues>({
-    resolver: zodResolver(beneficiarioSchema),
-    defaultValues: { fecha_ingreso: "" },
+  const form = useForm<BeneficiarioEdicionFormValues>({
+    resolver: zodResolver(beneficiarioEdicionSchema),
+    defaultValues: { persona: {}, beneficiario: {} },
   });
+  const data = query.data?.data;
+  const permissions = query.data?.meta?.permissions;
+  const canIdentity = Boolean(permissions?.can_edit_identity);
+  const canContact = Boolean(permissions?.can_edit_contact);
+  const canProfileData = Boolean(permissions?.can_edit_profile_data);
+  const canReassignUnit = Boolean(permissions?.can_reassign_unit);
   useEffect(() => {
-    if (query.data?.data)
-      form.reset({ fecha_ingreso: query.data.data.fecha_ingreso ?? "" });
-  }, [form, query.data]);
+    if (!data || form.formState.isDirty) return;
+    form.reset({
+      persona: {
+        ...(canIdentity
+          ? {
+              nombres: data.persona?.nombres ?? "",
+              apellidos: data.persona?.apellidos ?? "",
+              fecha_nacimiento: data.persona?.fecha_nacimiento ?? "",
+              sexo: ["M", "F", "NB", "OT"].includes(data.persona?.sexo ?? "")
+                ? (data.persona?.sexo as "M" | "F" | "NB" | "OT")
+                : "",
+            }
+          : {}),
+        ...(canContact
+          ? {
+              direccion: data.persona?.direccion ?? "",
+              telefono: data.persona?.telefono ?? "",
+              email: data.persona?.email ?? "",
+            }
+          : {}),
+      },
+      beneficiario: canProfileData
+        ? { fecha_ingreso: data.beneficiario?.fecha_ingreso ?? "" }
+        : {},
+    });
+  }, [canContact, canIdentity, canProfileData, data, form]);
   useUnsavedChanges(form.formState.isDirty);
   if (query.isLoading || query.isError)
     return (
@@ -489,47 +525,297 @@ export function BeneficiarioFormPage() {
         error={query.isError ? query.error : null}
       />
     );
-  if (!query.data?.data || !query.data.meta?.permissions?.can_edit)
+  if (!data)
     return (
       <FormPage title="Editar beneficiario">
         <p role="alert">El backend no permite editar esta ficha.</p>
       </FormPage>
     );
+  const dirty = form.formState.dirtyFields;
+  const errors = form.formState.errors;
+  const hasEditableSection = canIdentity || canContact || canProfileData;
+  async function submit(values: BeneficiarioEdicionFormValues) {
+    setGlobalErrors([]);
+    const persona = {
+      ...(canIdentity && dirty.persona?.nombres ? { nombres: values.persona.nombres } : {}),
+      ...(canIdentity && dirty.persona?.apellidos ? { apellidos: values.persona.apellidos } : {}),
+      ...(canIdentity && dirty.persona?.fecha_nacimiento
+        ? { fecha_nacimiento: values.persona.fecha_nacimiento }
+        : {}),
+      ...(canIdentity && dirty.persona?.sexo ? { sexo: values.persona.sexo } : {}),
+      ...(canContact && dirty.persona?.direccion ? { direccion: values.persona.direccion } : {}),
+      ...(canContact && dirty.persona?.telefono ? { telefono: values.persona.telefono } : {}),
+      ...(canContact && dirty.persona?.email ? { email: values.persona.email } : {}),
+    };
+    const payload = beneficiarioEdicionPayloadSchema.parse({
+      ...(Object.keys(persona).length ? { persona } : {}),
+      ...(canProfileData && dirty.beneficiario?.fecha_ingreso
+        ? { beneficiario: { fecha_ingreso: values.beneficiario.fecha_ingreso } }
+        : {}),
+    });
+    if (!Object.keys(payload).length) return;
+    try {
+      await mutation.mutateAsync(payload);
+      toast.success("Beneficiario actualizado.");
+      navigate("..");
+    } catch (error) {
+      const apiError = toApiError(error);
+      const global = applyBeneficiarioEdicionServerErrors(
+        apiError.error.details,
+        form.setError,
+      );
+      setGlobalErrors(global.length ? global : [apiError.error.message]);
+    }
+  }
   return (
     <FormPage title="Editar beneficiario">
-      <form
-        className="domain-form"
-        noValidate
-        onSubmit={form.handleSubmit(async (values) => {
-          try {
-            await mutation.mutateAsync(values);
-            toast.success("Beneficiario actualizado.");
-            navigate("..");
-          } catch (error) {
-            const apiError = toApiError(error);
-            setGlobalErrors(
-              applyDrfErrors(apiError.error.details, form.setError, [
-                "fecha_ingreso",
-              ]),
-            );
-          }
-        })}
-      >
-        <FormErrorSummary
-          errors={errorsForSummary(form.formState.errors, globalErrors)}
-        />
-        <FormField
-          label="Fecha de ingreso"
-          type="date"
-          {...form.register("fecha_ingreso")}
-          error={form.formState.errors.fecha_ingreso?.message}
-        />
-        <FormActions
-          isSubmitting={mutation.isPending}
-          submitLabel="Guardar cambios"
-        />
-      </form>
+      <fieldset>
+        <legend>Asignación actual</legend>
+        <div className="form-grid">
+          <FormField id="rama-actual" label="Rama" value={data.beneficiario?.rama_nombre ?? ""} readOnly />
+          <FormField id="unidad-actual" label="Unidad" value={data.beneficiario?.unidad_nombre ?? ""} readOnly />
+        </div>
+        {canReassignUnit ? (
+          <p><Link className="secondary-link" to={`/app/personas/beneficiarios/${id}/asignacion`}>Cambiar asignación de unidad</Link></p>
+        ) : null}
+      </fieldset>
+      {hasEditableSection ? (
+        <form className="domain-form" noValidate onSubmit={form.handleSubmit(submit)}>
+          <FormErrorSummary errors={[...nestedErrorsForSummary(errors), ...globalErrors.map((message) => ({ message }))]} />
+          {canIdentity ? (
+            <fieldset><legend>Identidad</legend><div className="form-grid">
+              <FormField label="Nombres" {...form.register("persona.nombres")} error={errors.persona?.nombres?.message} />
+              <FormField label="Apellidos" {...form.register("persona.apellidos")} error={errors.persona?.apellidos?.message} />
+              <FormField label="Fecha de nacimiento" type="date" {...form.register("persona.fecha_nacimiento")} error={errors.persona?.fecha_nacimiento?.message} />
+              <FormSelect label="Sexo" options={[{ value: "M", label: "Masculino" }, { value: "F", label: "Femenino" }, { value: "NB", label: "No binario" }, { value: "OT", label: "Otro" }]} {...form.register("persona.sexo")} error={errors.persona?.sexo?.message} />
+            </div></fieldset>
+          ) : null}
+          {canContact ? (
+            <fieldset><legend>Contacto</legend><div className="form-grid">
+              <FormField label="Correo" type="email" {...form.register("persona.email")} error={errors.persona?.email?.message} />
+              <FormField label="Teléfono" type="tel" {...form.register("persona.telefono")} error={errors.persona?.telefono?.message} />
+              <FormField label="Dirección" {...form.register("persona.direccion")} error={errors.persona?.direccion?.message} />
+            </div></fieldset>
+          ) : null}
+          {canProfileData ? (
+            <fieldset><legend>Datos de beneficiario</legend><div className="form-grid">
+              <FormField label="Fecha de ingreso" type="date" {...form.register("beneficiario.fecha_ingreso")} error={errors.beneficiario?.fecha_ingreso?.message} />
+            </div></fieldset>
+          ) : null}
+          <FormActions isSubmitting={mutation.isPending} submitLabel="Guardar cambios">
+            <Link className="secondary-link" to="..">Cancelar</Link>
+          </FormActions>
+        </form>
+      ) : (
+        <p role="alert">El backend no permite editar los datos de esta ficha.</p>
+      )}
     </FormPage>
+  );
+}
+
+const apoderadoEdicionFieldPaths = [
+  "persona.nombres", "persona.apellidos", "persona.fecha_nacimiento", "persona.sexo",
+  "persona.direccion", "persona.telefono", "persona.email",
+] as const;
+
+// Relation errors include their array position, so the summary and focus target
+// the same RHF field that was submitted.
+// eslint-disable-next-line react-refresh/only-export-components
+export function applyApoderadoEdicionServerErrors(
+  details: unknown,
+  setError: UseFormSetError<ApoderadoEdicionFormValues>,
+) {
+  const global: string[] = [];
+  const walk = (value: unknown, path = "") => {
+    if (
+      value &&
+      typeof value === "object" &&
+      (!Array.isArray(value) || value.some((item) => item && typeof item === "object"))
+    ) {
+      Object.entries(value).forEach(([key, child]) =>
+        walk(child, path ? `${path}.${key}` : key),
+      );
+      return;
+    }
+    const message = Array.isArray(value) ? value.map(String).join(" ") : String(value ?? "");
+    const isPersonaField = apoderadoEdicionFieldPaths.includes(path as never);
+    const isRelationField = /^relaciones\.\d+\.(parentesco|autoriza_salidas_terreno|fecha_autorizacion)$/.test(path);
+    if (isPersonaField || isRelationField)
+      setError(path as never, { type: "server", message });
+    else if (message) global.push(message);
+  };
+  walk(details);
+  return global;
+}
+
+export function ApoderadoFormPage() {
+  const id = idFromParam(useParams().apoderadoId);
+  const query = useApoderadoEdicionQuery(id);
+  const mutation = useApoderadoEdicionMutation(id);
+  const navigate = useNavigate();
+  const [globalErrors, setGlobalErrors] = useState<string[]>([]);
+  const form = useForm<ApoderadoEdicionFormValues>({
+    resolver: zodResolver(apoderadoEdicionSchema),
+    defaultValues: { persona: {}, relaciones: [] },
+  });
+  const data = query.data?.data;
+  const permissions = query.data?.meta?.permissions;
+  const canIdentity = Boolean(permissions?.can_edit_identity);
+  const canContact = Boolean(permissions?.can_edit_contact);
+  const canEditRelations = Boolean(permissions?.can_edit_relations);
+  useEffect(() => {
+    if (!data || form.formState.isDirty) return;
+    form.reset({
+      persona: {
+        ...(canIdentity
+          ? {
+              nombres: data.persona.nombres ?? "",
+              apellidos: data.persona.apellidos ?? "",
+              fecha_nacimiento: data.persona.fecha_nacimiento ?? "",
+              sexo: ["M", "F", "NB", "OT"].includes(data.persona.sexo ?? "")
+                ? data.persona.sexo as "M" | "F" | "NB" | "OT"
+                : "",
+            }
+          : {}),
+        ...(canContact
+          ? {
+              direccion: data.persona.direccion ?? "",
+              telefono: data.persona.telefono ?? "",
+              email: data.persona.email ?? "",
+            }
+          : {}),
+      },
+      relaciones: data.relaciones.map((relation) => ({
+        id: relation.id,
+        parentesco: relation.parentesco,
+        autoriza_salidas_terreno: relation.autoriza_salidas_terreno,
+        fecha_autorizacion: relation.fecha_autorizacion ?? "",
+      })),
+    });
+  }, [canContact, canEditRelations, canIdentity, data, form]);
+  useUnsavedChanges(form.formState.isDirty);
+  if (query.isLoading || query.isError)
+    return <QueryFormState title="Editar apoderado" isLoading={query.isLoading}
+      error={query.isError ? query.error : null} returnTo={`/app/personas/apoderados/${id}`} />;
+  if (!data)
+    return <FormPage title="Editar apoderado" returnTo={`/app/personas/apoderados/${id}`}>
+      <p role="alert">El backend no permite editar esta ficha.</p>
+    </FormPage>;
+  const dirty = form.formState.dirtyFields;
+  const errors = form.formState.errors;
+  const hasEditableSection = canIdentity || canContact || canEditRelations;
+  async function submit(values: ApoderadoEdicionFormValues) {
+    setGlobalErrors([]);
+    const persona = {
+      ...(canIdentity && dirty.persona?.nombres ? { nombres: values.persona.nombres } : {}),
+      ...(canIdentity && dirty.persona?.apellidos ? { apellidos: values.persona.apellidos } : {}),
+      ...(canIdentity && dirty.persona?.fecha_nacimiento ? { fecha_nacimiento: values.persona.fecha_nacimiento } : {}),
+      ...(canIdentity && dirty.persona?.sexo ? { sexo: values.persona.sexo } : {}),
+      ...(canContact && dirty.persona?.direccion ? { direccion: values.persona.direccion } : {}),
+      ...(canContact && dirty.persona?.telefono ? { telefono: values.persona.telefono } : {}),
+      ...(canContact && dirty.persona?.email ? { email: values.persona.email } : {}),
+    };
+    const relaciones = canEditRelations
+      ? values.relaciones.flatMap((relation, index) => {
+          const relationDirty = dirty.relaciones?.[index];
+          if (!relationDirty) return [];
+          const update = {
+            id: relation.id,
+            ...(relationDirty.parentesco ? { parentesco: relation.parentesco } : {}),
+            ...(relationDirty.autoriza_salidas_terreno
+              ? { autoriza_salidas_terreno: relation.autoriza_salidas_terreno }
+              : {}),
+            ...(relationDirty.fecha_autorizacion
+              ? { fecha_autorizacion: relation.fecha_autorizacion }
+              : {}),
+          };
+          return Object.keys(update).length > 1 ? [update] : [];
+        })
+      : [];
+    const payload = apoderadoEdicionPayloadSchema.parse({
+      ...(Object.keys(persona).length ? { persona } : {}),
+      ...(relaciones.length ? { relaciones } : {}),
+    });
+    if (!Object.keys(payload).length) return;
+    try {
+      await mutation.mutateAsync(payload);
+      toast.success("Apoderado actualizado.");
+      navigate("..");
+    } catch (error) {
+      const apiError = toApiError(error);
+      const global = applyApoderadoEdicionServerErrors(apiError.error.details, form.setError);
+      setGlobalErrors(global.length ? global : [apiError.error.message]);
+    }
+  }
+  return (
+    <FormPage title="Editar apoderado" returnTo={`/app/personas/apoderados/${id}`}>
+      {hasEditableSection ? <form className="domain-form" noValidate onSubmit={form.handleSubmit(submit)}>
+        <FormErrorSummary errors={[...nestedErrorsForSummary(errors), ...globalErrors.map((message) => ({ message }))]} />
+        {canIdentity ? <fieldset><legend>Identidad</legend><div className="form-grid">
+          <FormField label="Nombres" {...form.register("persona.nombres")} error={errors.persona?.nombres?.message} />
+          <FormField label="Apellidos" {...form.register("persona.apellidos")} error={errors.persona?.apellidos?.message} />
+          <FormField label="Fecha de nacimiento" type="date" {...form.register("persona.fecha_nacimiento")} error={errors.persona?.fecha_nacimiento?.message} />
+          <FormSelect label="Sexo" options={[{ value: "M", label: "Masculino" }, { value: "F", label: "Femenino" }, { value: "NB", label: "No binario" }, { value: "OT", label: "Otro" }]} {...form.register("persona.sexo")} error={errors.persona?.sexo?.message} />
+        </div></fieldset> : null}
+        {canContact ? <fieldset><legend>Contacto</legend><div className="form-grid">
+          <FormField label="Correo" type="email" {...form.register("persona.email")} error={errors.persona?.email?.message} />
+          <FormField label="Teléfono" type="tel" {...form.register("persona.telefono")} error={errors.persona?.telefono?.message} />
+          <FormField label="Dirección" {...form.register("persona.direccion")} error={errors.persona?.direccion?.message} />
+        </div></fieldset> : null}
+        {data.relaciones.length ? <fieldset><legend>Relaciones y autorizaciones</legend>
+          {data.relaciones.map((relation, index) => (
+            <section key={relation.id} className="form-grid" aria-labelledby={`relacion-${relation.id}`}>
+              <div><h2 id={`relacion-${relation.id}`}>{relation.beneficiario.nombres} {relation.beneficiario.apellidos}</h2>
+                <p>{[relation.beneficiario.rama_nombre, relation.beneficiario.unidad_nombre].filter(Boolean).join(" · ") || "Beneficiario asociado"}</p></div>
+              {canEditRelations ? <>
+                <FormSelect label="Parentesco" options={[{ value: "PADRE", label: "Padre" }, { value: "MADRE", label: "Madre" }, { value: "TUTOR", label: "Tutor" }, { value: "ABUELO", label: "Abuelo/a" }, { value: "OTRO", label: "Otro" }]} {...form.register(`relaciones.${index}.parentesco`)} error={errors.relaciones?.[index]?.parentesco?.message} />
+                <FormField label="Fecha de autorización" type="date" {...form.register(`relaciones.${index}.fecha_autorizacion`)} error={errors.relaciones?.[index]?.fecha_autorizacion?.message} />
+                <label className="form-checkbox"><input type="checkbox" {...form.register(`relaciones.${index}.autoriza_salidas_terreno`)} /> Autoriza salidas a terreno</label>
+              </> : <p>Parentesco: {relation.parentesco}. {relation.autoriza_salidas_terreno ? `Autoriza salidas${relation.fecha_autorizacion ? ` desde ${relation.fecha_autorizacion}` : ""}.` : "No autoriza salidas a terreno."}</p>}
+            </section>
+          ))}
+        </fieldset> : null}
+        <FormActions isSubmitting={mutation.isPending} submitLabel="Guardar cambios"><Link className="secondary-link" to="..">Cancelar</Link></FormActions>
+      </form> : <p role="alert">El backend no permite editar los datos de esta ficha.</p>}
+    </FormPage>
+  );
+}
+
+const beneficiarioEdicionFieldPaths = [
+  "persona.nombres", "persona.apellidos", "persona.fecha_nacimiento", "persona.sexo",
+  "persona.direccion", "persona.telefono", "persona.email", "beneficiario.fecha_ingreso",
+] as const;
+
+// Kept with the composed form so API and RHF nested paths cannot drift.
+// eslint-disable-next-line react-refresh/only-export-components
+export function applyBeneficiarioEdicionServerErrors(
+  details: unknown,
+  setError: UseFormSetError<BeneficiarioEdicionFormValues>,
+) {
+  const global: string[] = [];
+  const walk = (value: unknown, path = "") => {
+    if (value && typeof value === "object" && !Array.isArray(value)) {
+      Object.entries(value).forEach(([key, child]) => walk(child, path ? `${path}.${key}` : key));
+      return;
+    }
+    const message = Array.isArray(value) ? value.map(String).join(" ") : String(value ?? "");
+    if (beneficiarioEdicionFieldPaths.includes(path as never))
+      setError(path as never, { type: "server", message });
+    else if (message) global.push(message);
+  };
+  walk(details);
+  return global;
+}
+
+function nestedErrorsForSummary(
+  errors: unknown,
+  prefix = "",
+): Array<{ name: string; message?: string }> {
+  if (!errors || typeof errors !== "object") return [] as Array<{ name: string; message?: string }>;
+  const value = errors as Record<string, unknown>;
+  if (typeof value.message === "string") return [{ name: prefix, message: value.message }];
+  return Object.entries(value).flatMap(([key, child]) =>
+    nestedErrorsForSummary(child, prefix ? `${prefix}.${key}` : key),
   );
 }
 

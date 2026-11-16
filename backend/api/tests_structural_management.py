@@ -91,9 +91,13 @@ class StructuralServiceTests(StructuralFixtureMixin, TestCase):
                 update_adulto_unidad_rol(user=self.user, asignacion=asignacion, data={"rol": RolAdultoUnidad.RESPONSABLE})
         self.assertIn("rol", update_error.exception.message_dict)
 
-    def test_adult_assignment_synchronizes_role_and_audits_change(self):
+    def test_adult_assignment_preserves_explicit_profile_and_audits_change(self):
         adulta = self.make_adulto("19191919-1", SexoPersona.FEMENINO)
         adulto = self.make_adulto("20202020-2", SexoPersona.MASCULINO)
+        adulta.rol_principal = RolAdulto.DIRIGENTE
+        adulta.save()
+        adulto.rol_principal = RolAdulto.GUIA
+        adulto.save()
 
         create_adulto_unidad_rol(
             user=self.user,
@@ -106,10 +110,10 @@ class StructuralServiceTests(StructuralFixtureMixin, TestCase):
 
         adulta.refresh_from_db()
         adulto.refresh_from_db()
-        self.assertEqual(adulta.rol_principal, RolAdulto.GUIA)
-        self.assertEqual(adulto.rol_principal, RolAdulto.DIRIGENTE)
-        self.assertEqual(adulta.history.first().history_user, self.user)
-        self.assertEqual(adulto.history.first().history_user, self.user)
+        self.assertEqual(adulta.rol_principal, RolAdulto.DIRIGENTE)
+        self.assertEqual(adulto.rol_principal, RolAdulto.GUIA)
+        self.assertEqual(adulta.asignaciones_unidad.first().history.first().history_user, self.user)
+        self.assertEqual(adulto.asignaciones_unidad.first().history.first().history_user, self.user)
 
     def test_adult_assignment_preserves_special_and_other_roles(self):
         apoderado = self.make_adulto("21212121-3", SexoPersona.FEMENINO)
@@ -149,25 +153,16 @@ class StructuralServiceTests(StructuralFixtureMixin, TestCase):
         self.assertEqual(colaborador.rol_principal, RolAdulto.COLABORADOR)
         self.assertEqual(otro.rol_principal, RolAdulto.GUIA)
 
-    def test_adult_assignment_rolls_back_when_role_update_fails(self):
+    def test_adult_assignment_does_not_write_profile(self):
         adulta = self.make_adulto("23232323-5", SexoPersona.FEMENINO)
-        original_save = unidades_services._save
-
-        def fail_adult_save(instance, user):
-            if isinstance(instance, Adulto):
-                raise ValidationError({"rol_principal": "No se pudo actualizar el rol."})
-            return original_save(instance, user)
-
-        with patch("unidades.services._save", side_effect=fail_adult_save):
-            with self.assertRaises(ValidationError):
-                create_adulto_unidad_rol(
-                    user=self.user,
-                    data={"unidad": self.unidad, "adulto": adulta, "rol": RolAdultoUnidad.ASISTENTE},
-                )
+        create_adulto_unidad_rol(
+            user=self.user,
+            data={"unidad": self.unidad, "adulto": adulta, "rol": RolAdultoUnidad.ASISTENTE},
+        )
 
         adulta.refresh_from_db()
         self.assertEqual(adulta.rol_principal, RolAdulto.GUIA)
-        self.assertFalse(AdultoUnidadRol.objects.filter(adulto=adulta).exists())
+        self.assertTrue(AdultoUnidadRol.objects.filter(adulto=adulta).exists())
 
     def test_duplicate_role_report_is_empty_for_valid_data(self):
         self.assertEqual(list(duplicate_adult_unit_role_pairs()), [])
@@ -234,9 +229,13 @@ class StructuralApiTests(StructuralFixtureMixin, APITestCase):
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertFalse(response.data["success"])
 
-    def test_adult_assignment_api_synchronizes_role(self):
+    def test_adult_assignment_api_preserves_explicit_profile(self):
         adulta = self.make_adulto("24242424-6", SexoPersona.FEMENINO)
         adulto = self.make_adulto("25252525-7", SexoPersona.MASCULINO)
+        adulta.rol_principal = RolAdulto.DIRIGENTE
+        adulta.save()
+        adulto.rol_principal = RolAdulto.GUIA
+        adulto.save()
 
         female_response = self.client.post(
             reverse("v1:unidades-adultos-roles-list"),
@@ -253,8 +252,8 @@ class StructuralApiTests(StructuralFixtureMixin, APITestCase):
         adulto.refresh_from_db()
         self.assertEqual(female_response.status_code, status.HTTP_201_CREATED)
         self.assertEqual(male_response.status_code, status.HTTP_201_CREATED)
-        self.assertEqual(adulta.rol_principal, RolAdulto.GUIA)
-        self.assertEqual(adulto.rol_principal, RolAdulto.DIRIGENTE)
+        self.assertEqual(adulta.rol_principal, RolAdulto.DIRIGENTE)
+        self.assertEqual(adulto.rol_principal, RolAdulto.GUIA)
 
 
 class StructuralAuthorizationTests(StructuralFixtureMixin, APITestCase):

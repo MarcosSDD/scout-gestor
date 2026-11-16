@@ -303,6 +303,10 @@ export function ApoderadoDetailPage() {
   const data = query.data?.data;
   const person = data?.persona;
   return (
+    <>
+      {data && query.data?.meta?.permissions?.can_edit ? (
+        <DetailActions links={[{ to: `/app/personas/apoderados/${data.id}/editar`, label: "Editar apoderado" }]} />
+      ) : null}
     <DetailView
       title={person ? personName(person) || "Apoderado" : "Apoderado"}
       eyebrow="Ficha de apoderado"
@@ -324,5 +328,6 @@ export function ApoderadoDetailPage() {
       photoAvailable={person?.foto_disponible}
       permissions={query.data?.meta?.permissions}
     />
+    </>
   );
 }

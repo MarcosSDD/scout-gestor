@@ -1,15 +1,437 @@
-from django.core.exceptions import ValidationError
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import IntegrityError, transaction
 from django.db.models import Q
 from django.utils import timezone
 
+from common.validators import normalizar_rut, validar_rut
 from personas.models import Adulto, Apoderado, ApoderadoBeneficiario, Beneficiario, EstadoPersona, Persona
-from unidades.models import SubgrupoMiembro, Unidad
+from unidades.models import AdultoUnidadRol, RolAdultoUnidad, SubgrupoMiembro, Unidad
 from unidades.models import EstadoUnidad
 
 
 class DuplicatePersonaRutError(Exception):
     """A concurrent unique-rut violation while saving a Persona."""
+
+
+class DuplicatePersonaIdentityError(Exception):
+    """A generic identity conflict (RUT or linked login email)."""
+
+
+@transaction.atomic
+def create_adulto_con_asignacion(*, user, data: dict) -> tuple[Adulto, AdultoUnidadRol]:
+    from api.v1.access import allowed_alta_adulto_roles, is_full_access
+    from organizacion.models import ConsejoGrupo, GrupoScout
+
+    locked_user = user.__class__.objects.select_for_update().get(pk=user.pk)
+    unidad = Unidad.objects.select_for_update().select_related("grupo", "rama").get(pk=data["unidad"].pk)
+    if unidad.estado != EstadoUnidad.ACTIVA:
+        raise PermissionDenied("No tiene permisos para crear adultos en esta unidad")
+    grupo = GrupoScout.objects.select_for_update().get(pk=unidad.grupo_id)
+    actor_persona = Persona.objects.select_for_update().filter(usuario_id=locked_user.pk).first()
+    actor_adulto = Adulto.objects.select_for_update().filter(persona_id=getattr(actor_persona, "pk", None)).first()
+    consejos = list(ConsejoGrupo.objects.select_for_update().filter(responsable_grupo_id=getattr(actor_adulto, "pk", None)))
+    actor_assignments = list(AdultoUnidadRol.objects.select_for_update().filter(adulto_id=getattr(actor_adulto, "pk", None)))
+    full_access = is_full_access(locked_user)
+    if not locked_user.is_active:
+        raise PermissionDenied("No tiene permisos para crear adultos")
+    if not full_access:
+        if (not actor_persona or actor_persona.estado != EstadoPersona.ACTIVO or not actor_adulto
+                or not actor_adulto.certificado_inhabilidades
+                or actor_adulto.certificado_vigencia_hasta < timezone.localdate()):
+            raise PermissionDenied("No tiene permisos para crear adultos")
+        eligible = {c.grupo_id for c in consejos}
+        eligible_units = {a.unidad_id for a in actor_assignments if a.rol in (RolAdultoUnidad.RESPONSABLE, RolAdultoUnidad.ASISTENTE)}
+        if unidad.grupo_id not in eligible and unidad.pk not in eligible_units:
+            raise PermissionDenied("No tiene permisos para crear adultos en esta unidad")
+    responsible_group = any(c.grupo_id == unidad.grupo_id for c in consejos)
+    unit_role = next((a.rol for a in actor_assignments if a.unidad_id == unidad.pk and a.rol in (RolAdultoUnidad.RESPONSABLE, RolAdultoUnidad.ASISTENTE)), None)
+    allowed = allowed_alta_adulto_roles(full_access=full_access, responsible_group=responsible_group, unit_role=unit_role)
+    if data["rol_unidad"] not in allowed:
+        raise PermissionDenied("No tiene permisos para asignar este rol")
+    assignments = list(AdultoUnidadRol.objects.select_for_update().filter(unidad=unidad))
+    if data["rol_unidad"] == RolAdultoUnidad.RESPONSABLE and any(a.rol == RolAdultoUnidad.RESPONSABLE for a in assignments):
+        raise ValidationError({"rol_unidad": "La unidad ya tiene una persona responsable."})
+
+    rut = normalizar_rut(data["rut"])
+    validar_rut(rut)
+    if Persona.objects.filter(rut=rut).exists():
+        raise DuplicatePersonaRutError
+    persona = Persona(
+        rut=rut, nombres=data["nombres"], apellidos=data["apellidos"],
+        fecha_nacimiento=data["fecha_nacimiento"], sexo=data["sexo"],
+        direccion=data["direccion"], telefono=data["telefono"], email=data.get("email", ""),
+        estado=EstadoPersona.ACTIVO,
+    )
+    try:
+        persona.full_clean()
+    except ValidationError as exc:
+        if "rut" in getattr(exc, "message_dict", {}):
+            raise DuplicatePersonaRutError from exc
+        raise
+    try:
+        persona._history_user = locked_user
+        persona.save()
+    except IntegrityError as exc:
+        if _is_persona_rut_integrity_error(exc):
+            raise DuplicatePersonaRutError from exc
+        raise
+
+    adulto = None
+    try:
+        adulto = Adulto(
+            persona=persona, rol_principal=data["rol_principal"],
+            certificado_inhabilidades=data["certificado_inhabilidades"],
+            certificado_vigencia_hasta=data["certificado_vigencia_hasta"],
+        )
+        adulto.full_clean()
+        adulto._history_user = locked_user
+        adulto.save()
+        try:
+            asignacion = AdultoUnidadRol(unidad=unidad, adulto=adulto, rol=data["rol_unidad"])
+            asignacion.full_clean()
+            asignacion._history_user = locked_user
+            asignacion.save()
+        except IntegrityError as exc:
+            raise ValidationError({"rol_unidad": "La unidad ya tiene una persona responsable."}) from exc
+        grupo._history_user = locked_user
+        grupo.recalcular_minimo_miembros()
+    except Exception:
+        if adulto and adulto.certificado_inhabilidades and adulto.certificado_inhabilidades.name:
+            adulto.certificado_inhabilidades.storage.delete(adulto.certificado_inhabilidades.name)
+        raise
+    return adulto, asignacion
+
+
+@transaction.atomic
+def assert_generic_persona_patch_allowed(*, user, persona: Persona) -> Persona:
+    """Reject ambiguous profile writes through the legacy Persona endpoint.
+
+    Adult-only personas retain the existing endpoint.  Guardian and beneficiary
+    writes must use their composed policy, including for hybrid identities.
+    """
+    locked = Persona.objects.select_for_update().get(pk=persona.pk)
+    has_guardian = Apoderado.objects.filter(persona_id=locked.pk).exists()
+    has_beneficiary = Beneficiario.objects.filter(persona_id=locked.pk).exists()
+    if has_guardian or has_beneficiary:
+        raise PermissionDenied(
+            "No tiene permisos para editar esta Persona por este endpoint; use el endpoint de edicion del perfil"
+        )
+    return locked
+
+
+def _guardian_relation_authorized(*, user, relation, responsible_group_ids=None, editable_unit_ids=None):
+    """Check one relationship after its beneficiary and unit were reloaded."""
+    from api.v1.access import is_full_access, get_responsable_grupo_ids, get_editable_unidad_ids
+
+    if is_full_access(user):
+        return True
+    beneficiary = relation.beneficiario
+    unit = getattr(beneficiary, "unidad", None)
+    if not unit or beneficiary.persona.estado != EstadoPersona.ACTIVO or unit.estado != EstadoUnidad.ACTIVA:
+        return False
+    if responsible_group_ids is None:
+        responsible_group_ids = set(get_responsable_grupo_ids(user))
+    if editable_unit_ids is None:
+        editable_unit_ids = set(get_editable_unidad_ids(user))
+    return unit.grupo_id in responsible_group_ids or unit.pk in editable_unit_ids
+
+
+def get_apoderado_edicion(*, user, apoderado_id):
+    """Return the guardian and only relationship rows writable by ``user``.
+
+    A guardian may always see/edit their own contact, but ownership never grants
+    visibility or write authority over relationship attributes.
+    """
+    from api.v1.access import (
+        can_edit_persona_contact,
+        can_edit_persona_identity,
+        is_full_access,
+    )
+
+    guardian = Apoderado.objects.select_related("persona").filter(pk=apoderado_id).first()
+    if guardian is None:
+        return None
+    relations = list(
+        guardian.relaciones_beneficiarios.select_related(
+            "beneficiario__persona", "beneficiario__unidad"
+        ).order_by("pk")
+    )
+    responsible_group_ids = set()
+    editable_unit_ids = set()
+    if not is_full_access(user):
+        from api.v1.access import get_responsable_grupo_ids, get_editable_unidad_ids
+        responsible_group_ids = set(get_responsable_grupo_ids(user))
+        editable_unit_ids = set(get_editable_unidad_ids(user))
+    visible = [
+        relation for relation in relations
+        if _guardian_relation_authorized(
+            user=user,
+            relation=relation,
+            responsible_group_ids=responsible_group_ids,
+            editable_unit_ids=editable_unit_ids,
+        )
+    ]
+    actor_persona = getattr(user, "persona", None) if user and user.is_authenticated else None
+    own = bool(actor_persona and actor_persona.pk == guardian.persona_id)
+    if not (is_full_access(user) or own or visible):
+        return None
+    can_identity = can_edit_persona_identity(user, guardian.persona)
+    can_contact = can_edit_persona_contact(user, guardian.persona)
+    can_relationships = bool(visible)
+    return guardian, visible, {
+        "can_edit": bool(can_identity or can_contact or can_relationships),
+        "can_edit_identity": can_identity,
+        "can_edit_contact": can_contact,
+        "can_edit_relationships": can_relationships,
+        "can_edit_photo": can_contact,
+    }
+
+
+@transaction.atomic
+def edit_apoderado_compuesto(*, user, apoderado_id, data: dict):
+    """Atomically edit a guardian identity/contact and existing relationships."""
+    from api.v1.access import can_edit_persona_contact, can_edit_persona_identity, is_full_access
+    from organizacion.models import ConsejoGrupo
+    from unidades.models import AdultoUnidadRol, RolAdultoUnidad
+
+    locked_user = user.__class__.objects.select_for_update().get(pk=user.pk)
+    actor_persona = Persona.objects.select_for_update().filter(usuario_id=locked_user.pk).first()
+    actor_adulto = Adulto.objects.select_for_update().filter(persona_id=getattr(actor_persona, "pk", None)).first()
+    responsible_group_ids = set()
+    editable_unit_ids = set()
+    if actor_adulto:
+        councils = list(ConsejoGrupo.objects.select_for_update().filter(responsable_grupo_id=actor_adulto.pk))
+        assignments = list(AdultoUnidadRol.objects.select_for_update().filter(adulto_id=actor_adulto.pk))
+        responsible_group_ids = {row.grupo_id for row in councils}
+        editable_unit_ids = {
+            row.unidad_id for row in assignments
+            if row.rol in {RolAdultoUnidad.RESPONSABLE, RolAdultoUnidad.ASISTENTE}
+        }
+
+    guardian = Apoderado.objects.select_for_update().filter(pk=apoderado_id).first()
+    if guardian is None:
+        raise PermissionDenied("No tiene permisos para editar este apoderado")
+    guardian_person = Persona.objects.select_for_update().get(pk=guardian.persona_id)
+    if guardian_person.usuario_id and guardian_person.usuario_id != locked_user.pk:
+        locked_user.__class__.objects.select_for_update().get(pk=guardian_person.usuario_id)
+
+    # A Persona may carry several profiles.  Lock every scope-bearing profile
+    # separately: nullable FKs must not be joined in a PostgreSQL FOR UPDATE.
+    shared_beneficiaries = list(
+        Beneficiario.objects.select_for_update().filter(persona_id=guardian_person.pk)
+    )
+    shared_adultos = list(Adulto.objects.select_for_update().filter(persona_id=guardian_person.pk))
+    if shared_adultos:
+        adulto_ids = [adulto.pk for adulto in shared_adultos]
+        list(AdultoUnidadRol.objects.select_for_update().filter(adulto_id__in=adulto_ids))
+        list(ConsejoGrupo.objects.select_for_update().filter(responsable_grupo_id__in=adulto_ids))
+    shared_unit_ids = {beneficiario.unidad_id for beneficiario in shared_beneficiaries if beneficiario.unidad_id}
+    if shared_unit_ids:
+        list(Unidad.objects.select_for_update().filter(pk__in=shared_unit_ids))
+    from catalogos.models import Rama
+    shared_rama_ids = set(
+        Beneficiario.objects.filter(pk__in=[item.pk for item in shared_beneficiaries])
+        .values_list("rama_actual_id", flat=True)
+    ) - {None}
+    if shared_rama_ids:
+        list(Rama.objects.select_for_update().filter(pk__in=shared_rama_ids))
+    all_relations = list(
+        ApoderadoBeneficiario.objects.select_for_update().filter(apoderado_id=guardian.pk)
+    )
+    beneficiary_ids = {row.beneficiario_id for row in all_relations}
+    locked_beneficiaries = {
+        row.pk: row for row in Beneficiario.objects.select_for_update().filter(pk__in=beneficiary_ids)
+    }
+    locked_personas = {
+        row.pk: row for row in Persona.objects.select_for_update().filter(
+            pk__in=[row.persona_id for row in locked_beneficiaries.values()]
+        )
+    }
+    locked_units = {
+        row.pk: row for row in Unidad.objects.select_for_update().filter(
+            pk__in=[row.unidad_id for row in locked_beneficiaries.values() if row.unidad_id]
+        )
+    }
+    from catalogos.models import Rama
+    linked_rama_ids = {
+        row.rama_actual_id for row in locked_beneficiaries.values() if row.rama_actual_id
+    }
+    if linked_rama_ids:
+        list(Rama.objects.select_for_update().filter(pk__in=linked_rama_ids))
+    for row in all_relations:
+        row.beneficiario = locked_beneficiaries.get(row.beneficiario_id)
+        if row.beneficiario:
+            row.beneficiario.persona = locked_personas.get(row.beneficiario.persona_id)
+            row.beneficiario.unidad = locked_units.get(row.beneficiario.unidad_id)
+
+    actor_persona = Persona.objects.select_for_update().filter(usuario_id=locked_user.pk).first()
+    actor_currently_authorized = bool(
+        is_full_access(locked_user)
+        or (
+            actor_persona
+            and actor_persona.estado == EstadoPersona.ACTIVO
+            and (
+                actor_persona.pk == guardian_person.pk
+                or (
+                    actor_adulto
+                    and actor_adulto.certificado_inhabilidades
+                    and actor_adulto.certificado_vigencia_hasta >= timezone.localdate()
+                )
+            )
+        )
+    )
+    if not actor_currently_authorized and not is_full_access(locked_user):
+        raise PermissionDenied("No tiene permisos para editar este apoderado")
+    # Avoid using the request user's cached reverse relation after the locks.
+    visible = [
+        row for row in all_relations
+        if _guardian_relation_authorized(
+            user=locked_user,
+            relation=row,
+            responsible_group_ids=responsible_group_ids,
+            editable_unit_ids=editable_unit_ids,
+        )
+    ]
+    relation_data = data.get("relaciones", [])
+    relation_by_id = {row.pk: row for row in all_relations}
+    requested_ids = {item["id"] for item in relation_data}
+    visible_ids = {row.pk for row in visible}
+    if not requested_ids.issubset(visible_ids):
+        raise PermissionDenied("No tiene permisos para editar una o mas relaciones")
+
+    persona_data = data.get("persona", {})
+    identity_fields = {"rut", "nombres", "apellidos", "fecha_nacimiento", "sexo"}
+    contact_fields = {"direccion", "telefono", "email"}
+    if persona_data.keys() & identity_fields and not can_edit_persona_identity(locked_user, guardian_person):
+        raise PermissionDenied("No tiene permisos para editar la identidad de este apoderado")
+    if persona_data.keys() & contact_fields and not can_edit_persona_contact(locked_user, guardian_person):
+        raise PermissionDenied("No tiene permisos para editar el contacto de este apoderado")
+    if not persona_data and not relation_data:
+        raise ValidationError({"non_field_errors": "Debe enviar al menos un campo para actualizar"})
+
+    if persona_data:
+        if "rut" in persona_data and Persona.objects.filter(rut=persona_data["rut"]).exclude(pk=guardian_person.pk).exists():
+            raise DuplicatePersonaIdentityError
+        for field, value in persona_data.items():
+            setattr(guardian_person, field, value)
+        try:
+            guardian_person.full_clean()
+            guardian_person._history_user = locked_user
+            guardian_person.save()
+        except IntegrityError as exc:
+            if _is_persona_rut_integrity_error(exc):
+                raise DuplicatePersonaIdentityError from exc
+            raise
+        except ValidationError as exc:
+            if "email" in getattr(exc, "message_dict", {}):
+                raise DuplicatePersonaIdentityError from exc
+            raise
+
+    for item in relation_data:
+        relation = relation_by_id[item["id"]]
+        for field in ("parentesco", "autoriza_salidas_terreno", "fecha_autorizacion"):
+            if field in item:
+                setattr(relation, field, item[field])
+        if relation.autoriza_salidas_terreno and not relation.fecha_autorizacion:
+            raise ValidationError({"fecha_autorizacion": "La fecha es obligatoria cuando autoriza salidas"})
+        relation.full_clean()
+        relation._history_user = locked_user
+        relation.save()
+    guardian.refresh_from_db()
+    return guardian
+
+
+@transaction.atomic
+def edit_beneficiario_compuesto(*, user, beneficiario: Beneficiario, data: dict) -> Beneficiario:
+    """Atomically edit the allowed identity/contact/profile fields of a beneficiary.
+
+    Authority is deliberately recomputed after locking the account, actor scope
+    rows, target profiles and target unit.  The caller cannot use this service to
+    alter status, assignments, relationships, photos or account links.
+    """
+    from api.v1.access import (
+        can_edit_beneficiario,
+        can_edit_beneficiario_persona_contact,
+        can_edit_persona_identity,
+    )
+    from organizacion.models import ConsejoGrupo, GrupoScout
+    from unidades.models import AdultoUnidadRol
+
+    locked_user = user.__class__.objects.select_for_update().get(pk=user.pk)
+    actor_persona = Persona.objects.select_for_update().filter(usuario_id=locked_user.pk).first()
+    actor_adulto = None
+    if actor_persona:
+        actor_adulto = Adulto.objects.select_for_update().filter(persona_id=actor_persona.pk).first()
+    if actor_adulto:
+        list(ConsejoGrupo.objects.select_for_update().filter(responsable_grupo_id=actor_adulto.pk))
+        list(AdultoUnidadRol.objects.select_for_update().filter(adulto_id=actor_adulto.pk))
+
+    # Nullable foreign keys must not be joined in a PostgreSQL FOR UPDATE query.
+    target = Beneficiario.objects.select_for_update().get(pk=beneficiario.pk)
+    target = Beneficiario.objects.select_related("unidad", "rama_actual").get(pk=target.pk)
+    target_persona = Persona.objects.select_for_update().get(pk=target.persona_id)
+    if target_persona.usuario_id and target_persona.usuario_id != locked_user.pk:
+        locked_user.__class__.objects.select_for_update().get(pk=target_persona.usuario_id)
+    target_unit = None
+    if target.unidad_id:
+        target_unit = Unidad.objects.select_for_update().select_related("rama").get(pk=target.unidad_id)
+        GrupoScout.objects.select_for_update().filter(pk=target_unit.grupo_id).first()
+
+    # Lock every scope-bearing profile/relation on a shared Persona before the
+    # checks.  This includes scopes not represented by the beneficiary itself.
+    target_adulto = Adulto.objects.select_for_update().filter(persona_id=target_persona.pk).first()
+    if target_adulto:
+        list(AdultoUnidadRol.objects.select_for_update().filter(adulto_id=target_adulto.pk))
+        list(ConsejoGrupo.objects.select_for_update().filter(responsable_grupo_id=target_adulto.pk))
+    target_apoderado = Apoderado.objects.select_for_update().filter(persona_id=target_persona.pk).first()
+    if target_apoderado:
+        relations = list(ApoderadoBeneficiario.objects.select_for_update().filter(apoderado_id=target_apoderado.pk))
+        related_beneficiaries = list(
+            Beneficiario.objects.select_for_update().filter(pk__in={relation.beneficiario_id for relation in relations})
+        )
+        list(Unidad.objects.select_for_update().filter(pk__in={item.unidad_id for item in related_beneficiaries if item.unidad_id}))
+
+    persona_data = data.get("persona", {})
+    beneficiary_data = data.get("beneficiario", {})
+    identity_fields = {"rut", "nombres", "apellidos", "fecha_nacimiento", "sexo"}
+    contact_fields = {"direccion", "telefono", "email"}
+    if persona_data.keys() & identity_fields and not can_edit_persona_identity(locked_user, target_persona):
+        raise PermissionDenied("No tiene permisos para editar la identidad de esta persona")
+    if persona_data.keys() & contact_fields and not can_edit_beneficiario_persona_contact(locked_user, target):
+        raise PermissionDenied("No tiene permisos para editar el contacto de esta persona")
+    if beneficiary_data and not can_edit_beneficiario(locked_user, target):
+        raise PermissionDenied("No tiene permisos para editar este beneficiario")
+
+    if persona_data:
+        new_rut = persona_data.get("rut")
+        if new_rut and Persona.objects.filter(rut=new_rut).exclude(pk=target_persona.pk).exists():
+            raise DuplicatePersonaRutError
+        for field, value in persona_data.items():
+            setattr(target_persona, field, value)
+        target_persona.full_clean()
+        target_persona._history_user = locked_user
+        try:
+            target_persona.save()
+        except IntegrityError as exc:
+            if _is_persona_rut_integrity_error(exc):
+                raise DuplicatePersonaRutError from exc
+            raise
+
+    for field, value in beneficiary_data.items():
+        setattr(target, field, value)
+    # Revalidate the resulting composition and all profiles sharing identity.
+    target.persona = target_persona
+    target.full_clean()
+    if beneficiary_data:
+        target._history_user = locked_user
+        target.save()
+    if target_adulto:
+        target_adulto.persona = target_persona
+        target_adulto.full_clean()
+    if target_apoderado:
+        target_apoderado.persona = target_persona
+        target_apoderado.full_clean()
+    return target
 
 
 def _is_persona_rut_integrity_error(exc: IntegrityError) -> bool:
@@ -36,12 +458,70 @@ def create_beneficiario(*, user, data: dict) -> Beneficiario:
 @transaction.atomic
 def create_beneficiario_con_apoderado(*, user, data: dict) -> tuple[Beneficiario, Apoderado, ApoderadoBeneficiario, list[dict]]:
     """Atomically create the two profiles and their mandatory legal link."""
+    # Re-read and lock the authentication row before evaluating privilege
+    # flags.  The request's User instance may be stale while another
+    # transaction revokes staff/superuser access.
+    locked_user = user.__class__.objects.select_for_update().get(pk=user.pk)
     unidad = Unidad.objects.select_for_update().select_related("rama").get(pk=data["unidad"].pk)
     if unidad.estado != EstadoUnidad.ACTIVA:
         raise ValidationError({"unidad": "La unidad debe estar activa"})
-    from api.v1.access import can_create_beneficiario_alta
+    from api.v1.access import can_create_beneficiario_alta, is_full_access
+    from organizacion.models import ConsejoGrupo
+    from unidades.models import AdultoUnidadRol, RolAdultoUnidad
 
-    if not can_create_beneficiario_alta(user, unidad):
+    # Lock every row contributing to the alta scope before deriving it.  Do
+    # not use the request user's cached reverse relation: the account/persona
+    # association may have changed since authentication.
+    actor_persona = Persona.objects.select_for_update().filter(usuario_id=locked_user.pk).first()
+    actor_adulto = (
+        Adulto.objects.select_for_update().filter(persona=actor_persona).first()
+        if actor_persona else None
+    )
+    if actor_adulto is not None:
+        consejos = list(
+            ConsejoGrupo.objects.select_for_update().filter(responsable_grupo=actor_adulto)
+        )
+        assignments = list(
+            AdultoUnidadRol.objects.select_for_update().filter(adulto=actor_adulto)
+        )
+    else:
+        consejos = []
+        assignments = []
+
+    if is_full_access(locked_user):
+        eligible_unit_ids = set(
+            Unidad.objects.select_for_update().filter(
+                estado=EstadoUnidad.ACTIVA,
+            ).values_list("id", flat=True)
+        )
+    elif (
+        actor_persona is None
+        or actor_persona.estado != EstadoPersona.ACTIVO
+        or actor_adulto is None
+        or not actor_adulto.certificado_inhabilidades
+        or actor_adulto.certificado_vigencia_hasta < timezone.localdate()
+    ):
+        eligible_unit_ids = set()
+    else:
+        responsible_group_ids = {consejo.grupo_id for consejo in consejos}
+        assigned_unit_ids = {
+            assignment.unidad_id
+            for assignment in assignments
+            if assignment.rol in (RolAdultoUnidad.RESPONSABLE, RolAdultoUnidad.ASISTENTE)
+        }
+        eligible_unit_ids = set(
+            Unidad.objects.select_for_update().filter(
+                estado=EstadoUnidad.ACTIVA,
+            ).filter(
+                Q(grupo_id__in=responsible_group_ids) | Q(pk__in=assigned_unit_ids)
+            ).values_list("id", flat=True)
+        )
+
+    if not can_create_beneficiario_alta(
+        locked_user,
+        unidad,
+        eligible_unit_ids=eligible_unit_ids,
+    ):
         raise ValidationError({"unidad": "No tiene permisos para crear beneficiarios en esta unidad"})
     from organizacion.models import GrupoScout
 
@@ -125,6 +605,9 @@ def create_beneficiario_con_apoderado_existente(*, user, data: dict):
     from organizacion.models import ConsejoGrupo, GrupoScout
     from unidades.models import AdultoUnidadRol, RolAdultoUnidad
 
+    # Privilege flags must come from the locked, current database row rather
+    # than the possibly stale request user.
+    locked_user = user.__class__.objects.select_for_update().get(pk=user.pk)
     unidad = Unidad.objects.select_for_update().select_related("rama").get(pk=data["unidad"].pk)
     grupo = GrupoScout.objects.select_for_update().get(pk=unidad.grupo_id)
     guardian = Apoderado.objects.select_for_update().get(pk=data["apoderado"].pk)
@@ -133,8 +616,7 @@ def create_beneficiario_con_apoderado_existente(*, user, data: dict):
     # Lock the actor and every row that contributes to operational authority
     # before deriving the scope used below.  This is intentionally not the
     # broad read-scope helper: guardian ownership is never an alta authority.
-    actor_persona = getattr(user, "persona", None)
-    actor_persona = Persona.objects.select_for_update().get(pk=actor_persona.pk) if actor_persona else None
+    actor_persona = Persona.objects.select_for_update().filter(usuario_id=locked_user.pk).first()
     actor_adulto = None
     consejos = ConsejoGrupo.objects.none()
     assignments = AdultoUnidadRol.objects.none()
@@ -151,7 +633,7 @@ def create_beneficiario_con_apoderado_existente(*, user, data: dict):
             if assignment.rol in [RolAdultoUnidad.RESPONSABLE, RolAdultoUnidad.ASISTENTE]
         ]
 
-    if is_full_access(user):
+    if is_full_access(locked_user):
         scope_group_ids = {unidad.grupo_id}
         scope_unit_ids = set(
             Unidad.objects.select_for_update().filter(grupo_id=unidad.grupo_id).values_list("id", flat=True)
@@ -289,8 +771,8 @@ def create_apoderado_con_beneficiarios(*, user, data: dict):
 
     # Lock the authentication row too: account/persona relation changes must
     # not race the authority decision made below.
-    user.__class__.objects.select_for_update().get(pk=user.pk)
-    actor_persona = Persona.objects.select_for_update().filter(usuario_id=user.pk).first()
+    locked_user = user.__class__.objects.select_for_update().get(pk=user.pk)
+    actor_persona = Persona.objects.select_for_update().filter(usuario_id=locked_user.pk).first()
     actor_adulto = (
         Adulto.objects.select_for_update().filter(persona=actor_persona).first()
         if actor_persona else None
@@ -319,7 +801,7 @@ def create_apoderado_con_beneficiarios(*, user, data: dict):
         )
     }
 
-    if is_full_access(user):
+    if is_full_access(locked_user):
         authorized_ids = set(
             Beneficiario.objects.filter(
                 pk__in=locked_targets,

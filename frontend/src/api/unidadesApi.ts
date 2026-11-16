@@ -77,6 +77,7 @@ export type AdultoUnidadRol = {
   adulto_persona_nombre: string;
   rol: string;
 };
+export type RolUnidad = "RESPONSABLE" | "ASISTENTE" | "COLABORADOR";
 export type Opcion = { id: number; nombre: string };
 export type OpcionUnidad = Opcion & {
   grupo_nombre: string;
@@ -87,6 +88,14 @@ export type OpcionAltaBeneficiarioUnidad = Opcion & {
   grupo_nombre: string;
   rama: number;
   rama_nombre: string;
+};
+/** Units authorized for the composed adult alta, with the roles the actor may assign there. */
+export type OpcionAltaAdultoUnidad = Opcion & {
+  grupo: number;
+  grupo_nombre: string;
+  rama: number;
+  rama_nombre: string;
+  roles_permitidos: RolUnidad[];
 };
 export type OpcionDestinoMembresia = Opcion & {
   unidad: number;
@@ -265,6 +274,9 @@ export const getUnidadOptions = (params: Pick<OptionParams, "rama_id">) =>
 /** Units the current actor may use for the composed beneficiary alta. */
 export const getBeneficiarioAltaUnidadOptions = () =>
   options<OpcionAltaBeneficiarioUnidad>("/unidades/opciones/altas-beneficiario/", {});
+/** Units the current actor may use for the composed adult alta. */
+export const getAdultoAltaUnidadOptions = () =>
+  options<OpcionAltaAdultoUnidad>("/unidades/opciones/altas-adulto/", {});
 export const getBeneficiarioOptions = (params: OptionParams) =>
   options("/unidades/opciones/beneficiarios/", params);
 export const getAdultoOptions = (params: OptionParams) =>

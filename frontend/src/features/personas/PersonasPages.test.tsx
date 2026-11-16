@@ -132,8 +132,58 @@ describe("PersonasPage", () => {
     expect(getPersonas).toHaveBeenLastCalledWith({ search: "Ana" });
   });
 
-  it("uses the role display label and sends GUIADORA when filtering guiadoras", async () => {
+  it("shows both adult alta entries only when the list grants can_create", async () => {
     const { getAdultos } = await import("../../api/personasApi");
+    vi.mocked(getAdultos).mockResolvedValue({
+      success: true,
+      message: "OK",
+      meta: {
+        count: 1, next: null, previous: null,
+        permissions: { can_create: true },
+        cards: {},
+      },
+      data: [
+        {
+          id: 1, persona: 101, persona_nombre: "María Scout", persona_estado: "ACTIVO",
+          rol_principal: "GUIADORA", certificado_vigencia_hasta: "2030-01-01", certificado_vigente: true,
+        },
+      ],
+    });
+    renderWithQueryClient(<MemoryRouter><AdultosPage /></MemoryRouter>);
+    expect(await screen.findByRole("link", { name: "Nuevo dirigente" })).toHaveAttribute(
+      "href",
+      "/app/personas/adultos/nuevo-dirigente",
+    );
+    expect(screen.getByRole("link", { name: "Nueva guiadora" })).toHaveAttribute(
+      "href",
+      "/app/personas/adultos/nuevo-guiadora",
+    );
+  });
+
+  it("hides adult alta entries when the list does not grant can_create", async () => {
+    const { getAdultos } = await import("../../api/personasApi");
+    vi.mocked(getAdultos).mockResolvedValue({
+      success: true,
+      message: "OK",
+      meta: {
+        count: 1, next: null, previous: null,
+        permissions: { can_create: false },
+        cards: {},
+      },
+      data: [
+        {
+          id: 1, persona: 101, persona_nombre: "María Scout", persona_estado: "ACTIVO",
+          rol_principal: "GUIADORA", certificado_vigencia_hasta: "2030-01-01", certificado_vigente: true,
+        },
+      ],
+    });
+    renderWithQueryClient(<MemoryRouter><AdultosPage /></MemoryRouter>);
+    await screen.findByRole("heading", { level: 4, name: "María Scout" });
+    expect(screen.queryByRole("link", { name: "Nuevo dirigente" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Nueva guiadora" })).not.toBeInTheDocument();
+  });
+
+  it("uses the role display label and sends GUIADORA when filtering guiadoras", async () => {    const { getAdultos } = await import("../../api/personasApi");
     vi.mocked(getAdultos).mockResolvedValue({
       success: true,
       message: "OK",

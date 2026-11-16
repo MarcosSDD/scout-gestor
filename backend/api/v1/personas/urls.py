@@ -11,10 +11,12 @@ from api.v1.personas.views import (
     ApoderadoBeneficiarioRetrieveUpdateView,
     ApoderadoListCreateView,
     ApoderadoRetrieveUpdateView,
+    ApoderadoEdicionView,
     AreaDesarrolloListView,
     BeneficiarioListCreateView,
     BeneficiarioAsignacionView,
     BeneficiarioRetrieveUpdateView,
+    BeneficiarioEdicionView,
     PersonaListCreateView,
     PersonaRetrieveUpdateView,
     PersonaFotoDownloadView,
@@ -22,10 +24,12 @@ from api.v1.personas.views import (
     RegistroProgresionScoutRetrieveUpdateView,
     ValidarRutView,
     AltaApoderadoView,
+    AltaAdultoView,
     BeneficiariosAltaApoderadoOptionsView,
 )
 
 urlpatterns = [
+    path("altas/adulto/", AltaAdultoView.as_view(), name="personas-alta-adulto"),
     path("altas/apoderado/", AltaApoderadoView.as_view(), name="personas-alta-apoderado"),
     path(
         "opciones/beneficiarios-alta-apoderado/",
@@ -52,12 +56,14 @@ urlpatterns = [
     path("adultos/<int:pk>/certificado/", AdultoCertificadoDownloadView.as_view(), name="adultos-certificado"),
     path("beneficiarios/", BeneficiarioListCreateView.as_view(), name="beneficiarios-list"),
     path("beneficiarios/<int:pk>/", BeneficiarioRetrieveUpdateView.as_view(), name="beneficiarios-detail"),
+    path("beneficiarios/<int:pk>/edicion/", BeneficiarioEdicionView.as_view(), name="beneficiarios-edicion"),
     path("beneficiarios/<int:pk>/asignacion/", BeneficiarioAsignacionView.as_view(), name="beneficiarios-asignacion"),
     path("areas-desarrollo/", AreaDesarrolloListView.as_view(), name="areas-desarrollo-list"),
     path("progresiones/", RegistroProgresionScoutListCreateView.as_view(), name="progresiones-list"),
     path("progresiones/<int:pk>/", RegistroProgresionScoutRetrieveUpdateView.as_view(), name="progresiones-detail"),
     path("apoderados/", ApoderadoListCreateView.as_view(), name="apoderados-list"),
     path("apoderados/<int:pk>/", ApoderadoRetrieveUpdateView.as_view(), name="apoderados-detail"),
+    path("apoderados/<int:pk>/edicion/", ApoderadoEdicionView.as_view(), name="apoderados-edicion"),
     path(
         "apoderados-beneficiarios/",
         ApoderadoBeneficiarioListCreateView.as_view(),

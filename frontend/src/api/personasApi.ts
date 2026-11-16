@@ -1,6 +1,7 @@
 import { httpClient } from "./httpClient";
 import { downloadPrivateFile } from "./privateFileApi";
 import type { ApiSuccess, DetailMeta, PaginatedMeta } from "./types";
+import type { RolUnidad } from "./unidadesApi";
 
 type ListQueryParams = { page?: number; search?: string; estado?: string };
 type CardQueryParams = { include_card_meta?: boolean };
@@ -105,6 +106,36 @@ export type PersonaPatch = Partial<
   Omit<PersonaDetail, "id" | "foto_disponible">
 > & { foto?: File };
 export type BeneficiarioPatch = { fecha_ingreso?: string };
+export type BeneficiarioEdicion = {
+  persona?: Pick<
+    PersonaDetail,
+    | "nombres"
+    | "apellidos"
+    | "fecha_nacimiento"
+    | "sexo"
+    | "direccion"
+    | "telefono"
+    | "email"
+  >;
+  beneficiario?: {
+    fecha_ingreso?: string;
+    rama_nombre?: string | null;
+    unidad_nombre?: string | null;
+  };
+};
+export type BeneficiarioEdicionPatch = {
+  persona?: Pick<
+    PersonaDetail,
+    | "nombres"
+    | "apellidos"
+    | "fecha_nacimiento"
+    | "sexo"
+    | "direccion"
+    | "telefono"
+    | "email"
+  >;
+  beneficiario?: { fecha_ingreso?: string };
+};
 export type BeneficiarioAsignacion = { unidad: number; rama_actual?: number };
 export type CertificadoPatch = {
   certificado_vigencia_hasta?: string;
@@ -122,6 +153,46 @@ export type ApoderadoDetail = {
   persona: PersonaDetail;
   es_miembro_comite?: boolean;
   rol_comite?: string;
+};
+export type ApoderadoEdicionRelacion = {
+  /** Existing relation identifier, used solely to target a permitted update. */
+  id: number;
+  beneficiario: {
+    id: number;
+    nombres: string;
+    apellidos: string;
+    unidad_nombre?: string | null;
+    rama_nombre?: string | null;
+  };
+  parentesco: "PADRE" | "MADRE" | "TUTOR" | "ABUELO" | "OTRO";
+  autoriza_salidas_terreno: boolean;
+  fecha_autorizacion: string | null;
+};
+export type ApoderadoEdicion = {
+  persona: Partial<
+    Pick<
+      PersonaDetail,
+      | "nombres"
+      | "apellidos"
+      | "fecha_nacimiento"
+      | "sexo"
+      | "direccion"
+      | "telefono"
+      | "email"
+    >
+  >;
+  relaciones: ApoderadoEdicionRelacion[];
+};
+export type ApoderadoEdicionPatch = {
+  persona?: Partial<ApoderadoEdicion["persona"]>;
+  relaciones?: Array<
+    { id: number } & Partial<
+      Pick<
+        ApoderadoEdicionRelacion,
+        "parentesco" | "autoriza_salidas_terreno" | "fecha_autorizacion"
+      >
+    >
+  >;
 };
 
 /** Atomic VS-01 payload. IDs belonging to Persona, user or existing profiles are intentionally absent. */
@@ -202,6 +273,28 @@ export type ApoderadoAltaResult = {
   apoderado_beneficiarios: Array<{ id: number; beneficiario: number }>;
 };
 
+/** Fixed adult profile for the composed VS-06 alta; never derived from sex. */
+export type RolPrincipalAlta = "DIRIGENTE" | "GUIADORA";
+export type AdultoAltaPayload = {
+  unidad: number;
+  rol_unidad: RolUnidad;
+  rol_principal: RolPrincipalAlta;
+  rut: string;
+  nombres: string;
+  apellidos: string;
+  fecha_nacimiento: string;
+  sexo: "M" | "F" | "NB" | "OT";
+  direccion: string;
+  telefono: string;
+  email?: string;
+  certificado_inhabilidades: File;
+  certificado_vigencia_hasta: string;
+};
+export type AdultoAltaResult = {
+  adulto: { id: number; persona: number };
+  asignacion: { id: number; unidad: number; rol: RolUnidad };
+};
+
 export type PersonasQueryParams = ListQueryParams;
 export type AdultosQueryParams = ListQueryParams & CardQueryParams & {
   rol_principal?: string;
@@ -251,8 +344,12 @@ export const getAdulto = (id: number) =>
   getDetail<AdultoDetail>(`/personas/adultos/${id}/`);
 export const getBeneficiario = (id: number) =>
   getDetail<BeneficiarioDetail>(`/personas/beneficiarios/${id}/`);
+export const getBeneficiarioEdicion = (id: number) =>
+  getDetail<BeneficiarioEdicion>(`/personas/beneficiarios/${id}/edicion/`);
 export const getApoderado = (id: number) =>
   getDetail<ApoderadoDetail>(`/personas/apoderados/${id}/`);
+export const getApoderadoEdicion = (id: number) =>
+  getDetail<ApoderadoEdicion>(`/personas/apoderados/${id}/edicion/`);
 
 export async function createBeneficiarioAlta(payload: BeneficiarioAltaPayload) {
   const { data } = await httpClient.post<
@@ -297,6 +394,15 @@ export async function createApoderadoAlta(payload: ApoderadoAltaPayload) {
   return data;
 }
 
+/** Composed adult alta (VS-06): strict flat multipart because of the certificate file. */
+export async function createAdultoAlta(payload: AdultoAltaPayload) {
+  const { data } = await httpClient.post<ApiSuccess<AdultoAltaResult>>(
+    "/personas/altas/adulto/",
+    asFormData(payload as unknown as Record<string, unknown>),
+  );
+  return data;
+}
+
 function asFormData(values: Record<string, unknown>) {
   const form = new FormData();
   Object.entries(values).forEach(([key, value]) => {
@@ -318,8 +424,14 @@ export const patchPersona = (id: number, payload: PersonaPatch) =>
     payload,
     payload.foto instanceof File,
   );
-export const patchBeneficiario = (id: number, payload: BeneficiarioPatch) =>
-  patch<BeneficiarioDetail>(`/personas/beneficiarios/${id}/`, payload);
+export const patchBeneficiarioEdicion = (
+  id: number,
+  payload: BeneficiarioEdicionPatch,
+) => patch<BeneficiarioEdicion>(`/personas/beneficiarios/${id}/edicion/`, payload);
+export const patchApoderadoEdicion = (
+  id: number,
+  payload: ApoderadoEdicionPatch,
+) => patch<ApoderadoEdicion>(`/personas/apoderados/${id}/edicion/`, payload);
 export const patchBeneficiarioAsignacion = (
   id: number,
   payload: BeneficiarioAsignacion,

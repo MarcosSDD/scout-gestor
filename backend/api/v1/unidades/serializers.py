@@ -1,7 +1,7 @@
 from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
 
-from unidades.models import AdultoUnidadRol, Subgrupo, SubgrupoMiembro, Unidad
+from unidades.models import AdultoUnidadRol, RolAdultoUnidad, Subgrupo, SubgrupoMiembro, Unidad
 
 
 class ModelValidationMixin:
@@ -246,6 +246,18 @@ class OpcionAltaBeneficiarioUnidadSerializer(serializers.ModelSerializer):
     class Meta:
         model = Unidad
         fields = ("id", "nombre", "grupo", "grupo_nombre", "rama", "rama_nombre")
+
+
+class OpcionAltaAdultoUnidadSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    nombre = serializers.CharField()
+    grupo = serializers.IntegerField(source="grupo_id")
+    grupo_nombre = serializers.CharField(source="grupo.nombre_oficial")
+    rama = serializers.IntegerField(source="rama_id")
+    rama_nombre = serializers.CharField(source="rama.nombre")
+    roles_permitidos = serializers.ListField(
+        child=serializers.ChoiceField(choices=RolAdultoUnidad.choices)
+    )
 
 
 class OpcionUnidadQuerySerializer(serializers.Serializer):
