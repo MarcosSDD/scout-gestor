@@ -31,6 +31,7 @@ import {
 } from "../features/personas/PersonasPages";
 import {
   AsignacionFormPage,
+  AdultoFormPage,
   BeneficiarioFormPage,
   CertificadoFormPage,
   PersonaFormPage,
@@ -264,6 +265,7 @@ function App() {
           element={<AdultoAltaPage rolPrincipal="GUIADORA" />}
         />
         <Route path="adultos/:adultoId" element={<AdultoDetailPage />} />
+        <Route path="adultos/:adultoId/editar" element={<AdultoFormPage />} />
         <Route
           path="adultos/:adultoId/certificado"
           element={<CertificadoFormPage />}

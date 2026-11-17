@@ -886,6 +886,18 @@ def renew_adulto_certificate(*, user, adulto: Adulto, data: dict) -> Adulto:
 
 
 @transaction.atomic
+def update_adulto_profile(*, user, adulto: Adulto, data: dict) -> Adulto:
+    """Edit adult operational profile fields with a row lock and history."""
+    adulto = Adulto.objects.select_for_update().select_related("persona").get(pk=adulto.pk)
+    for field, value in data.items():
+        setattr(adulto, field, value)
+    adulto.full_clean()
+    adulto._history_user = user
+    adulto.save()
+    return adulto
+
+
+@transaction.atomic
 def reassign_beneficiario(*, user, beneficiario: Beneficiario, data: dict) -> Beneficiario:
     """Update a beneficiary branch/unit without leaving an invalid subgroup membership."""
     beneficiario = Beneficiario.objects.select_for_update(of=("self",)).select_related(

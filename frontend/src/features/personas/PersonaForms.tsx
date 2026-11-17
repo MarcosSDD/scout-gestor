@@ -20,6 +20,7 @@ import {
   apoderadoEdicionPayloadSchema,
   apoderadoEdicionSchema,
   certificadoSchema,
+  adultoEdicionSchema,
   personaSchema,
   type AsignacionFormValues,
   type BeneficiarioEdicionFormValues,
@@ -27,6 +28,7 @@ import {
   beneficiarioAltaSchema,
   type BeneficiarioAltaFormValues,
   type CertificadoFormValues,
+  type AdultoEdicionFormValues,
   type PersonaFormValues,
 } from "./personasSchemas";
 import {
@@ -45,6 +47,7 @@ import {
   useRamasQuery,
   useUnidadesSeleccionQuery,
   useBeneficiarioAltaMutation,
+  useAdultoMutation,
 } from "./usePersonasMutations";
 import { useBeneficiarioAltaUnidadesQuery } from "./usePersonasQueries";
 
@@ -954,6 +957,63 @@ export function AsignacionFormPage() {
           isSubmitting={mutation.isPending}
           submitLabel="Guardar asignación"
         />
+      </form>
+    </FormPage>
+  );
+}
+
+export function AdultoFormPage() {
+  const id = idFromParam(useParams().adultoId);
+  const query = useAdultoDetailQuery(id);
+  const mutation = useAdultoMutation(id);
+  const navigate = useNavigate();
+  const [globalErrors, setGlobalErrors] = useState<string[]>([]);
+  const form = useForm<AdultoEdicionFormValues>({
+    resolver: zodResolver(adultoEdicionSchema),
+    defaultValues: { rol_principal: "DIRIGENTE" },
+  });
+  useEffect(() => {
+    const role = query.data?.data?.rol_principal;
+    if (
+      role &&
+      ["DIRIGENTE", "GUIADORA", "RESP_GRUPO", "APODERADO", "COLABORADOR"].includes(role)
+    )
+      form.reset({ rol_principal: role as AdultoEdicionFormValues["rol_principal"] });
+  }, [form, query.data]);
+  useUnsavedChanges(form.formState.isDirty);
+  if (query.isLoading || query.isError)
+    return <QueryFormState title="Editar adulto" isLoading={query.isLoading}
+      error={query.isError ? query.error : null} returnTo={`/app/personas/adultos/${id}`} />;
+  if (!query.data?.data || query.data.meta?.permissions?.can_edit !== true)
+    return <FormPage title="Editar adulto" returnTo={`/app/personas/adultos/${id}`}>
+      <p role="alert">El backend no permite editar esta ficha.</p>
+    </FormPage>;
+  return (
+    <FormPage title="Editar adulto" returnTo={`/app/personas/adultos/${id}`}>
+      <form className="domain-form" noValidate onSubmit={form.handleSubmit(async (values) => {
+        setGlobalErrors([]);
+        try {
+          await mutation.mutateAsync(values);
+          toast.success("Adulto actualizado.");
+          navigate("..");
+        } catch (error) {
+          const apiError = toApiError(error);
+          setGlobalErrors(applyDrfErrors(apiError.error.details, form.setError, ["rol_principal"]));
+        }
+      })}>
+        <FormErrorSummary errors={errorsForSummary(form.formState.errors, globalErrors)} />
+        <fieldset><legend>Perfil adulto</legend><div className="form-grid">
+          <FormSelect label="Rol principal" options={[
+            { value: "DIRIGENTE", label: "Dirigente" },
+            { value: "GUIADORA", label: "Guiadora" },
+            { value: "RESP_GRUPO", label: "Responsable de grupo" },
+            { value: "APODERADO", label: "Apoderado" },
+            { value: "COLABORADOR", label: "Colaborador" },
+          ]} {...form.register("rol_principal")} error={form.formState.errors.rol_principal?.message} />
+        </div></fieldset>
+        <FormActions isSubmitting={mutation.isPending} submitLabel="Guardar cambios">
+          <Link className="secondary-link" to="..">Cancelar</Link>
+        </FormActions>
       </form>
     </FormPage>
   );

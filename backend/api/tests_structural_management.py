@@ -6,6 +6,7 @@ from django.test import TestCase
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
+from django.core.files.uploadedfile import SimpleUploadedFile
 from rest_framework import status
 from rest_framework.test import APITestCase
 from unittest.mock import patch
@@ -22,6 +23,15 @@ from unidades.services import (
 )
 from api.v1.access import can_edit_unidad
 from api.v1.personas.services import reassign_beneficiario
+
+
+VALID_CERTIFICATE_PDF = (
+    b"%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n"
+    b"2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n"
+    b"3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] >>\nendobj\n"
+    b"xref\n0 4\n0000000000 65535 f \n0000000009 00000 n \n0000000058 00000 n \n"
+    b"0000000115 00000 n \ntrailer\n<< /Size 4 /Root 1 0 R >>\nstartxref\n184\n%%EOF"
+)
 
 
 class StructuralFixtureMixin:
@@ -422,3 +432,189 @@ class StructuralAuthorizationTests(StructuralFixtureMixin, APITestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertTrue(response.data["meta"]["permissions"])
         self.assertTrue(all(item["can_edit"] for item in response.data["meta"]["permissions"].values()))
+
+    def _adult_detail_fixture(self):
+        target = self.make_adulto("29292929-1", SexoPersona.MASCULINO)
+        AdultoUnidadRol.objects.create(
+            unidad=self.unidad, adulto=target, rol=RolAdultoUnidad.COLABORADOR
+        )
+        return target
+
+    def test_adulto_detail_flag_and_patch_are_scoped_to_group_representative(self):
+        target = self._adult_detail_fixture()
+        self._auth(self.manager)
+
+        detail = self.client.get(reverse("v1:adultos-detail", args=[target.id]))
+        self.assertEqual(detail.status_code, status.HTTP_200_OK)
+        self.assertTrue(detail.data["meta"]["permissions"]["can_edit"])
+
+        response = self.client.patch(
+            reverse("v1:adultos-detail", args=[target.id]),
+            {"rol_principal": RolAdulto.DIRIGENTE},
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        target.refresh_from_db()
+        self.assertEqual(target.rol_principal, RolAdulto.DIRIGENTE)
+
+        external_group = GrupoScout.objects.create(
+            nombre_oficial="Grupo ajeno adultos",
+            zona=self.grupo.zona,
+            distrito=self.grupo.distrito,
+            tipo_grupo=TipoGrupo.PLURICONFESIONAL,
+            direccion="Direccion",
+            comuna="Comuna",
+        )
+        external_unit = Unidad.objects.create(
+            grupo=external_group, rama=self.unidad.rama, nombre="Unidad ajena adultos"
+        )
+        external_target = self.make_adulto("30303030-2", SexoPersona.MASCULINO)
+        AdultoUnidadRol.objects.create(
+            unidad=external_unit, adulto=external_target, rol=RolAdultoUnidad.COLABORADOR
+        )
+        denied = self.client.get(reverse("v1:adultos-detail", args=[external_target.id]))
+        self.assertEqual(denied.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_adulto_multi_group_requires_representative_of_every_active_group(self):
+        target = self._adult_detail_fixture()
+        other_group = GrupoScout.objects.create(
+            nombre_oficial="Segundo grupo adulto",
+            zona=self.grupo.zona,
+            distrito=self.grupo.distrito,
+            tipo_grupo=TipoGrupo.PLURICONFESIONAL,
+            direccion="Direccion",
+            comuna="Comuna",
+        )
+        other_unit = Unidad.objects.create(
+            grupo=other_group, rama=self.unidad.rama, nombre="Unidad segundo grupo"
+        )
+        AdultoUnidadRol.objects.create(
+            unidad=other_unit, adulto=target, rol=RolAdultoUnidad.COLABORADOR
+        )
+        self._auth(self.manager)
+        detail = self.client.get(reverse("v1:adultos-detail", args=[target.id]))
+        self.assertEqual(detail.status_code, status.HTTP_200_OK)
+        self.assertFalse(detail.data["meta"]["permissions"]["can_edit"])
+        self.assertEqual(
+            self.client.patch(
+                reverse("v1:adultos-detail", args=[target.id]),
+                {"rol_principal": RolAdulto.DIRIGENTE},
+                format="json",
+            ).status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+    def test_unit_responsible_and_assistant_cannot_patch_adult_profile(self):
+        target = self._adult_detail_fixture()
+        for username, rut, role in (
+            ("profile-responsible", "31313131-3", RolAdultoUnidad.RESPONSABLE),
+            ("profile-assistant", "32323232-4", RolAdultoUnidad.ASISTENTE),
+        ):
+            user = self._user_with_adult(username, rut)
+            AdultoUnidadRol.objects.create(unidad=self.unidad, adulto=user.persona.adulto, rol=role)
+            self._auth(user)
+            response = self.client.patch(
+                reverse("v1:adultos-detail", args=[target.id]),
+                {"rol_principal": RolAdulto.DIRIGENTE},
+                format="json",
+            )
+            self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_adulto_profile_patch_is_strict_and_role_choices_are_enforced(self):
+        target = self._adult_detail_fixture()
+        self._auth(self.manager)
+        url = reverse("v1:adultos-detail", args=[target.id])
+        self.assertEqual(
+            self.client.patch(url, {"certificado_vigencia_hasta": "2099-01-01"}, format="json").status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+        self.assertEqual(
+            self.client.patch(url, {"rol_principal": "rol-invalido"}, format="json").status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+    def test_certificate_renewal_is_scoped_and_protected(self):
+        target = self._adult_detail_fixture()
+        self._auth(self.manager)
+        response = self.client.patch(
+            reverse("v1:adultos-certificado", args=[target.id]),
+            {
+                "certificado_vigencia_hasta": "2099-01-01",
+                "certificado_inhabilidades": SimpleUploadedFile("renovado.pdf", VALID_CERTIFICATE_PDF, content_type="application/pdf"),
+            },
+            format="multipart",
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        target.refresh_from_db()
+        self.assertEqual(str(target.certificado_vigencia_hasta), "2099-01-01")
+
+        assistant = self._user_with_adult("certificate-assistant", "33333333-5")
+        AdultoUnidadRol.objects.create(
+            unidad=self.unidad, adulto=assistant.persona.adulto, rol=RolAdultoUnidad.ASISTENTE
+        )
+        self._auth(assistant)
+        protected = self.client.patch(
+            reverse("v1:adultos-certificado", args=[target.id]),
+            {
+                "certificado_vigencia_hasta": "2099-01-01",
+                "certificado_inhabilidades": SimpleUploadedFile("protegido.pdf", VALID_CERTIFICATE_PDF, content_type="application/pdf"),
+            },
+            format="multipart",
+        )
+        self.assertEqual(protected.status_code, status.HTTP_403_FORBIDDEN)
+
+        external_group = GrupoScout.objects.create(
+            nombre_oficial="Grupo ajeno certificado",
+            zona=self.grupo.zona,
+            distrito=self.grupo.distrito,
+            tipo_grupo=TipoGrupo.PLURICONFESIONAL,
+            direccion="Direccion",
+            comuna="Comuna",
+        )
+        external_unit = Unidad.objects.create(
+            grupo=external_group, rama=self.unidad.rama, nombre="Unidad ajena certificado"
+        )
+        external_target = self.make_adulto("34343434-6", SexoPersona.MASCULINO)
+        AdultoUnidadRol.objects.create(
+            unidad=external_unit, adulto=external_target, rol=RolAdultoUnidad.COLABORADOR
+        )
+        self._auth(self.manager)
+        self.assertEqual(
+            self.client.patch(
+                reverse("v1:adultos-certificado", args=[external_target.id]),
+                {
+                    "certificado_vigencia_hasta": "2099-01-01",
+                    "certificado_inhabilidades": SimpleUploadedFile("externo.pdf", VALID_CERTIFICATE_PDF, content_type="application/pdf"),
+                },
+                format="multipart",
+            ).status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+    def test_adult_assignment_patch_cannot_change_identity_or_be_deleted(self):
+        target = self._adult_detail_fixture()
+        assignment = target.asignaciones_unidad.get(unidad=self.unidad)
+        self._auth(self.manager)
+        url = reverse("v1:unidades-adultos-roles-detail", args=[assignment.id])
+        self.assertEqual(
+            self.client.patch(url, {"adulto": self.manager.persona.adulto.id}, format="json").status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+        self.assertEqual(
+            self.client.patch(url, {"unidad": self.destino_unidad.id}, format="json").status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+        self.assertEqual(self.client.delete(url).status_code, status.HTTP_405_METHOD_NOT_ALLOWED)
+
+    def test_sole_responsible_cannot_be_demoted_through_assignment_api(self):
+        target = self._adult_detail_fixture()
+        assignment = target.asignaciones_unidad.get(unidad=self.unidad)
+        assignment.rol = RolAdultoUnidad.RESPONSABLE
+        assignment.save()
+        self._auth(self.manager)
+        response = self.client.patch(
+            reverse("v1:unidades-adultos-roles-detail", args=[assignment.id]),
+            {"rol": RolAdultoUnidad.ASISTENTE},
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)

@@ -1,0 +1,15 @@
+from rest_framework.permissions import BasePermission
+
+from api.v1.access import can_manage_adulto_team
+
+
+class CanEditAdultoProfile(BasePermission):
+    """Representative/staff authority for the adult profile resource."""
+
+    message = "No tiene permisos para editar adultos."
+
+    def has_permission(self, request, view):
+        return bool(request.user and request.user.is_authenticated)
+
+    def has_object_permission(self, request, view, obj):
+        return can_manage_adulto_team(request.user, obj)

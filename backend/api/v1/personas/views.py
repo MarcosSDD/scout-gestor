@@ -45,7 +45,7 @@ from api.v1.access import (
     can_download_adulto_certificate,
     can_renew_adulto_certificate,
     can_reassign_beneficiario,
-    can_edit_adulto,
+    can_manage_adulto_team,
     can_edit_apoderado,
     can_edit_apoderado_committee,
     can_edit_beneficiario,
@@ -75,6 +75,7 @@ from api.v1.responses import success_response
 from api.v1.personas.services import (
     DuplicatePersonaRutError, create_beneficiario, create_beneficiario_con_apoderado,
     create_beneficiario_con_apoderado_existente, reassign_beneficiario, renew_adulto_certificate,
+    update_adulto_profile,
     create_apoderado_con_beneficiarios,
     edit_beneficiario_compuesto,
     DuplicatePersonaIdentityError,
@@ -83,6 +84,7 @@ from api.v1.personas.services import (
     assert_generic_persona_patch_allowed,
     create_adulto_con_asignacion,
 )
+from api.v1.personas.permissions import CanEditAdultoProfile
 from api.v1.personas.card_meta import card_meta_for_page
 from personas.models import (
     Adulto,
@@ -355,6 +357,7 @@ class AltaAdultoView(_FileWriteThrottleMixin, GenericAPIView):
 
 
 class AdultoRetrieveUpdateView(_FileWriteThrottleMixin, GenericAPIView):
+    permission_classes = [IsAuthenticated, CanEditAdultoProfile]
     queryset = Adulto.objects.select_related("persona")
 
     def get_queryset(self):
@@ -367,12 +370,26 @@ class AdultoRetrieveUpdateView(_FileWriteThrottleMixin, GenericAPIView):
 
     def patch(self, request, pk):
         instance = get_object_or_404(self.get_queryset(), pk=pk)
-        if not can_edit_adulto(request.user, instance):
+        if not can_manage_adulto_team(request.user, instance):
             raise PermissionDenied("No tiene permisos para editar adultos")
-        _reject_immutable_relationships(request, {"persona"})
+        self.check_object_permissions(request, instance)
+        # Identity is edited through the Persona policy. Certificates have a
+        # separate protected endpoint; neither may be smuggled through this
+        # profile PATCH.
+        prohibited = set(request.data) - {"rol_principal"}
+        if prohibited:
+            raise ValidationError({field: "Este campo solo puede modificarse mediante su endpoint autorizado" for field in prohibited})
         serializer = AdultoWriteSerializer(instance, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
-        instance = serializer.save()
+        try:
+            instance = update_adulto_profile(
+                user=request.user,
+                adulto=instance,
+                data=serializer.validated_data,
+            )
+        except DjangoValidationError as exc:
+            details = exc.message_dict if hasattr(exc, "message_dict") else {"non_field_errors": exc.messages}
+            raise ValidationError(details) from exc
         payload = _detail(AdultoDetailSerializer, instance, request)
         return success_response(data=payload, message="Adulto actualizado")
 

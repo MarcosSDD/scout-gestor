@@ -75,6 +75,10 @@ export type AdultoDetail = {
   certificado_vigente?: boolean;
   certificado_disponible?: boolean;
 };
+/** The adult profile endpoint intentionally accepts only profile-owned data. */
+export type AdultoPatch = Partial<
+  Pick<AdultoDetail, "rol_principal">
+>;
 export type BeneficiarioDetail = {
   id: number;
   persona: PersonaDetail;
@@ -428,6 +432,8 @@ export const patchBeneficiarioEdicion = (
   id: number,
   payload: BeneficiarioEdicionPatch,
 ) => patch<BeneficiarioEdicion>(`/personas/beneficiarios/${id}/edicion/`, payload);
+export const patchAdulto = (id: number, payload: AdultoPatch) =>
+  patch<AdultoDetail>(`/personas/adultos/${id}/`, payload);
 export const patchApoderadoEdicion = (
   id: number,
   payload: ApoderadoEdicionPatch,

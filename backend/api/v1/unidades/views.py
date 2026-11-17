@@ -17,6 +17,7 @@ from api.v1.access import (
     get_manageable_grupos_qs, get_responsable_grupo_ids, is_full_access,
 )
 from api.v1.responses import success_response
+from api.v1.unidades.permissions import CanManageAdultAssignment
 from api.v1.unidades.serializers import (
     AdultoUnidadRolListSerializer, AdultoUnidadRolWriteSerializer, OpcionGrupoSerializer, OpcionUnidadQuerySerializer,
     OpcionAltaBeneficiarioUnidadSerializer, OpcionAltaAdultoUnidadSerializer, OpcionUnidadSerializer,
@@ -180,6 +181,7 @@ class AdultoUnidadRolListCreateView(_ListResponseMixin, GenericAPIView):
 
 
 class AdultoUnidadRolRetrieveUpdateView(GenericAPIView):
+    permission_classes = [IsAuthenticated, CanManageAdultAssignment]
     def get_queryset(self):
         return AdultoUnidadRol.objects.select_related("unidad", "adulto__persona").filter(unidad__in=get_accessible_unidades_qs(self.request.user))
 
@@ -191,6 +193,7 @@ class AdultoUnidadRolRetrieveUpdateView(GenericAPIView):
         instance = get_object_or_404(self.get_queryset(), pk=pk)
         if not can_manage_group_data(request.user, instance.unidad.grupo_id):
             raise PermissionDenied("No tiene permisos para editar esta asignacion")
+        self.check_object_permissions(request, instance)
         _reject_fields(request, {"rol"})
         serializer = AdultoUnidadRolWriteSerializer(instance, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)

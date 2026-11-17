@@ -201,6 +201,11 @@ export const certificadoSchema = z.object({
       "El certificado no puede superar 5 MB.",
     ),
 });
+export const adultoEdicionSchema = z
+  .object({
+    rol_principal: z.enum(["DIRIGENTE", "GUIADORA", "RESP_GRUPO", "APODERADO", "COLABORADOR"]),
+  })
+  .strict();
 const today = () => new Date().toISOString().slice(0, 10);
 /** Strict flat contract for the composed adult alta (VS-06). The fixed profile is supplied by the page, not the form. */
 export const adultoAltaSchema = z
@@ -254,5 +259,6 @@ export type BeneficiarioExistenteAltaFormValues = z.output<typeof beneficiarioEx
 export type ApoderadoAltaFormValues = z.output<typeof apoderadoAltaSchema>;
 export type AsignacionFormValues = z.output<typeof asignacionSchema>;
 export type CertificadoFormValues = z.output<typeof certificadoSchema>;
+export type AdultoEdicionFormValues = z.output<typeof adultoEdicionSchema>;
 export type AdultoAltaFormValues = z.output<typeof adultoAltaSchema>;
 export type ProgresionFormValues = z.output<typeof progresionSchema>;

@@ -2946,7 +2946,7 @@ class RbacApiTests(APITestCase):
         self.assertEqual(persona_permissions, {"can_edit": True, "can_edit_identity": True, "can_edit_contact": True, "can_replace_photo": True, "can_download_photo": True})
         self.assertEqual(
             adulto_permissions,
-            {"can_edit": False, "can_download_photo": True, "can_download_certificate": True, "can_renew_certificate": True},
+            {"can_edit": True, "can_download_photo": True, "can_download_certificate": True, "can_renew_certificate": True},
         )
         self.assertTrue(adulto_response.data["data"]["certificado_disponible"])
         self.assertEqual(

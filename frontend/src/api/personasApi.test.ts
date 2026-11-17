@@ -13,6 +13,7 @@ import {
   getApoderadosAlta,
   createBeneficiarioConApoderadoExistente,
   createAdultoAlta,
+  patchAdulto,
 } from "./personasApi";
 
 vi.mock("./httpClient", () => ({
@@ -171,6 +172,16 @@ describe("personasApi", () => {
     expect(form.has("estado")).toBe(false);
     expect(form.has("grupo")).toBe(false);
     expect(form.has("foto")).toBe(false);
+  });
+
+  it("actualiza únicamente el perfil propio del adulto", async () => {
+    vi.mocked(httpClient.patch).mockResolvedValue({
+      data: { success: true, message: "OK", data: {} },
+    });
+    await patchAdulto(9, { rol_principal: "GUIADORA" });
+    expect(httpClient.patch).toHaveBeenCalledWith("/personas/adultos/9/", {
+      rol_principal: "GUIADORA",
+    });
   });
 
   it("usa FormData para una foto seleccionada", async () => {    vi.mocked(httpClient.patch).mockResolvedValue({

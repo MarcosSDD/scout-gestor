@@ -28,6 +28,7 @@ import {
   usePersonaDetailQuery,
 } from "./usePersonasQueries";
 import { useAuthorizedPersonaPhoto } from "./useAuthorizedPersonaPhoto";
+import { useAdultoRolQuery, useAdultoRolesQuery } from "../unidades/useStructuralQueries";
 import styles from "./PersonaDetailPage.module.css";
 
 function idFromParam(value?: string) {
@@ -135,13 +136,19 @@ export function AdultoDetailPage() {
   return (
     <>
       {data &&
-      (query.data?.meta?.permissions?.can_renew_certificate ||
+      (query.data?.meta?.permissions?.can_edit ||
+        query.data?.meta?.permissions?.can_renew_certificate ||
         query.data?.meta?.permissions?.can_download_certificate) ? (
         <DetailActions
           links={
-            query.data.meta.permissions?.can_renew_certificate
-              ? [{ to: "certificado", label: "Renovar certificado" }]
-              : []
+            [
+              ...(query.data.meta.permissions?.can_edit
+                ? [{ to: "editar", label: "Editar adulto" }]
+                : []),
+              ...(query.data.meta.permissions?.can_renew_certificate
+                ? [{ to: "certificado", label: "Renovar certificado" }]
+                : []),
+            ]
           }
           certificateId={
             query.data.meta.permissions?.can_download_certificate
@@ -171,8 +178,47 @@ export function AdultoDetailPage() {
         photoVersion={person?.updated_at}
         permissions={query.data?.meta?.permissions}
       />
+      {data ? <AdultAssignments adultoId={data.id} /> : null}
     </>
   );
+}
+
+/**
+ * The current API exposes assignments as an authorized collection. Filtering
+ * happens after that scoped response, so no unscoped adult data is requested.
+ * Per-assignment metadata remains the source of truth for edit links.
+ */
+function AdultAssignments({ adultoId }: { adultoId: number }) {
+  const assignments = useAdultoRolesQuery({});
+  const items = (assignments.data?.data ?? []).filter(
+    (assignment) => assignment.adulto === adultoId,
+  );
+  return (
+    <section className="home-feed detail-page" aria-labelledby="adult-assignments-title">
+      <article className="home-card detail-card">
+        <h2 id="adult-assignments-title">Asignaciones de unidad</h2>
+        {assignments.isLoading ? <p role="status">Cargando asignaciones…</p> : null}
+        {assignments.isError ? <p role="alert">No fue posible cargar las asignaciones.</p> : null}
+        {!assignments.isLoading && !assignments.isError && !items.length ? <p>No hay asignaciones visibles.</p> : null}
+        {items.map((assignment) => <AdultAssignment key={assignment.id} assignmentId={assignment.id}
+          unidad={assignment.unidad_nombre} rol={assignment.rol} />)}
+      </article>
+    </section>
+  );
+}
+
+function AdultAssignment({
+  assignmentId, unidad, rol,
+}: {
+  assignmentId: number;
+  unidad: string;
+  rol: string;
+}) {
+  const assignment = useAdultoRolQuery(assignmentId);
+  return <p>
+    <strong>{unidad}</strong> · {rol}
+    {assignment.data?.meta?.permissions?.can_edit_role ? <Link to={`/app/unidades/adultos/${assignmentId}/editar`}> Editar cargo</Link> : null}
+  </p>;
 }
 
 export function BeneficiarioDetailPage() {

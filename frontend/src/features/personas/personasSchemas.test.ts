@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   asignacionSchema,
+  adultoEdicionSchema,
   beneficiarioAltaSchema,
   personaSchema,
   progresionSchema,
@@ -24,6 +25,10 @@ describe("esquemas de personas", () => {
     expect(
       asignacionSchema.safeParse({ rama_actual: 2, unidad: 0 }).success,
     ).toBe(false));
+  it("limita la edición adulta a perfiles de cargo conocidos", () => {
+    expect(adultoEdicionSchema.safeParse({ rol_principal: "GUIADORA" }).success).toBe(true);
+    expect(adultoEdicionSchema.safeParse({ rol_principal: "ADMIN" }).success).toBe(false);
+  });
   it("requiere texto y al menos un área de progresión", () =>
     expect(
       progresionSchema.safeParse({

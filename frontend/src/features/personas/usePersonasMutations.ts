@@ -13,6 +13,7 @@ import {
   getProgresiones,
   patchBeneficiarioEdicion,
   patchApoderadoEdicion,
+  patchAdulto,
   patchBeneficiarioAsignacion,
   patchCertificado,
   patchPersona,
@@ -27,6 +28,7 @@ import {
   type BeneficiarioExistenteAltaPayload,
   type ApoderadoAltaPayload,
   type AdultoAltaPayload,
+  type AdultoPatch,
 } from "../../api/personasApi";
 import { personasQueryKeys } from "./personasQueryKeys";
 import { unidadesQueryKeys } from "../unidades/unidadesQueryKeys";
@@ -115,6 +117,13 @@ export function useAdultoAltaMutation() {
       void queryClient.invalidateQueries({ queryKey: ["grupos"] });
       void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
     },
+  });
+}
+export function useAdultoMutation(id: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (values: AdultoPatch) => request(() => patchAdulto(id, values)),
+    onSuccess: () => invalidarPersona(queryClient, undefined, undefined, id),
   });
 }
 export function useBeneficiarioEdicionMutation(id: number) {

@@ -504,6 +504,19 @@ def can_edit_adulto(user, adulto: Adulto) -> bool:
     return is_full_access(user)
 
 
+def can_manage_adulto_team(user, adulto: Adulto) -> bool:
+    """Authority to edit an adult record from the team-management flow."""
+    if is_full_access(user):
+        return True
+    group_ids = set(
+        adulto.asignaciones_unidad.filter(unidad__estado=EstadoUnidad.ACTIVA)
+        .values_list("unidad__grupo_id", flat=True)
+    )
+    # Unit roles are operational roles. Only a representative covering every
+    # active group of a shared adult profile may edit the adult team record.
+    return bool(group_ids and group_ids.issubset(set(get_responsable_grupo_ids(user))))
+
+
 def can_download_adulto_certificate(user, adulto: Adulto) -> bool:
     if is_full_access(user):
         return True
@@ -559,7 +572,11 @@ def get_persona_detail_permissions(user, persona: Persona) -> dict[str, bool]:
 
 def get_adulto_detail_permissions(user, adulto: Adulto) -> dict[str, bool]:
     return {
-        "can_edit": can_edit_adulto(user, adulto),
+        # The adult detail PATCH is governed by the team-management policy,
+        # not by the legacy staff-only helper.  Keep this flag aligned with
+        # the endpoint so representatives see the capability they actually
+        # have, while unit leaders remain denied by can_manage_adulto_team.
+        "can_edit": can_manage_adulto_team(user, adulto),
         "can_download_photo": can_view_persona_photo(user, adulto.persona),
         "can_download_certificate": can_download_adulto_certificate(user, adulto),
         "can_renew_certificate": can_renew_adulto_certificate(user, adulto),
