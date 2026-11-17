@@ -1,6 +1,6 @@
 """Transactional commands for structural unit management."""
 
-from django.core.exceptions import ValidationError
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import IntegrityError, transaction
 
 from catalogos.models import ComposicionPermitida
@@ -126,9 +126,19 @@ def reassign_subgrupo_miembro(*, user, miembro, subgrupo):
 
 @transaction.atomic
 def create_adulto_unidad_rol(*, user, data):
+    from api.v1.access import can_manage_group_data, is_full_access
+
     unidad = Unidad.objects.select_for_update().get(pk=data["unidad"].pk)
     adulto = Adulto.objects.select_for_update().select_related("persona").get(pk=data["adulto"].pk)
     asignaciones = list(AdultoUnidadRol.objects.select_for_update().filter(unidad=unidad))
+    # Revalidate authority under the row locks so a concurrent scope change
+    # cannot keep a capability granted when the request entered the view.
+    if not can_manage_group_data(user, unidad.grupo_id):
+        raise PermissionDenied("No tiene permisos para asignar adultos en esta unidad")
+    if not is_full_access(user) and not AdultoUnidadRol.objects.filter(
+        adulto=adulto, unidad__grupo_id=unidad.grupo_id
+    ).exists():
+        raise PermissionDenied("El adulto debe estar vinculado de forma segura al grupo.")
     if any(asignacion.adulto_id == adulto.pk for asignacion in asignaciones):
         raise ValidationError({"adulto": "El adulto ya tiene una asignacion en esta unidad."})
     if data["rol"] == RolAdultoUnidad.RESPONSABLE and any(
@@ -146,10 +156,14 @@ def create_adulto_unidad_rol(*, user, data):
 
 @transaction.atomic
 def update_adulto_unidad_rol(*, user, asignacion, data):
+    from api.v1.access import can_manage_group_data
+
     unidad_id = AdultoUnidadRol.objects.filter(pk=asignacion.pk).values_list("unidad_id", flat=True).get()
     unidad = Unidad.objects.select_for_update().get(pk=unidad_id)
     asignaciones = list(AdultoUnidadRol.objects.select_for_update().filter(unidad=unidad))
     asignacion = next(item for item in asignaciones if item.pk == asignacion.pk)
+    if not can_manage_group_data(user, unidad.grupo_id):
+        raise PermissionDenied("No tiene permisos para editar esta asignacion")
     nuevo_rol = data.get("rol", asignacion.rol)
     if asignacion.rol == RolAdultoUnidad.RESPONSABLE and nuevo_rol != asignacion.rol:
         if not any(item.rol == RolAdultoUnidad.RESPONSABLE and item.pk != asignacion.pk for item in asignaciones):

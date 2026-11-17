@@ -16,6 +16,7 @@ from api.v1.unidades.views import (
     OpcionesAltaAdultoUnidadesView,
     OpcionesBeneficiariosView,
     OpcionesAdultosView,
+    OpcionesAsignacionAdultoView,
     OpcionesDestinosMembresiaView,
 )
 
@@ -47,5 +48,10 @@ urlpatterns = [
     path("opciones/altas-adulto/", OpcionesAltaAdultoUnidadesView.as_view(), name="unidades-opciones-altas-adulto"),
     path("opciones/beneficiarios/", OpcionesBeneficiariosView.as_view(), name="unidades-opciones-beneficiarios"),
     path("opciones/adultos/", OpcionesAdultosView.as_view(), name="unidades-opciones-adultos"),
+    path(
+        "opciones/asignaciones-adulto/",
+        OpcionesAsignacionAdultoView.as_view(),
+        name="unidades-opciones-asignaciones-adulto",
+    ),
     path("opciones/destinos-membresia/", OpcionesDestinosMembresiaView.as_view(), name="unidades-opciones-destinos-membresia"),
 ]

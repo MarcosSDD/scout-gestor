@@ -2,7 +2,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 from organizacion.models import GrupoScout
-from personas.models import Adulto, Apoderado, Beneficiario, EstadoPersona, Persona, RegistroProgresionScout
+from personas.models import Adulto, Apoderado, Beneficiario, EstadoPersona, Persona, RegistroProgresionScout, RolAdulto
 from unidades.models import AdultoUnidadRol, EstadoUnidad, RolAdultoUnidad, Subgrupo, SubgrupoMiembro, Unidad
 
 
@@ -570,6 +570,32 @@ def get_persona_detail_permissions(user, persona: Persona) -> dict[str, bool]:
     }
 
 
+def can_manage_adult_assignments(user, adulto: Adulto) -> bool:
+    """Authority to add or edit this adult's unit assignments.
+
+    Unit leaders are intentionally excluded: only staff or a representative of
+    a group where the adult is already assigned may manage the assignments.
+    """
+    if is_full_access(user):
+        return True
+    group_ids = set(
+        adulto.asignaciones_unidad.filter(unidad__estado=EstadoUnidad.ACTIVA)
+        .values_list("unidad__grupo_id", flat=True)
+    )
+    return bool(group_ids & set(get_responsable_grupo_ids(user)))
+
+
+def get_editable_principal_roles(user, adulto: Adulto) -> list[str]:
+    """Roles the actor may assign through the adult profile PATCH."""
+    if is_full_access(user):
+        return list(RolAdulto.values)
+    if not can_manage_adulto_team(user, adulto):
+        return []
+    # B11-05: representatives may not grant group responsibility or guardianship
+    # from this flow; those remain staff-only.
+    return [RolAdulto.DIRIGENTE, RolAdulto.GUIA, RolAdulto.COLABORADOR]
+
+
 def get_adulto_detail_permissions(user, adulto: Adulto) -> dict[str, bool]:
     return {
         # The adult detail PATCH is governed by the team-management policy,
@@ -577,6 +603,10 @@ def get_adulto_detail_permissions(user, adulto: Adulto) -> dict[str, bool]:
         # the endpoint so representatives see the capability they actually
         # have, while unit leaders remain denied by can_manage_adulto_team.
         "can_edit": can_manage_adulto_team(user, adulto),
+        # Editing the shared Persona identity reuses the Persona policy; the
+        # adult profile PATCH never accepts identity fields.
+        "can_edit_persona": can_edit_persona(user, adulto.persona),
+        "can_manage_adult_assignments": can_manage_adult_assignments(user, adulto),
         "can_download_photo": can_view_persona_photo(user, adulto.persona),
         "can_download_certificate": can_download_adulto_certificate(user, adulto),
         "can_renew_certificate": can_renew_adulto_certificate(user, adulto),

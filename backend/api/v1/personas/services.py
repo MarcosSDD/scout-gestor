@@ -888,7 +888,16 @@ def renew_adulto_certificate(*, user, adulto: Adulto, data: dict) -> Adulto:
 @transaction.atomic
 def update_adulto_profile(*, user, adulto: Adulto, data: dict) -> Adulto:
     """Edit adult operational profile fields with a row lock and history."""
+    from api.v1.access import can_manage_adulto_team, get_editable_principal_roles
+
     adulto = Adulto.objects.select_for_update().select_related("persona").get(pk=adulto.pk)
+    # Authorization is revalidated under the lock so a concurrent assignment
+    # change cannot leave a stale capability authorized by the request view.
+    if not can_manage_adulto_team(user, adulto):
+        raise PermissionDenied("No tiene permisos para editar adultos")
+    requested_role = data.get("rol_principal")
+    if requested_role and requested_role not in get_editable_principal_roles(user, adulto):
+        raise PermissionDenied("No tiene permisos para asignar este perfil")
     for field, value in data.items():
         setattr(adulto, field, value)
     adulto.full_clean()

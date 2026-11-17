@@ -63,7 +63,7 @@ class StructuralServiceTests(StructuralFixtureMixin, TestCase):
         self.grupo = GrupoScout.objects.create(nombre_oficial="Grupo estructural", zona=zona, distrito=distrito, tipo_grupo=TipoGrupo.PLURICONFESIONAL, direccion="Direccion", comuna="Comuna")
         self.unidad = Unidad.objects.create(grupo=self.grupo, rama=self.rama, nombre="Unidad origen", cupo_maximo=2)
         self.destino = Unidad.objects.create(grupo=self.grupo, rama=self.rama, nombre="Unidad destino", cupo_maximo=2)
-        self.user = get_user_model().objects.create_user(username="auditor")
+        self.user = get_user_model().objects.create_user(username="auditor", is_staff=True)
 
     def test_cupo_y_composicion_no_admiten_poblacion_existente_incompatible(self):
         self.make_beneficiario("11111111-1", SexoPersona.FEMENINO, self.unidad)
@@ -618,3 +618,166 @@ class StructuralAuthorizationTests(StructuralFixtureMixin, APITestCase):
             format="json",
         )
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_adulto_detail_meta_exposes_editable_roles_and_capabilities(self):
+        target = self._adult_detail_fixture()
+        self._auth(self.manager)
+        response = self.client.get(reverse("v1:adultos-detail", args=[target.id]))
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(
+            response.data["meta"]["roles_editables"],
+            [RolAdulto.DIRIGENTE, RolAdulto.GUIA, RolAdulto.COLABORADOR],
+        )
+        self.assertTrue(response.data["meta"]["permissions"]["can_edit"])
+        self.assertTrue(response.data["meta"]["permissions"]["can_edit_persona"])
+        self.assertTrue(response.data["meta"]["permissions"]["can_manage_adult_assignments"])
+
+        staff = get_user_model().objects.create_user(
+            username="adult-meta-staff", is_staff=True
+        )
+        self._auth(staff)
+        staff_response = self.client.get(reverse("v1:adultos-detail", args=[target.id]))
+        self.assertEqual(
+            set(staff_response.data["meta"]["roles_editables"]), set(RolAdulto.values)
+        )
+        self.assertTrue(all(staff_response.data["meta"]["permissions"].values()))
+
+    def test_adulto_profile_patch_reserves_privileged_roles_for_staff(self):
+        target = self._adult_detail_fixture()
+        url = reverse("v1:adultos-detail", args=[target.id])
+        self._auth(self.manager)
+        for role in (RolAdulto.RESP_GRUPO, RolAdulto.APODERADO):
+            with self.subTest(role=role):
+                self.assertEqual(
+                    self.client.patch(url, {"rol_principal": role}, format="json").status_code,
+                    status.HTTP_403_FORBIDDEN,
+                )
+        for role in (RolAdulto.DIRIGENTE, RolAdulto.GUIA, RolAdulto.COLABORADOR):
+            with self.subTest(role=role):
+                self.assertEqual(
+                    self.client.patch(url, {"rol_principal": role}, format="json").status_code,
+                    status.HTTP_200_OK,
+                )
+
+        staff = get_user_model().objects.create_user(
+            username="adult-role-staff", is_staff=True
+        )
+        self._auth(staff)
+        for role in (RolAdulto.RESP_GRUPO, RolAdulto.APODERADO):
+            with self.subTest(staff_role=role):
+                target.rol_principal = RolAdulto.GUIA
+                target.save(update_fields=["rol_principal"])
+                self.assertEqual(
+                    self.client.patch(url, {"rol_principal": role}, format="json").status_code,
+                    status.HTTP_200_OK,
+                )
+
+    def test_adult_assignment_options_are_scoped_and_hide_taken_destinations(self):
+        target = self.make_adulto("35353535-7", SexoPersona.MASCULINO)
+        AdultoUnidadRol.objects.create(
+            unidad=self.destino_unidad, adulto=target, rol=RolAdultoUnidad.COLABORADOR
+        )
+        external_group = GrupoScout.objects.create(
+            nombre_oficial="Grupo ajeno opciones",
+            zona=self.grupo.zona,
+            distrito=self.grupo.distrito,
+            tipo_grupo=TipoGrupo.PLURICONFESIONAL,
+            direccion="Direccion",
+            comuna="Comuna",
+        )
+        external_unit = Unidad.objects.create(
+            grupo=external_group, rama=self.unidad.rama, nombre="Unidad ajena opciones"
+        )
+        self._auth(self.manager)
+        url = reverse("v1:unidades-opciones-asignaciones-adulto")
+        response = self.client.get(url, {"adulto_id": target.id})
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        ids = {item["id"] for item in response.data["data"]}
+        self.assertIn(self.unidad.id, ids)
+        self.assertNotIn(self.destino_unidad.id, ids)
+        self.assertNotIn(external_unit.id, ids)
+        option = next(item for item in response.data["data"] if item["id"] == self.unidad.id)
+        self.assertIn(RolAdultoUnidad.RESPONSABLE, option["roles_permitidos"])
+
+        occupant = self.make_adulto("36363636-8", SexoPersona.FEMENINO)
+        AdultoUnidadRol.objects.create(
+            unidad=self.unidad, adulto=occupant, rol=RolAdultoUnidad.RESPONSABLE
+        )
+        response = self.client.get(url, {"adulto_id": target.id})
+        option = next(item for item in response.data["data"] if item["id"] == self.unidad.id)
+        self.assertNotIn(RolAdultoUnidad.RESPONSABLE, option["roles_permitidos"])
+
+        self._auth(self.asistente)
+        self.assertEqual(
+            self.client.get(url, {"adulto_id": target.id}).status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+        staff = get_user_model().objects.create_user(
+            username="adult-options-staff", is_staff=True
+        )
+        self._auth(staff)
+        staff_response = self.client.get(url, {"adulto_id": target.id})
+        staff_ids = {item["id"] for item in staff_response.data["data"]}
+        self.assertIn(external_unit.id, staff_ids)
+        self.assertNotIn(self.destino_unidad.id, staff_ids)
+
+    def test_adult_assignment_create_requires_group_scope_and_prior_link(self):
+        target = self._adult_detail_fixture()
+        self._auth(self.manager)
+        created = self.client.post(
+            reverse("v1:unidades-adultos-roles-list"),
+            {"unidad": self.destino_unidad.id, "adulto": target.id, "rol": RolAdultoUnidad.ASISTENTE},
+            format="json",
+        )
+        self.assertEqual(created.status_code, status.HTTP_201_CREATED)
+
+        self.assertEqual(
+            self.client.post(
+                reverse("v1:unidades-adultos-roles-list"),
+                {"unidad": self.destino_unidad.id, "adulto": self.unlinked.id, "rol": RolAdultoUnidad.ASISTENTE},
+                format="json",
+            ).status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+        external_group = GrupoScout.objects.create(
+            nombre_oficial="Grupo ajeno creacion",
+            zona=self.grupo.zona,
+            distrito=self.grupo.distrito,
+            tipo_grupo=TipoGrupo.PLURICONFESIONAL,
+            direccion="Direccion",
+            comuna="Comuna",
+        )
+        external_unit = Unidad.objects.create(
+            grupo=external_group, rama=self.unidad.rama, nombre="Unidad ajena creacion"
+        )
+        self.assertEqual(
+            self.client.post(
+                reverse("v1:unidades-adultos-roles-list"),
+                {"unidad": external_unit.id, "adulto": target.id, "rol": RolAdultoUnidad.ASISTENTE},
+                format="json",
+            ).status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+    def test_adult_assignment_list_filters_by_adulto(self):
+        target = self._adult_detail_fixture()
+        other = self.make_adulto("37373737-9", SexoPersona.MASCULINO)
+        AdultoUnidadRol.objects.create(
+            unidad=self.destino_unidad, adulto=other, rol=RolAdultoUnidad.ASISTENTE
+        )
+        self._auth(self.manager)
+        response = self.client.get(
+            reverse("v1:unidades-adultos-roles-list"), {"adulto_id": target.id}
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual({item["adulto"] for item in response.data["data"]}, {target.id})
+        self.assertEqual(
+            self.client.get(
+                reverse("v1:unidades-adultos-roles-list"), {"adulto_id": "no-entero"}
+            ).status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )

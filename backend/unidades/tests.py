@@ -11,6 +11,7 @@ from organizacion.models import GrupoScout, TipoGrupo
 from personas.models import Adulto, Persona, RolAdulto, SexoPersona
 from unidades.models import AdultoUnidadRol, RolAdultoUnidad, Unidad
 from api.v1.personas.services import create_adulto_con_asignacion
+from unidades.services import update_adulto_unidad_rol
 
 
 class AdultoUnidadRolTests(TestCase):
@@ -166,5 +167,107 @@ class ConcurrentResponsibleAssignmentTests(TransactionTestCase):
         self.assertEqual(Persona.objects.filter(rut__in=("22222222-2", "33333333-3")).count(), 1)
         self.assertFalse(Persona.objects.filter(rut=failed_rut).exists())
         self.assertFalse(Adulto.objects.filter(persona__rut=failed_rut).exists())
+
+class ConcurrentResponsiblePromotionTests(TransactionTestCase):
+    """Two simultaneous promotions must leave a single unit responsible."""
+
+    reset_sequences = True
+
+    def setUp(self):
+        test_id = 920001
+        self.zona = Zona.objects.create(pk=test_id, nombre="Zona promocion")
+        self.distrito = Distrito.objects.create(pk=test_id, nombre="Distrito promocion", zona=self.zona)
+        self.rama = Rama.objects.create(
+            pk=test_id,
+            nombre="Rama promocion",
+            edad_minima=11,
+            edad_maxima=15,
+            composicion_permitida=ComposicionPermitida.SOLO_HOMBRES,
+            nomenclatura_subgrupos="Patrullas",
+        )
+        self.grupo = GrupoScout.objects.create(
+            pk=test_id,
+            nombre_oficial="Grupo promocion",
+            distrito=self.distrito,
+            zona=self.zona,
+            tipo_grupo=TipoGrupo.PLURICONFESIONAL,
+            direccion="Direccion promocion",
+            comuna="Santiago",
+        )
+        self.unidad = Unidad.objects.create(
+            pk=test_id, grupo=self.grupo, rama=self.rama, nombre="Unidad promocion"
+        )
+        User = get_user_model()
+        self.user = User.objects.create_user(
+            pk=test_id + 1, username="promocion-staff", is_staff=True, is_superuser=True
+        )
+        self.asignaciones = []
+        for index, rut in enumerate(("44444444-4", "55555555-5")):
+            persona = Persona.objects.create(
+                rut=rut,
+                nombres=f"Promocion {index}",
+                apellidos="Concurrente",
+                fecha_nacimiento="1990-01-01",
+                sexo=SexoPersona.MASCULINO,
+                direccion="Direccion",
+                telefono="123",
+                email=f"promocion-{index}@test.com",
+            )
+            adulto = Adulto.objects.create(
+                persona=persona,
+                rol_principal=RolAdulto.GUIA,
+                certificado_inhabilidades="certificados/test.pdf",
+                certificado_vigencia_hasta=timezone.localdate() + timezone.timedelta(days=30),
+            )
+            self.asignaciones.append(
+                AdultoUnidadRol.objects.create(
+                    unidad=self.unidad, adulto=adulto, rol=RolAdultoUnidad.ASISTENTE
+                )
+            )
+
+    def test_postgresql_concurrent_promotion_keeps_one_responsible(self):
+        if connection.vendor != "postgresql":
+            self.skipTest("La carrera de asignacion requiere el bloqueo de filas de PostgreSQL.")
+
+        barrier = threading.Barrier(2)
+        results = []
+        errors = []
+
+        def attempt(asignacion):
+            close_old_connections()
+            try:
+                barrier.wait(timeout=10)
+                update_adulto_unidad_rol(
+                    user=self.user,
+                    asignacion=asignacion,
+                    data={"rol": RolAdultoUnidad.RESPONSABLE},
+                )
+                results.append("ok")
+            except ValidationError:
+                results.append("rejected")
+            except Exception as exc:  # Surface unexpected worker failures.
+                errors.append(exc)
+            finally:
+                close_old_connections()
+
+        threads = [
+            threading.Thread(target=attempt, args=(asignacion,))
+            for asignacion in self.asignaciones
+        ]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(timeout=15)
+
+        self.assertTrue(all(not thread.is_alive() for thread in threads), "La carrera no termino a tiempo.")
+        self.assertEqual(errors, [])
+        self.assertEqual(sorted(results), ["ok", "rejected"])
+        self.assertEqual(
+            AdultoUnidadRol.objects.filter(
+                unidad=self.unidad, rol=RolAdultoUnidad.RESPONSABLE
+            ).count(),
+            1,
+        )
+
 
 # Create your tests here.

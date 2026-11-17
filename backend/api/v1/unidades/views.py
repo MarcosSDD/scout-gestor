@@ -7,6 +7,7 @@ from rest_framework.generics import GenericAPIView
 from rest_framework.permissions import IsAuthenticated
 
 from api.v1.access import (
+    ALTA_ADULTO_ROLES_COMPLETOS,
     can_edit_unidad, can_manage_group_data, get_accessible_adultos_qs,
     get_accessible_beneficiarios_qs,
     get_accessible_subgrupo_miembros_qs,
@@ -26,7 +27,7 @@ from api.v1.unidades.serializers import (
     SubgrupoWriteSerializer, UnidadDetailSerializer, UnidadListSerializer, UnidadWriteSerializer,
 )
 from personas.models import Beneficiario, EstadoPersona
-from unidades.models import AdultoUnidadRol, RolAdultoUnidad, Subgrupo, SubgrupoMiembro, Unidad
+from unidades.models import AdultoUnidadRol, EstadoUnidad, RolAdultoUnidad, Subgrupo, SubgrupoMiembro, Unidad
 from unidades.services import (
     create_adulto_unidad_rol, create_subgrupo, create_subgrupo_miembro, create_unidad,
     reassign_subgrupo_miembro, update_adulto_unidad_rol, update_subgrupo, update_unidad,
@@ -165,6 +166,12 @@ class AdultoUnidadRolListCreateView(_ListResponseMixin, GenericAPIView):
         queryset = self.get_queryset()
         if request.query_params.get("unidad_id"):
             queryset = queryset.filter(unidad_id=request.query_params["unidad_id"])
+        if request.query_params.get("adulto_id"):
+            try:
+                adulto_id = int(request.query_params["adulto_id"])
+            except (TypeError, ValueError):
+                raise ValidationError({"adulto_id": "Debe ser un entero."})
+            queryset = queryset.filter(adulto_id=adulto_id)
         return self._list_response(queryset, AdultoUnidadRolListSerializer)
 
     def post(self, request):
@@ -384,6 +391,57 @@ class OpcionesAdultosView(_ListResponseMixin, GenericAPIView):
             search = request.query_params["search"].strip()
             queryset = queryset.filter(Q(persona__nombres__icontains=search) | Q(persona__apellidos__icontains=search))
         return self._list_response(queryset, OpcionPersonaSerializer)
+
+
+class OpcionesAsignacionAdultoView(GenericAPIView):
+    """Unit destinations where the actor may assign an already-known adult.
+
+    The adult is fixed by query because this flow starts from the adult detail
+    page. It never creates a Persona/Adulto and never offers an unscoped adult
+    selector.
+    """
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        raw_adulto_id = request.query_params.get("adulto_id")
+        if not raw_adulto_id:
+            raise ValidationError({"adulto_id": "Requerido."})
+        try:
+            adulto_id = int(raw_adulto_id)
+        except (TypeError, ValueError):
+            raise ValidationError({"adulto_id": "Debe ser un entero."})
+        adulto = get_object_or_404(get_accessible_adultos_qs(request.user), pk=adulto_id)
+
+        if is_full_access(request.user):
+            queryset = Unidad.objects.select_related("grupo", "rama").filter(
+                estado=EstadoUnidad.ACTIVA
+            )
+        else:
+            group_ids = get_responsable_grupo_ids(request.user)
+            if not group_ids:
+                raise PermissionDenied("No tiene permisos para asignar adultos")
+            queryset = Unidad.objects.select_related("grupo", "rama").filter(
+                estado=EstadoUnidad.ACTIVA, grupo_id__in=group_ids
+            )
+        queryset = queryset.exclude(
+            id__in=adulto.asignaciones_unidad.values("unidad_id")
+        ).order_by("grupo__nombre_oficial", "nombre")
+
+        unit_ids = [unidad.pk for unidad in queryset]
+        occupied = set(
+            AdultoUnidadRol.objects.filter(
+                unidad_id__in=unit_ids, rol=RolAdultoUnidad.RESPONSABLE
+            ).values_list("unidad_id", flat=True)
+        )
+        for unidad in queryset:
+            roles = list(ALTA_ADULTO_ROLES_COMPLETOS)
+            if unidad.pk in occupied:
+                roles = [role for role in roles if role != RolAdultoUnidad.RESPONSABLE]
+            unidad.roles_permitidos = roles
+        return success_response(
+            data=OpcionAltaAdultoUnidadSerializer(queryset, many=True).data
+        )
 
 
 class OpcionesDestinosMembresiaView(_ListResponseMixin, GenericAPIView):

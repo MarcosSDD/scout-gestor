@@ -67,6 +67,7 @@ from api.v1.access import (
     get_alta_adulto_unidades_qs, get_alta_adulto_roles_permitidos,
     get_alta_apoderado_beneficiarios_qs,
     get_adulto_detail_permissions,
+    get_editable_principal_roles,
     get_apoderado_detail_permissions,
     get_beneficiario_detail_permissions,
     get_persona_detail_permissions,
@@ -366,7 +367,13 @@ class AdultoRetrieveUpdateView(_FileWriteThrottleMixin, GenericAPIView):
     def get(self, request, pk):
         instance = get_object_or_404(self.get_queryset(), pk=pk)
         serializer = AdultoDetailSerializer(instance, context={"request": request})
-        return success_response(data=serializer.data, meta={"permissions": get_adulto_detail_permissions(request.user, instance)})
+        return success_response(
+            data=serializer.data,
+            meta={
+                "permissions": get_adulto_detail_permissions(request.user, instance),
+                "roles_editables": get_editable_principal_roles(request.user, instance),
+            },
+        )
 
     def patch(self, request, pk):
         instance = get_object_or_404(self.get_queryset(), pk=pk)

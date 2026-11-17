@@ -40,6 +40,16 @@ vi.mock("../../api/personasApi", () => ({
 vi.mock("../../api/catalogosApi", () => ({ getRamas: vi.fn() }));
 vi.mock("../unidades/useStructuralQueries", () => ({
   useUnidadOptionsQuery: vi.fn(),
+  useAdultoRolesQuery: vi.fn(() => ({
+    data: { data: [] },
+    isLoading: false,
+    isError: false,
+  })),
+  useAdultoRolQuery: vi.fn(() => ({
+    data: undefined,
+    isLoading: false,
+    isError: false,
+  })),
 }));
 vi.mock("../../api/privateFileApi", () => ({
   downloadPrivatePhoto: vi.fn(),
@@ -416,6 +426,9 @@ describe("PersonasPage", () => {
       await screen.findByAltText("Foto de perfil autorizada"),
     ).toHaveAttribute("src", "blob:adulto");
     expect(downloadPrivatePhoto).toHaveBeenCalledWith(42);
+    expect(
+      screen.getByRole("heading", { name: "Asignaciones de unidad" }),
+    ).toBeInTheDocument();
   });
 
   it("renders the beneficiary profile header with only authorized actions and progression navigation", async () => {
@@ -573,5 +586,8 @@ describe("PersonasPage", () => {
     expect(message).toHaveAttribute("role", "status");
     expect(message).toHaveAttribute("aria-live", "polite");
     expect(downloadPrivatePhoto).toHaveBeenCalledWith(42);
+    expect(
+      screen.getByRole("heading", { name: "Asignaciones de unidad" }),
+    ).toBeInTheDocument();
   });
 });
