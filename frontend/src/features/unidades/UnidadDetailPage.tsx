@@ -1,4 +1,4 @@
-import { FiEdit2, FiPlus, FiUserPlus } from "react-icons/fi";
+import { FiCheckCircle, FiEdit2, FiFlag, FiGitBranch, FiLayers, FiPlus, FiSliders, FiUserPlus, FiUsers } from "react-icons/fi";
 import { Link, useParams } from "react-router-dom";
 
 import { DetailView } from "../details/DetailView";
@@ -10,6 +10,7 @@ import {
 } from "../ui/ProfileHeaderCard";
 import { BackLink } from "../ui/BackLink";
 import { branchAppearances, getBranchAppearance } from "./branchAppearance";
+import { formatComposicion, formatCupo, formatEstado, getEstadoTone } from "./unitLabels";
 import { useUnidadDetailQuery } from "./useUnidadesQuery";
 import {
   useAdultoRolQuery,
@@ -38,6 +39,13 @@ export function UnidadDetailPage() {
       onRetry={() => void query.refetch()} />;
   }
   const appearance = getBranchAppearance(data.rama_nombre);
+  const estadoTone = getEstadoTone(data.estado);
+  const statusClass =
+    estadoTone === "inactiva"
+      ? styles.statusInactiva
+      : estadoTone === "neutral"
+        ? styles.statusNeutral
+        : styles.statusActiva;
   const actions: ProfileHeaderAction[] = [
     ...(permissions?.can_edit === true ? [{ label: "Editar unidad", to: `/app/unidades/${data.id}/editar`, icon: <FiEdit2 /> }] : []),
     ...(permissions?.can_create_subgroup === true ? [{ label: "Nuevo subgrupo", to: `/app/unidades/${data.id}/subgrupos/nuevo`, icon: <FiPlus />, variant: "secondary" as const }] : []),
@@ -61,15 +69,54 @@ export function UnidadDetailPage() {
             { id: "beneficiarios", label: "Beneficiarios activos", value: summary.beneficiarios_activos },
             { id: "subgrupos", label: "Subgrupos", value: summary.subgrupos },
             { id: "adultos", label: "Equipo adulto", value: summary.adultos_asignados },
-          ] : []} actions={actions} navigation={navigation} />
+          ] : []} actions={actions} navigation={navigation}
+        />
         {currentSection === "informacion" ? <section id="informacion" className={`home-card ${styles.section}`} tabIndex={-1} aria-labelledby="unit-information-title">
-          <h2 id="unit-information-title">Información de la unidad</h2>
-          <dl className={styles.details}>
-            <div><dt>Grupo</dt><dd>{data.grupo_nombre}</dd></div>
-            <div><dt>Rama</dt><dd>{data.rama_nombre}</dd></div>
-            <div><dt>Composición</dt><dd>{data.tipo_composicion || "Según rama"}</dd></div>
-            <div><dt>Estado</dt><dd>{data.estado}</dd></div>
-            <div><dt>Cupo máximo</dt><dd>{data.cupo_maximo ?? "Sin límite"}</dd></div>
+          <header className={styles.infoHeader}>
+            <span className={styles.infoHeaderIcon} aria-hidden="true"><FiSliders /></span>
+            <h2 id="unit-information-title">Información de la unidad</h2>
+          </header>
+          <dl className={styles.infoList}>
+            <div className={styles.infoRow}>
+              <dt className={styles.infoLabel}>
+                <span className={styles.infoIcon} aria-hidden="true"><FiFlag /></span>
+                <span>Grupo</span>
+              </dt>
+              <dd className={styles.infoValue}>{data.grupo_nombre}</dd>
+            </div>
+            <div className={styles.infoRow}>
+              <dt className={styles.infoLabel}>
+                <span className={styles.infoIcon} aria-hidden="true"><FiGitBranch /></span>
+                <span>Rama</span>
+              </dt>
+              <dd className={styles.infoValue}>{data.rama_nombre}</dd>
+            </div>
+            <div className={styles.infoRow}>
+              <dt className={styles.infoLabel}>
+                <span className={styles.infoIcon} aria-hidden="true"><FiLayers /></span>
+                <span>Composición</span>
+              </dt>
+              <dd className={styles.infoValue}>{formatComposicion(data.tipo_composicion)}</dd>
+            </div>
+            <div className={styles.infoRow}>
+              <dt className={styles.infoLabel}>
+                <span className={styles.infoIcon} aria-hidden="true"><FiCheckCircle /></span>
+                <span>Estado</span>
+              </dt>
+              <dd className={styles.infoValue}>
+                <span className={`${styles.statusBadge} ${statusClass}`}>
+                  <span className={styles.statusDot} aria-hidden="true" />
+                  {formatEstado(data.estado)}
+                </span>
+              </dd>
+            </div>
+            <div className={styles.infoRow}>
+              <dt className={styles.infoLabel}>
+                <span className={styles.infoIcon} aria-hidden="true"><FiUsers /></span>
+                <span>Cupo máximo</span>
+              </dt>
+              <dd className={styles.infoValue}>{formatCupo(data.cupo_maximo)}</dd>
+            </div>
           </dl>
         </section> : null}
         {currentSection === "subgrupos" ? <SubgroupsSection unidadId={data.id} canManageMemberships={Boolean(permissions?.can_manage_memberships)} /> : null}

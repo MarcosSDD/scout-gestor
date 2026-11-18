@@ -238,7 +238,7 @@ No incluye login social, divisor “or”, “recordarme” ni recuperación de 
 ### Recetas propuestas
 
 - **Listado:** título + acción autorizada → filtros → resultados → paginación. Mantener búsqueda/estado cerca de los resultados. Bajo `991.98px`, `FilterForm` presenta los filtros dentro de un disclosure inicialmente cerrado; al aplicar, vuelve a cerrarse y conserva el foco en su control.
-- **Ficha:** encabezado de identidad → resumen → secciones de detalle → acciones contextuales.
+- **Ficha:** encabezado de identidad → resumen → secciones de detalle → acciones contextuales. La sección “Información” sigue la receta **Ficha — Información** de 8.2.
 - **Formulario:** título e instrucciones → grupos de campos → resumen de errores si procede → cancelar/guardar. Dos columnas solo cuando el contenido lo permita.
 - **Acceso/sesión:** portada de marca + card de login; no convertirlo en una landing comercial ni añadir proveedores sociales sin contrato funcional.
 - **Tablas extensas:** scroll horizontal localizado con nombre accesible o representación en cards que conserve encabezados; no scroll horizontal de toda la página.
@@ -402,6 +402,57 @@ predeterminada del componente.
   y las secciones admiten foco y margen frente a la cabecera fija.
 - Cada sección comunica carga, error o ausencia de datos de forma explícita. Las operaciones
   sobre subgrupos, integrantes y adultos permanecen junto al recurso que afectan.
+- La sección Información usa `<dl>` y nunca muestra códigos crudos de API: `tipo_composicion`
+  y `estado` se traducen con los mapas de `frontend/src/features/unidades/unitLabels.ts`
+  (`MIXTA` → “Mixta”, `SOLO_HOMBRES` → “Solo hombres”, `ACTIVA` → “Activa”). Cualquier código
+  nuevo cae en un humanizador que quita guiones bajos y aplica sentence case.
+  `cupo_maximo` se presenta como “N personas” o “Sin límite”.
+
+#### Ficha — Información (receta)
+
+Patrón para la sección “Información” de una ficha (implementado en
+`UnidadDetailPage.tsx` + `UnidadDetailPage.module.css`). Reutilizable en futuras fichas sin
+extraer todavía un componente compartido.
+
+```text
+[chip 40] Información de la unidad            ← encabezado
+┌──────────────────────────────────────────┐
+│ [36]  Grupo            Grupo Mapu        │  ← fila con borde
+│ [36]  Rama             Lobatos           │
+│ [36]  Composición      Mixta             │
+│ [36]  Estado           (●) Activa        │
+│ [36]  Cupo máximo      30 personas       │
+└──────────────────────────────────────────┘
+```
+
+- **Encabezado:** chip de 40×40 px, radio 12 px, fondo `--color-soft-bg` e icono de 20 px en
+  `--color-primary-dark`; `h2` en Montserrat 600, `1.125rem`. No usar `shell-panel-caption`
+  uppercase como rótulo principal de una ficha.
+- **Filas:** `<dl>` semántico; cada dato es un `<div>` con `dt` (icono + etiqueta) y `dd`.
+  Borde de 1 px `--color-border`, radio 14 px, `min-height: 58px`, padding `10px 14px`,
+  separación de 10 px y fondo de superficie.
+- **Iconos:** `react-icons/fi` de 18–20 px dentro de un chip de 36×36 px (radio 10 px,
+  `--color-soft-bg`, `--color-primary-dark`), decorativos con `aria-hidden`. Un icono
+  distintivo por campo; no repetir el mismo icono para datos distintos.
+- **Etiqueta (`dt`):** Roboto `0.8125rem`/500, `#56615b`, sentence case, sin `uppercase` ni
+  `letter-spacing`.
+- **Valor (`dd`):** Montserrat 600 `0.95rem`, `#172019`, alineado a la derecha y con
+  `overflow-wrap: anywhere` para nombres largos.
+- **Estados:** pill con punto sólido de 8 px y texto sentence case, nunca solo color.
+  Activa: texto `--color-primary-dark`, fondo `--color-soft-bg`, punto `--color-success`.
+  Inactiva: texto `--color-danger`, fondo rojo suave. Un valor desconocido usa un tono
+  neutro en lugar de fingir un estado.
+- **Normalización obligatoria:** los enums de API se traducen antes de renderizar. Nada de
+  `MIXTA`, `ACTIVA` ni guiones bajos visibles. El fallback humaniza el código
+  (`SOLO_OTROS` → “Solo otros”); los valores numéricos llevan unidad legible
+  (`30 personas`, `null` → “Sin límite”).
+- **Accesibilidad:** se conservan `id` + `aria-labelledby` en la sección, `tabIndex={-1}`
+  para el foco por hash, orden de lectura etiqueta → valor y contraste AA en etiquetas y
+  valores.
+- **Responsive:** bajo `575.98px` cada fila pasa a una columna con el valor debajo de la
+  etiqueta, alineado a la izquierda; los iconos permanecen junto a su etiqueta.
+- No reutilizar el estilo `.detail-list` de `index.css` (tiles con captions uppercase) para
+  fichas nuevas: representa otra generación visual.
 
 ### 8.3 Formularios
 

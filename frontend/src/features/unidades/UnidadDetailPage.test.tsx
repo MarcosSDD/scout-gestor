@@ -26,6 +26,41 @@ describe("UnidadDetailPage", () => {
     vi.mocked(getAdultoUnidadRoles).mockResolvedValue({ success: true, message: "OK", data: [], meta: { count: 0, next: null, previous: null } });
   });
 
+  it("renders readable information values with a status pill", async () => {
+    renderWithQueryClient(<MemoryRouter initialEntries={["/app/unidades/7#informacion"]}><Routes>
+      <Route path="/app/unidades/:unidadId" element={<UnidadDetailPage />} />
+    </Routes></MemoryRouter>);
+
+    expect(await screen.findByRole("heading", { name: "Información de la unidad" })).toBeInTheDocument();
+    expect(screen.getByText("Grupo Mapu")).toBeInTheDocument();
+    expect(screen.getByText("Lobatos")).toBeInTheDocument();
+    expect(screen.getByText("Mixta")).toBeInTheDocument();
+    expect(screen.getByText("Activa")).toBeInTheDocument();
+    expect(screen.getByText("30 personas")).toBeInTheDocument();
+    expect(screen.queryByText(/_/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/^(MIXTA|ACTIVA)$/)).not.toBeInTheDocument();
+  });
+
+  it("shows an unlimited capacity when the unit has no maximum", async () => {
+    vi.mocked(getUnidad).mockResolvedValue({
+      success: true, message: "OK", data: {
+        id: 7, grupo: 1, grupo_nombre: "Grupo Mapu", rama: 2, rama_nombre: "Lobatos",
+        nombre: "Manada Amanecer", tipo_composicion: "SOLO_MUJERES", estado: "INACTIVA", cupo_maximo: null,
+      }, meta: {
+        summary: { beneficiarios_activos: 18, subgrupos: 3, adultos_asignados: 2 },
+        permissions: { can_edit: true, can_create_subgroup: false, can_manage_memberships: false, can_manage_adult_assignments: true },
+      },
+    });
+
+    renderWithQueryClient(<MemoryRouter initialEntries={["/app/unidades/7#informacion"]}><Routes>
+      <Route path="/app/unidades/:unidadId" element={<UnidadDetailPage />} />
+    </Routes></MemoryRouter>);
+
+    expect(await screen.findByText("Sin límite")).toBeInTheDocument();
+    expect(screen.getByText("Solo mujeres")).toBeInTheDocument();
+    expect(screen.getByText("Inactiva")).toBeInTheDocument();
+  });
+
   it("uses the unit summary, branch appearance, scoped actions and section routes", async () => {
     renderWithQueryClient(<MemoryRouter initialEntries={["/app/unidades/7#subgrupos"]}><Routes>
       <Route path="/app/unidades/:unidadId" element={<UnidadDetailPage />} />
