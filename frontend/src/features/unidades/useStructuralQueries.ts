@@ -15,6 +15,7 @@ import {
   getBeneficiarioOptions,
   getGrupoOptions,
   getMembresiaDestinoOptions,
+  getOpcionesAsignacionAdulto,
   getSubgrupo,
   getSubgrupoMiembro,
   getSubgrupoMiembros,
@@ -77,12 +78,23 @@ export const useMiembroQuery = (id: number) =>
   });
 export const useAdultoRolesQuery = (params: {
   unidad_id?: number;
+  adulto_id?: number;
   page?: number;
 }) =>
   useQuery({
     queryKey: unidadesQueryKeys.adultos(params),
     placeholderData: keepPreviousData,
     queryFn: safe(() => getAdultoUnidadRoles(params)),
+  });
+/** Destinations for a new assignment, already scoped and filtered by the backend. */
+export const useAdultoAsignacionOpcionesQuery = (adultoId: number) =>
+  useQuery({
+    queryKey: unidadesQueryKeys.options("asignaciones-adulto", {
+      adulto_id: adultoId,
+    }),
+    enabled: adultoId > 0,
+    retry,
+    queryFn: safe(() => getOpcionesAsignacionAdulto(adultoId)),
   });
 export const useAdultoRolQuery = (id: number) =>
   useQuery({

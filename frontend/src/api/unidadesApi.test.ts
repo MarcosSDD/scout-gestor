@@ -1,7 +1,9 @@
 import { httpClient } from "./httpClient";
 import {
+  getAdultoUnidadRoles,
   getBeneficiarioOptions,
   getMembresiaDestinoOptions,
+  getOpcionesAsignacionAdulto,
   getUnidadOptions,
   getUnidades,
   getAdultoAltaUnidadOptions,
@@ -103,5 +105,20 @@ describe("unidadesApi", () => {
       { params: {} },
     );
     expect(result.data[0]?.roles_permitidos).toEqual(["ASISTENTE", "COLABORADOR"]);
+  });
+
+  it("filters adult assignments and requests adult-scoped destinations", async () => {
+    vi.mocked(httpClient.get).mockResolvedValue({
+      data: { success: true, message: "OK", data: [] },
+    });
+    await getAdultoUnidadRoles({ adulto_id: 7 });
+    await getOpcionesAsignacionAdulto(7);
+    expect(httpClient.get).toHaveBeenCalledWith("/unidades/adultos-roles/", {
+      params: { adulto_id: 7 },
+    });
+    expect(httpClient.get).toHaveBeenCalledWith(
+      "/unidades/opciones/asignaciones-adulto/",
+      { params: { adulto_id: 7 } },
+    );
   });
 });

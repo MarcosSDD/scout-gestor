@@ -8,6 +8,7 @@ import {
   applyAltaServerErrors,
   applyBeneficiarioEdicionServerErrors,
   applyApoderadoEdicionServerErrors,
+  AdultoFormPage,
   ApoderadoFormPage,
   BeneficiarioFormPage,
   NuevoBeneficiarioPage,
@@ -17,6 +18,7 @@ import {
   useBeneficiarioAltaUnidadesQuery,
   useBeneficiarioEdicionQuery,
   useApoderadoEdicionQuery,
+  useAdultoDetailQuery,
   usePersonaDetailQuery,
 } from "./usePersonasQueries";
 
@@ -33,6 +35,10 @@ const beneficiarioEdicionMutation = vi.hoisted(() => ({
   isPending: false,
 }));
 const apoderadoEdicionMutation = vi.hoisted(() => ({
+  mutateAsync: vi.fn().mockResolvedValue({}),
+  isPending: false,
+}));
+const adultoMutation = vi.hoisted(() => ({
   mutateAsync: vi.fn().mockResolvedValue({}),
   isPending: false,
 }));
@@ -54,6 +60,7 @@ vi.mock("./usePersonasMutations", () => ({
   useRamasQuery: vi.fn(),
   useUnidadesSeleccionQuery: vi.fn(),
   useBeneficiarioAltaMutation: vi.fn(() => altaMutation),
+  useAdultoMutation: vi.fn(() => adultoMutation),
 }));
 
 const auth = {
@@ -83,6 +90,7 @@ describe("PersonaFormPage", () => {
     altaMutation.mutateAsync.mockResolvedValue({ data: { beneficiario: { id: 77 } } });
     beneficiarioEdicionMutation.mutateAsync.mockResolvedValue({});
     apoderadoEdicionMutation.mutateAsync.mockResolvedValue({});
+    adultoMutation.mutateAsync.mockResolvedValue({});
     vi.mocked(useBeneficiarioAltaUnidadesQuery).mockReturnValue({
       isLoading: false,
       isError: false,
@@ -117,6 +125,61 @@ describe("PersonaFormPage", () => {
     );
     expect(screen.getByLabelText("Correo")).toBeInTheDocument();
     expect(screen.queryByLabelText("Estado")).not.toBeInTheDocument();
+  });
+
+  it("acepta un returnTo interno al abrir la edición desde otra ficha", () => {
+    vi.mocked(usePersonaDetailQuery).mockReturnValue({
+      isLoading: false,
+      isError: false,
+      data: {
+        data: { id: 42, email: "" },
+        meta: { permissions: { can_edit: true } },
+      },
+    } as ReturnType<typeof usePersonaDetailQuery>);
+    const router = createMemoryRouter(
+      [{ path: "/app/personas/:personaId/editar", element: <PersonaFormPage /> }],
+      {
+        initialEntries: [
+          "/app/personas/42/editar?returnTo=/app/personas/adultos/7",
+        ],
+      },
+    );
+    renderWithQueryClient(
+      <AuthContext value={auth}>
+        <RouterProvider router={router} />
+      </AuthContext>,
+    );
+    expect(screen.getByRole("link", { name: "Volver" })).toHaveAttribute(
+      "href",
+      "/app/personas/adultos/7",
+    );
+  });
+
+  it("descarta un returnTo externo y vuelve dentro de la aplicación", () => {
+    vi.mocked(usePersonaDetailQuery).mockReturnValue({
+      isLoading: false,
+      isError: false,
+      data: {
+        data: { id: 42, email: "" },
+        meta: { permissions: { can_edit: true } },
+      },
+    } as ReturnType<typeof usePersonaDetailQuery>);
+    const router = createMemoryRouter(
+      [{ path: "/app/personas/:personaId/editar", element: <PersonaFormPage /> }],
+      {
+        initialEntries: [
+          "/app/personas/42/editar?returnTo=https://evil.example/steal",
+        ],
+      },
+    );
+    renderWithQueryClient(
+      <AuthContext value={auth}>
+        <RouterProvider router={router} />
+      </AuthContext>,
+    );
+    const back = screen.getByRole("link", { name: "Volver" });
+    expect(back).not.toHaveAttribute("href", "https://evil.example/steal");
+    expect(back.getAttribute("href")).not.toContain("evil.example");
   });
 
   it("muestra solo las categorías permitidas y nunca envía estado", async () => {
@@ -383,5 +446,76 @@ describe("PersonaFormPage", () => {
     expect(setError).toHaveBeenCalledWith("relaciones.0.fecha_autorizacion", {
       type: "server", message: "Fecha obligatoria",
     });
+  });
+
+  it("ofrece solo los perfiles editables y guarda el perfil elegido", async () => {
+    const user = userEvent.setup();
+    vi.mocked(useAdultoDetailQuery).mockReturnValue({
+      isLoading: false,
+      isError: false,
+      data: {
+        data: { id: 9, persona: { id: 42 }, rol_principal: "GUIADORA" },
+        meta: {
+          permissions: { can_edit: true },
+          roles_editables: ["DIRIGENTE", "GUIADORA", "COLABORADOR"],
+        },
+      },
+    } as ReturnType<typeof useAdultoDetailQuery>);
+    const router = createMemoryRouter(
+      [
+        {
+          path: "/app/personas/adultos/:adultoId/editar",
+          element: <AdultoFormPage />,
+        },
+        { path: "/app/personas/adultos/:adultoId", element: <p>Ficha del adulto</p> },
+      ],
+      { initialEntries: ["/app/personas/adultos/9/editar"] },
+    );
+    renderWithQueryClient(<RouterProvider router={router} />);
+
+    const select = screen.getByLabelText("Rol principal") as HTMLSelectElement;
+    expect([...select.options].map((option) => option.value)).toEqual([
+      "DIRIGENTE",
+      "GUIADORA",
+      "COLABORADOR",
+    ]);
+    expect(select.value).toBe("GUIADORA");
+    await user.selectOptions(select, "COLABORADOR");
+    await user.click(screen.getByRole("button", { name: "Guardar cambios" }));
+
+    await vi.waitFor(() =>
+      expect(adultoMutation.mutateAsync).toHaveBeenCalledWith({
+        rol_principal: "COLABORADOR",
+      }),
+    );
+    await screen.findByText("Ficha del adulto");
+  });
+
+  it("deniega la edición cuando el backend no expone perfiles editables", () => {
+    vi.mocked(useAdultoDetailQuery).mockReturnValue({
+      isLoading: false,
+      isError: false,
+      data: {
+        data: { id: 9, persona: { id: 42 }, rol_principal: "GUIADORA" },
+        meta: { permissions: { can_edit: true }, roles_editables: [] },
+      },
+    } as never);
+    const router = createMemoryRouter(
+      [
+        {
+          path: "/app/personas/adultos/:adultoId/editar",
+          element: <AdultoFormPage />,
+        },
+      ],
+      { initialEntries: ["/app/personas/adultos/9/editar"] },
+    );
+    renderWithQueryClient(<RouterProvider router={router} />);
+
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "El backend no permite editar esta ficha.",
+    );
+    expect(
+      screen.queryByRole("button", { name: "Guardar cambios" }),
+    ).not.toBeInTheDocument();
   });
 });

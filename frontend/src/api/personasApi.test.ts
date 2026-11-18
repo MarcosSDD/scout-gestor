@@ -1,5 +1,6 @@
 import { httpClient } from "./httpClient";
 import {
+  getAdulto,
   getAdultos,
   getApoderados,
   getBeneficiarios,
@@ -182,6 +183,28 @@ describe("personasApi", () => {
     expect(httpClient.patch).toHaveBeenCalledWith("/personas/adultos/9/", {
       rol_principal: "GUIADORA",
     });
+  });
+
+  it("conserva los roles editables como meta hermana de los permisos", async () => {
+    vi.mocked(httpClient.get).mockResolvedValue({
+      data: {
+        success: true,
+        message: "OK",
+        data: { id: 9, persona: { id: 42 } },
+        meta: {
+          permissions: { can_edit: true },
+          roles_editables: ["DIRIGENTE", "GUIADORA", "COLABORADOR"],
+        },
+      },
+    });
+    const result = await getAdulto(9);
+    expect(httpClient.get).toHaveBeenCalledWith("/personas/adultos/9/");
+    expect(result.meta?.roles_editables).toEqual([
+      "DIRIGENTE",
+      "GUIADORA",
+      "COLABORADOR",
+    ]);
+    expect(result.meta?.permissions).toEqual({ can_edit: true });
   });
 
   it("usa FormData para una foto seleccionada", async () => {    vi.mocked(httpClient.patch).mockResolvedValue({

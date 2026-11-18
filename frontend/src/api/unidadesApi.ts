@@ -115,6 +115,7 @@ export type OptionParams = {
   rama_id?: number;
   miembro_id?: number;
   subgrupo_id?: number;
+  adulto_id?: number;
 };
 type List<T> = ApiSuccess<T[], PaginatedMeta>;
 
@@ -226,7 +227,7 @@ export async function reassignSubgrupoMiembro(id: number, subgrupo: number) {
   return data;
 }
 export async function getAdultoUnidadRoles(
-  params: { unidad_id?: number; page?: number } = {},
+  params: { unidad_id?: number; adulto_id?: number; page?: number } = {},
 ): Promise<List<AdultoUnidadRol>> {
   const { data } = await httpClient.get<List<AdultoUnidadRol>>(
     "/unidades/adultos-roles/",
@@ -277,6 +278,12 @@ export const getBeneficiarioAltaUnidadOptions = () =>
 /** Units the current actor may use for the composed adult alta. */
 export const getAdultoAltaUnidadOptions = () =>
   options<OpcionAltaAdultoUnidad>("/unidades/opciones/altas-adulto/", {});
+/** Active units where the actor may add an assignment for this already-known adult. */
+export const getOpcionesAsignacionAdulto = (adultoId: number) =>
+  options<OpcionAltaAdultoUnidad>(
+    "/unidades/opciones/asignaciones-adulto/",
+    { adulto_id: adultoId },
+  );
 export const getBeneficiarioOptions = (params: OptionParams) =>
   options("/unidades/opciones/beneficiarios/", params);
 export const getAdultoOptions = (params: OptionParams) =>

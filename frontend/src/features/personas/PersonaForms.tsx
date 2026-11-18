@@ -1,7 +1,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useEffect, useState, type ReactNode } from "react";
 import { useForm, useWatch, type UseFormSetError } from "react-hook-form";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { toast } from "react-toastify";
 import { toApiError } from "../../api/errors";
 import { BackLink } from "../ui/BackLink";
@@ -12,6 +12,7 @@ import { FormField } from "../forms/FormField";
 import { FormFileInput } from "../forms/FormFileInput";
 import { FormSelect } from "../forms/FormSelect";
 import { useUnsavedChanges } from "../forms/useUnsavedChanges";
+import { allowDirtyNavigation } from "../forms/useDirtyNavigationGuard";
 import { useAuth } from "../auth/useAuth";
 import {
   asignacionSchema,
@@ -53,6 +54,9 @@ import { useBeneficiarioAltaUnidadesQuery } from "./usePersonasQueries";
 
 const idFromParam = (value?: string) =>
   Number.isInteger(Number(value)) && Number(value) > 0 ? Number(value) : 0;
+/** Only same-app destinations are accepted from the query string. */
+const safeReturnTo = (value: string | null) =>
+  value && value.startsWith("/app/") ? value : null;
 const errorsForSummary = (
   errors: Record<string, { message?: string }>,
   global: string[],
@@ -118,9 +122,12 @@ function QueryFormState({
 export function PersonaFormPage() {
   const routePersonaId = idFromParam(useParams().personaId);
   const { user } = useAuth();
+  const [searchParams] = useSearchParams();
   const personaId = routePersonaId || user?.persona_id || 0;
   const isOwnProfile = !routePersonaId;
-  const returnTo = isOwnProfile ? "/app/perfil" : "..";
+  const returnTo =
+    safeReturnTo(searchParams.get("returnTo")) ??
+    (isOwnProfile ? "/app/perfil" : "..");
   const query = usePersonaDetailQuery(personaId);
   const mutation = usePersonaMutation(personaId);
   const navigate = useNavigate();
@@ -962,8 +969,17 @@ export function AsignacionFormPage() {
   );
 }
 
+const rolPrincipalLabels: Record<string, string> = {
+  DIRIGENTE: "Dirigente",
+  GUIADORA: "Guiadora",
+  RESP_GRUPO: "Responsable de grupo",
+  APODERADO: "Apoderado",
+  COLABORADOR: "Colaborador",
+};
+
 export function AdultoFormPage() {
   const id = idFromParam(useParams().adultoId);
+  const returnTo = `/app/personas/adultos/${id}`;
   const query = useAdultoDetailQuery(id);
   const mutation = useAdultoMutation(id);
   const navigate = useNavigate();
@@ -972,30 +988,40 @@ export function AdultoFormPage() {
     resolver: zodResolver(adultoEdicionSchema),
     defaultValues: { rol_principal: "DIRIGENTE" },
   });
+  const editableRoles = query.data?.meta?.roles_editables ?? [];
   useEffect(() => {
     const role = query.data?.data?.rol_principal;
-    if (
-      role &&
-      ["DIRIGENTE", "GUIADORA", "RESP_GRUPO", "APODERADO", "COLABORADOR"].includes(role)
-    )
-      form.reset({ rol_principal: role as AdultoEdicionFormValues["rol_principal"] });
+    const allowed = query.data?.meta?.roles_editables ?? [];
+    if (!allowed.length) return;
+    // Keep the current profile when it is still assignable; otherwise fall
+    // back to the first role the backend authorizes.
+    form.reset({
+      rol_principal: (role && allowed.includes(role)
+        ? role
+        : allowed[0]) as AdultoEdicionFormValues["rol_principal"],
+    });
   }, [form, query.data]);
   useUnsavedChanges(form.formState.isDirty);
   if (query.isLoading || query.isError)
     return <QueryFormState title="Editar adulto" isLoading={query.isLoading}
-      error={query.isError ? query.error : null} returnTo={`/app/personas/adultos/${id}`} />;
-  if (!query.data?.data || query.data.meta?.permissions?.can_edit !== true)
-    return <FormPage title="Editar adulto" returnTo={`/app/personas/adultos/${id}`}>
+      error={query.isError ? query.error : null} returnTo={returnTo} />;
+  if (
+    !query.data?.data ||
+    query.data.meta?.permissions?.can_edit !== true ||
+    !editableRoles.length
+  )
+    return <FormPage title="Editar adulto" returnTo={returnTo}>
       <p role="alert">El backend no permite editar esta ficha.</p>
     </FormPage>;
   return (
-    <FormPage title="Editar adulto" returnTo={`/app/personas/adultos/${id}`}>
+    <FormPage title="Editar adulto" returnTo={returnTo}>
       <form className="domain-form" noValidate onSubmit={form.handleSubmit(async (values) => {
         setGlobalErrors([]);
         try {
           await mutation.mutateAsync(values);
           toast.success("Adulto actualizado.");
-          navigate("..");
+          allowDirtyNavigation();
+          navigate(returnTo);
         } catch (error) {
           const apiError = toApiError(error);
           setGlobalErrors(applyDrfErrors(apiError.error.details, form.setError, ["rol_principal"]));
@@ -1003,16 +1029,19 @@ export function AdultoFormPage() {
       })}>
         <FormErrorSummary errors={errorsForSummary(form.formState.errors, globalErrors)} />
         <fieldset><legend>Perfil adulto</legend><div className="form-grid">
-          <FormSelect label="Rol principal" options={[
-            { value: "DIRIGENTE", label: "Dirigente" },
-            { value: "GUIADORA", label: "Guiadora" },
-            { value: "RESP_GRUPO", label: "Responsable de grupo" },
-            { value: "APODERADO", label: "Apoderado" },
-            { value: "COLABORADOR", label: "Colaborador" },
-          ]} {...form.register("rol_principal")} error={form.formState.errors.rol_principal?.message} />
+          <FormSelect
+            label="Rol principal"
+            options={editableRoles.map((role) => ({
+              value: role,
+              label: rolPrincipalLabels[role] ?? role,
+            }))}
+            {...form.register("rol_principal")}
+            error={form.formState.errors.rol_principal?.message}
+            hint="Solo se ofrecen los perfiles autorizados para tu alcance."
+          />
         </div></fieldset>
         <FormActions isSubmitting={mutation.isPending} submitLabel="Guardar cambios">
-          <Link className="secondary-link" to="..">Cancelar</Link>
+          <Link className="secondary-link" to={returnTo}>Cancelar</Link>
         </FormActions>
       </form>
     </FormPage>

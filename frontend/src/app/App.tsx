@@ -41,6 +41,7 @@ import {
 import { BeneficiarioApoderadoExistentePage } from "../features/personas/BeneficiarioApoderadoExistentePage";
 import { ApoderadoAltaPage } from "../features/personas/ApoderadoAltaPage";
 import { AdultoAltaPage } from "../features/personas/AdultoAltaPage";
+import { AdultoAsignacionPage } from "../features/personas/AdultoAsignacionPage";
 import {
   ProgresionFormPage,
   ProgresionesPage,
@@ -269,6 +270,10 @@ function App() {
         <Route
           path="adultos/:adultoId/certificado"
           element={<CertificadoFormPage />}
+        />
+        <Route
+          path="adultos/:adultoId/asignaciones/nueva"
+          element={<AdultoAsignacionPage />}
         />
         <Route path="beneficiarios" element={<BeneficiariosPage />} />
         <Route path="beneficiarios/nuevo" element={<NuevoBeneficiarioPage />} />

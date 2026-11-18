@@ -188,6 +188,15 @@ export const asignacionSchema = z.object({
   unidad: z.number().int().positive("Selecciona una unidad."),
   rama_actual: z.number().int().positive("Selecciona una rama."),
 });
+/** Flat contract for adding an assignment to an already-known adult. */
+export const asignacionAdultoSchema = z
+  .object({
+    unidad: z.number().int().positive("Selecciona una unidad."),
+    rol: z.enum(["RESPONSABLE", "ASISTENTE", "COLABORADOR"], {
+      message: "Selecciona un cargo.",
+    }),
+  })
+  .strict();
 export const certificadoSchema = z.object({
   certificado_vigencia_hasta: z.string().min(1, "Indica la vigencia."),
   certificado_inhabilidades: z
@@ -258,6 +267,7 @@ export type BeneficiarioAltaFormValues = z.output<typeof beneficiarioAltaSchema>
 export type BeneficiarioExistenteAltaFormValues = z.output<typeof beneficiarioExistenteAltaSchema>;
 export type ApoderadoAltaFormValues = z.output<typeof apoderadoAltaSchema>;
 export type AsignacionFormValues = z.output<typeof asignacionSchema>;
+export type AsignacionAdultoFormValues = z.output<typeof asignacionAdultoSchema>;
 export type CertificadoFormValues = z.output<typeof certificadoSchema>;
 export type AdultoEdicionFormValues = z.output<typeof adultoEdicionSchema>;
 export type AdultoAltaFormValues = z.output<typeof adultoAltaSchema>;

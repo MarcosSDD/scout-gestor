@@ -21,6 +21,10 @@ import {
 } from "./PersonaDetailPages";
 import { AdultosPage, ApoderadosPage, BeneficiariosPage, PersonasPage } from "./PersonasPages";
 import { cardAuth } from "./cardTestAuth";
+import {
+  useAdultoRolQuery,
+  useAdultoRolesQuery,
+} from "../unidades/useStructuralQueries";
 
 function renderWithQueryClient(children: ReactNode) {
   return renderQuery(<AuthContext value={cardAuth}>{children}</AuthContext>);
@@ -90,6 +94,16 @@ function detailRoute(route: string, initialEntry: string, page: ReactNode) {
 describe("PersonasPage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(useAdultoRolesQuery).mockReturnValue({
+      data: { data: [] },
+      isLoading: false,
+      isError: false,
+    } as never);
+    vi.mocked(useAdultoRolQuery).mockReturnValue({
+      data: undefined,
+      isLoading: false,
+      isError: false,
+    } as never);
     vi.mocked(getBeneficiariosAltaApoderado).mockResolvedValue({
       success: true,
       message: "OK",
@@ -403,7 +417,14 @@ describe("PersonasPage", () => {
         certificado_vigente: true,
         certificado_disponible: true,
       },
-      meta: { permissions },
+      meta: {
+        permissions: {
+          ...permissions,
+          can_edit_persona: true,
+          can_manage_adult_assignments: true,
+        },
+        roles_editables: ["DIRIGENTE", "GUIADORA", "COLABORADOR"],
+      },
     });
     vi.mocked(downloadPrivatePhoto).mockResolvedValue({
       url: "blob:adulto",
@@ -420,6 +441,19 @@ describe("PersonasPage", () => {
     expect(
       await screen.findByRole("heading", { name: "Ana María Rojas Soto" }),
     ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Editar persona" })).toHaveAttribute(
+      "href",
+      "/app/personas/42/editar?returnTo=/app/personas/adultos/7",
+    );
+    expect(screen.getByRole("link", { name: "Editar adulto" })).toHaveAttribute(
+      "href",
+      "/app/personas/adultos/7/editar",
+    );
+    expect(screen.getByRole("link", { name: "Asignar a unidad" })).toHaveAttribute(
+      "href",
+      "/app/personas/adultos/7/asignaciones/nueva",
+    );
+    expect(useAdultoRolesQuery).toHaveBeenCalledWith({ adulto_id: 7 });
     expect(screen.getByText("11.111.111-1")).toBeInTheDocument();
     expect(screen.getByText("ana@example.test")).toBeInTheDocument();
     expect(
@@ -429,6 +463,86 @@ describe("PersonasPage", () => {
     expect(
       screen.getByRole("heading", { name: "Asignaciones de unidad" }),
     ).toBeInTheDocument();
+  });
+
+  it("lists assignments from the adulto-scoped endpoint and links authorized cargos", async () => {
+    vi.mocked(getAdulto).mockResolvedValue({
+      success: true,
+      message: "OK",
+      data: { id: 7, persona, rol_principal: "GUIA" },
+      meta: {
+        permissions: { can_edit: false, can_download_certificate: false },
+      },
+    });
+    vi.mocked(useAdultoRolesQuery).mockReturnValue({
+      data: {
+        data: [
+          {
+            id: 31,
+            unidad: 5,
+            unidad_nombre: "Tropa Puma",
+            adulto: 7,
+            adulto_persona_nombre: "Ana María Rojas Soto",
+            rol: "ASISTENTE",
+          },
+        ],
+      },
+      isLoading: false,
+      isError: false,
+    } as never);
+    vi.mocked(useAdultoRolQuery).mockReturnValue({
+      data: { data: { id: 31 }, meta: { permissions: { can_edit_role: true } } },
+      isLoading: false,
+      isError: false,
+    } as never);
+    renderWithQueryClient(
+      detailRoute(
+        "/app/personas/adultos/:adultoId",
+        "/app/personas/adultos/7",
+        <AdultoDetailPage />,
+      ),
+    );
+
+    expect(await screen.findByText("Tropa Puma")).toBeInTheDocument();
+    expect(useAdultoRolesQuery).toHaveBeenCalledWith({ adulto_id: 7 });
+    expect(screen.getByRole("link", { name: "Editar cargo" })).toHaveAttribute(
+      "href",
+      "/app/unidades/adultos/31/editar",
+    );
+  });
+
+  it("fails closed for adult actions and certificates without capabilities", async () => {
+    vi.mocked(getAdulto).mockResolvedValue({
+      success: true,
+      message: "OK",
+      data: { id: 7, persona, rol_principal: "GUIA" },
+      meta: {
+        permissions: {
+          can_edit: false,
+          can_edit_persona: false,
+          can_manage_adult_assignments: false,
+          can_download_certificate: false,
+          can_renew_certificate: false,
+          can_download_photo: false,
+        },
+      },
+    });
+    renderWithQueryClient(
+      detailRoute(
+        "/app/personas/adultos/:adultoId",
+        "/app/personas/adultos/7",
+        <AdultoDetailPage />,
+      ),
+    );
+
+    expect(
+      await screen.findByRole("heading", { name: "Ana María Rojas Soto" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Editar persona" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Editar adulto" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Asignar a unidad" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Descargar certificado" })).not.toBeInTheDocument();
+    expect(downloadPrivatePhoto).not.toHaveBeenCalled();
   });
 
   it("renders the beneficiary profile header with only authorized actions and progression navigation", async () => {

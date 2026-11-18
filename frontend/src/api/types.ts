@@ -26,6 +26,7 @@ export type ApiError = {
 
 export type DetailPermissions = {
   can_edit?: boolean;
+  can_edit_persona?: boolean;
   can_edit_identity?: boolean;
   can_edit_contact?: boolean;
   can_edit_profile_data?: boolean;
@@ -49,4 +50,9 @@ export type DetailPermissions = {
 
 export type DetailMeta = {
   permissions?: DetailPermissions;
+  /**
+   * Adult-profile roles the actor may assign. Kept outside `permissions`
+   * because that contract is strictly boolean.
+   */
+  roles_editables?: string[];
 };

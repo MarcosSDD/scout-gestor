@@ -133,27 +133,35 @@ export function AdultoDetailPage() {
   const query = useAdultoDetailQuery(idFromParam(adultoId));
   const data = query.data?.data;
   const person = data?.persona;
+  const permissions = query.data?.meta?.permissions;
+  const links = data
+    ? [
+        ...(permissions?.can_edit_persona && person
+          ? [
+              {
+                to: `/app/personas/${person.id}/editar?returnTo=/app/personas/adultos/${data.id}`,
+                label: "Editar persona",
+              },
+            ]
+          : []),
+        ...(permissions?.can_edit
+          ? [{ to: "editar", label: "Editar adulto" }]
+          : []),
+        ...(permissions?.can_manage_adult_assignments
+          ? [{ to: "asignaciones/nueva", label: "Asignar a unidad" }]
+          : []),
+        ...(permissions?.can_renew_certificate
+          ? [{ to: "certificado", label: "Renovar certificado" }]
+          : []),
+      ]
+    : [];
   return (
     <>
-      {data &&
-      (query.data?.meta?.permissions?.can_edit ||
-        query.data?.meta?.permissions?.can_renew_certificate ||
-        query.data?.meta?.permissions?.can_download_certificate) ? (
+      {links.length || permissions?.can_download_certificate ? (
         <DetailActions
-          links={
-            [
-              ...(query.data.meta.permissions?.can_edit
-                ? [{ to: "editar", label: "Editar adulto" }]
-                : []),
-              ...(query.data.meta.permissions?.can_renew_certificate
-                ? [{ to: "certificado", label: "Renovar certificado" }]
-                : []),
-            ]
-          }
+          links={links}
           certificateId={
-            query.data.meta.permissions?.can_download_certificate
-              ? data.id
-              : undefined
+            permissions?.can_download_certificate ? data?.id : undefined
           }
         />
       ) : null}
@@ -176,7 +184,7 @@ export function AdultoDetailPage() {
         personaId={person?.id}
         photoAvailable={person?.foto_disponible}
         photoVersion={person?.updated_at}
-        permissions={query.data?.meta?.permissions}
+        permissions={permissions}
       />
       {data ? <AdultAssignments adultoId={data.id} /> : null}
     </>
@@ -184,15 +192,13 @@ export function AdultoDetailPage() {
 }
 
 /**
- * The current API exposes assignments as an authorized collection. Filtering
- * happens after that scoped response, so no unscoped adult data is requested.
+ * The API filters assignments by `adulto_id` inside the actor's authorized
+ * scope, so no client-side filtering (and no extra adult data) is involved.
  * Per-assignment metadata remains the source of truth for edit links.
  */
 function AdultAssignments({ adultoId }: { adultoId: number }) {
-  const assignments = useAdultoRolesQuery({});
-  const items = (assignments.data?.data ?? []).filter(
-    (assignment) => assignment.adulto === adultoId,
-  );
+  const assignments = useAdultoRolesQuery({ adulto_id: adultoId });
+  const items = assignments.data?.data ?? [];
   return (
     <section className="home-feed detail-page" aria-labelledby="adult-assignments-title">
       <article className="home-card detail-card">
