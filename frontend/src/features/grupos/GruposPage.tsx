@@ -1,9 +1,10 @@
-import { useMemo, type FormEvent } from "react";
+import { useMemo } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 
 import type { GruposQueryParams } from "../../api/gruposApi";
 import { GrupoStateCard } from "./GrupoStateCard";
 import { useGruposQuery } from "./useGruposQueries";
+import { FilterForm, type ListFilter } from "../data-list/FilterForm";
 
 const ESTADOS = ["ACTIVO", "OBSERVACION", "SUSPENDIDO", "DISUELTO"];
 
@@ -23,19 +24,24 @@ export function GruposPage() {
   const grupos = gruposQuery.data?.data ?? [];
   const meta = gruposQuery.data?.meta;
 
-  function updateFilters(form: HTMLFormElement) {
-    const formData = new FormData(form);
+  const filters: ListFilter[] = [
+    { name: "search", label: "Buscar grupo", type: "search", placeholder: "Nombre oficial" },
+    {
+      name: "estado_vigencia",
+      label: "Estado de vigencia",
+      type: "select",
+      emptyOption: "Todos los estados",
+      options: ESTADOS.map((estado) => ({ value: estado, label: estado })),
+    },
+  ];
+
+  function updateFilters(formData: FormData) {
     const next = new URLSearchParams();
     const search = String(formData.get("search") ?? "").trim();
     const estado = String(formData.get("estado_vigencia") ?? "").trim();
     if (search) next.set("search", search);
     if (estado) next.set("estado_vigencia", estado);
     setSearchParams(next);
-  }
-
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    updateFilters(event.currentTarget);
   }
 
   function goToPage(page: number) {
@@ -79,38 +85,12 @@ export function GruposPage() {
         </span>
       </article>
 
-      <form
-        className="home-card grupos-filters"
-        onSubmit={handleSubmit}
-        aria-label="Filtros de grupos"
-      >
-        <label>
-          <span>Buscar grupo</span>
-          <input
-            name="search"
-            type="search"
-            defaultValue={params.search ?? ""}
-            placeholder="Nombre oficial"
-          />
-        </label>
-        <label>
-          <span>Estado de vigencia</span>
-          <select
-            name="estado_vigencia"
-            defaultValue={params.estado_vigencia ?? ""}
-          >
-            <option value="">Todos los estados</option>
-            {ESTADOS.map((estado) => (
-              <option key={estado} value={estado}>
-                {estado}
-              </option>
-            ))}
-          </select>
-        </label>
-        <button className="primary-button" type="submit">
-          Aplicar filtros
-        </button>
-      </form>
+      <FilterForm
+        label="Filtros de grupos"
+        filters={filters}
+        params={params}
+        onSubmit={updateFilters}
+      />
 
       {grupos.length === 0 ? (
         <GrupoStateCard

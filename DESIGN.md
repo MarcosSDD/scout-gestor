@@ -237,7 +237,7 @@ No incluye login social, divisor “or”, “recordarme” ni recuperación de 
 
 ### Recetas propuestas
 
-- **Listado:** título + acción autorizada → filtros → resultados → paginación. Mantener búsqueda/estado cerca de los resultados.
+- **Listado:** título + acción autorizada → filtros → resultados → paginación. Mantener búsqueda/estado cerca de los resultados. Bajo `991.98px`, `FilterForm` presenta los filtros dentro de un disclosure inicialmente cerrado; al aplicar, vuelve a cerrarse y conserva el foco en su control.
 - **Ficha:** encabezado de identidad → resumen → secciones de detalle → acciones contextuales.
 - **Formulario:** título e instrucciones → grupos de campos → resumen de errores si procede → cancelar/guardar. Dos columnas solo cuando el contenido lo permita.
 - **Acceso/sesión:** portada de marca + card de login; no convertirlo en una landing comercial ni añadir proveedores sociales sin contrato funcional.

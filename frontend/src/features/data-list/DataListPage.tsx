@@ -1,21 +1,12 @@
-import type { ChangeEventHandler, FormEvent, ReactNode } from "react";
+import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 
 import type { ApiError, PaginatedMeta } from "../../api/types";
 import { GrupoStateCard } from "../grupos/GrupoStateCard";
+import { FilterForm, type ListFilter } from "./FilterForm";
 
-export type ListFilter = {
-  name: string;
-  label: string;
-  type?: "search" | "select" | "number";
-  placeholder?: string;
-  options?: Array<{ value: string; label: string }>;
-  value?: string;
-  onChange?: ChangeEventHandler<HTMLSelectElement>;
-  disabled?: boolean;
-  loading?: boolean;
-  emptyOption?: string;
-};
+export type { ListFilter } from "./FilterForm";
+
 export type ListColumn<T> = { label: string; render: (item: T) => ReactNode };
 
 type DataListPageProps<T extends { id: number }> = {
@@ -65,11 +56,6 @@ export function DataListPage<T extends { id: number }>(
   } = props;
   const page = typeof params.page === "number" ? params.page : 1;
 
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    onApplyFilters(new FormData(event.currentTarget));
-  }
-
   if (isLoading)
     return (
       <GrupoStateCard
@@ -106,54 +92,12 @@ export function DataListPage<T extends { id: number }>(
           {heroAction}
         </div>
       </article>
-      <form
-        className="home-card grupos-filters data-list-filters"
-        onSubmit={submit}
-        aria-label={`Filtros de ${title.toLowerCase()}`}
-      >
-        {filters.map((filter) => (
-          <label key={filter.name}>
-            <span>{filter.label}</span>
-            {filter.type === "select" ? (
-              <select
-                name={filter.name}
-                value={filter.value}
-                defaultValue={
-                  filter.value === undefined
-                    ? String(params[filter.name] ?? "")
-                    : undefined
-                }
-                onChange={filter.onChange}
-                disabled={filter.disabled || filter.loading}
-              >
-                <option value="">
-                  {filter.loading
-                    ? `Cargando ${filter.label.toLowerCase()}…`
-                    : (filter.emptyOption ?? "Todos")}
-                </option>
-                {filter.options?.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
-            ) : (
-              <input
-                name={filter.name}
-                type={filter.type ?? "search"}
-                defaultValue={String(params[filter.name] ?? "")}
-                placeholder={
-                  filter.placeholder ??
-                  (filter.type === "number" ? "Identificador" : "Buscar")
-                }
-              />
-            )}
-          </label>
-        ))}
-        <button className="primary-button" type="submit">
-          Aplicar filtros
-        </button>
-      </form>
+      <FilterForm
+        label={`Filtros de ${title.toLowerCase()}`}
+        filters={filters}
+        params={params}
+        onSubmit={onApplyFilters}
+      />
       {items.length === 0 ? (
         <GrupoStateCard
           title={

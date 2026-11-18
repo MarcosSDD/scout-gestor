@@ -53,9 +53,9 @@ export function LoginPage() {
       <section className={styles.card} aria-labelledby="login-title">
         <header className={styles.cardHeader}>
           <p className={styles.cardEyebrow}>Bienvenido</p>
-          {/* <h1 id="login-title" className={styles.title}>
+          <h1 id="login-title" className={styles.title}>
             Ingresa a tu cuenta
-          </h1> */}
+          </h1>
           <p className={styles.subtitle}>
             Usa tu correo y contraseña para continuar.
           </p>
