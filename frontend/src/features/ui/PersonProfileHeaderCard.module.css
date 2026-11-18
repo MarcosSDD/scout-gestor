@@ -31,15 +31,16 @@
 }
 
 .identity {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
   gap: 16px;
-  align-items: start;
   min-height: 104px;
   padding: 0 24px 24px;
 }
 .avatar {
   box-sizing: border-box;
+  flex: 0 0 auto;
   width: 100px;
   height: 100px;
   margin-top: -50px;
@@ -69,7 +70,8 @@
   font-weight: 700;
 }
 .identityText {
-  min-width:100%;
+  flex: 1 1 240px;
+  min-width: 0;
   padding-top: 16px;
 }
 .title {
@@ -91,6 +93,7 @@
 
 .actions {
   display: flex;
+  flex: 1 1 auto;
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: 8px;
@@ -252,8 +255,8 @@
     margin-inline: 12px;
   }
   .identity {
-    grid-template-columns: 1fr;
-    justify-items: center;
+    flex-direction: column;
+    align-items: center;
     padding-inline: 16px;
     text-align: center;
   }
@@ -261,9 +264,13 @@
     margin-top: -50px;
   }
   .identityText {
+    align-self: stretch;
+    flex: 0 1 auto;
     padding-top: 0;
   }
   .actions {
+    width: 100%;
+    flex: 0 1 auto;
     justify-content: center;
     padding-top: 0;
   }
