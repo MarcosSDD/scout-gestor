@@ -222,19 +222,25 @@ No confundir con `sitio`, que tiene referencias de header de 90 px y sidebar de 
 ### Breakpoints actuales y reglas de adaptación
 
 - Hasta **1599.98 px**: el panel derecho sale del flujo visual y puede activarse; el contenido reduce su padding derecho a 32 px.
-- Hasta **1199.98 px**: existen ajustes específicos de login/contenido; no interpretarlo como el único breakpoint global.
-- Hasta **991.98 px**: header del shell de 78 px; sidebar desplegable, backdrop desde 78 px; main con padding `96px 16px 98px`; se oculta panel derecho, aparece footer móvil; formularios y grids principales pasan a una columna.
-- Hasta **767.98 px**: ajustes adicionales de login, títulos y padding.
-- Hasta **575.98 px**: marca de login apilada, opciones de acceso verticales y acciones de diálogo a ancho completo.
+- Hasta **1199.98 px**: la portada y la card de login reducen altura y solapamiento; en el shell, el panel derecho sale del flujo visual y el contenido reduce su padding derecho a 32 px.
+- Hasta **991.98 px**: header del shell de 78 px; sidebar desplegable, backdrop desde 78 px; main con padding `96px 16px 98px`; se oculta panel derecho, aparece footer móvil; formularios y grids principales pasan a una columna; la portada de login se compacta.
+- Hasta **767.98 px**: ajustes adicionales de login, títulos y padding; la card ocupa casi todo el ancho disponible.
+- Hasta **575.98 px**: portada de login más baja, marca y titulares reducidos, card compacta y acciones de diálogo a ancho completo.
 
-La cabecera de login es distinta del shell autenticado: sus alturas no deben intercambiarse. No ocultar información crítica solo por eliminar el panel derecho: ubicar también la información necesaria en el flujo principal.
+La portada de login es distinta del shell autenticado: sus alturas no deben intercambiarse. No ocultar información crítica al compactarla: el formulario, el error y la marca deben permanecer en el flujo principal.
+
+### Acceso actual
+
+`LoginPage` y `LoginForm` usan CSS Modules (`LoginPage.module.css`, `LoginForm.module.css`). La pantalla compone una portada superior con `login-bg.jpg` y degradado verde de marca, y una card blanca superpuesta con el formulario. La portada es decorativa y no sustituye el nombre accesible de la página; el único `h1` es “Ingresa a tu cuenta”.
+
+No incluye login social, divisor “or”, “recordarme” ni recuperación de contraseña mientras no existan contratos funcionales. Las etiquetas de los campos son visibles y el foco, el error y el botón deshabilitado mantienen contraste y estados textuales. La card no usa altura fija: a 320 px y con zoom al 200 % debe fluir debajo de la portada sin solaparse con el formulario.
 
 ### Recetas propuestas
 
 - **Listado:** título + acción autorizada → filtros → resultados → paginación. Mantener búsqueda/estado cerca de los resultados.
 - **Ficha:** encabezado de identidad → resumen → secciones de detalle → acciones contextuales.
 - **Formulario:** título e instrucciones → grupos de campos → resumen de errores si procede → cancelar/guardar. Dos columnas solo cuando el contenido lo permita.
-- **Acceso/sesión:** conservar el patrón actual de acceso; no convertirlo en una landing comercial.
+- **Acceso/sesión:** portada de marca + card de login; no convertirlo en una landing comercial ni añadir proveedores sociales sin contrato funcional.
 - **Tablas extensas:** scroll horizontal localizado con nombre accesible o representación en cards que conserve encabezados; no scroll horizontal de toda la página.
 
 Validar a 320, 375, 768, 992, 1280 y 1600 px, y cerca de cada breakpoint. Comprobar zoom al 200% y reflow equivalente a 320 CSS px; los valores de escritorio son referencias, no permisos para recortar contenido.
@@ -243,7 +249,7 @@ Validar a 320, 375, 768, 992, 1280 y 1600 px, y cerca de cada breakpoint. Compro
 
 ### 8.1 Botones y enlaces de acción
 
-Actual: `.primary-button` mide 60 px de alto, ancho 100%, radio 16 px, texto `.82rem`/600, fondo verde oscuro; hover verde principal y deshabilitado con opacidad `.68`. Es una base usada en acceso y con variantes contextuales, **no la medida obligatoria de todos los botones**.
+Actual: `.primary-button` mide 60 px de alto, ancho 100%, radio 16 px, texto `.82rem`/600, fondo verde oscuro; hover verde principal y deshabilitado con opacidad `.68`. Es una base usada en formularios y acciones, **no la medida obligatoria de todos los botones**. El acceso usa su propio botón de 52 px en `LoginForm.module.css`.
 
 Contrato propuesto para nuevos botones:
 

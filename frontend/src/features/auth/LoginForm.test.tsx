@@ -65,10 +65,22 @@ describe('LoginForm', () => {
     expect(passwordInput).toHaveAttribute('type', 'password')
   })
 
+  it('uses visible labels for its fields', () => {
+    render(<LoginForm onSubmit={vi.fn()} isSubmitting={false} />)
+
+    expect(
+      screen.getByText('Correo electrónico', { selector: 'label' }),
+    ).toBeVisible()
+    expect(screen.getByText('Contraseña', { selector: 'label' })).toBeVisible()
+  })
+
   it('does not present unavailable remember-me or password-reset controls', () => {
     render(<LoginForm onSubmit={vi.fn()} isSubmitting={false} />)
 
     expect(screen.queryByLabelText(/recordarme/i)).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: /olvidaste/i })).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: /google|facebook|apple|github/i }),
+    ).not.toBeInTheDocument()
   })
 })
