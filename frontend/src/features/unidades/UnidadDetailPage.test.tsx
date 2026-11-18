@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { fireEvent, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 
 import { getAdultoUnidadRoles, getSubgrupos, getUnidad } from "../../api/unidadesApi";
@@ -40,6 +40,11 @@ describe("UnidadDetailPage", () => {
     expect(screen.getByRole("link", { name: "Subgrupos" })).toHaveAttribute("aria-current", "location");
     expect(screen.getByRole("link", { name: "Equipo adulto" })).toHaveAttribute("href", "#equipo-adulto");
     expect(await screen.findByText("No hay subgrupos registrados.")).toBeInTheDocument();
+    expect(screen.queryByText("No hay adultos asignados.")).not.toBeInTheDocument();
+    expect(getAdultoUnidadRoles).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("link", { name: "Equipo adulto" }));
     expect(await screen.findByText("No hay adultos asignados.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Equipo adulto" })).toHaveAttribute("aria-current", "location");
+    expect(document.getElementById("equipo-adulto")).toHaveFocus();
   });
 });

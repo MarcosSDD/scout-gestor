@@ -88,7 +88,7 @@ export type BeneficiarioDetail = {
   unidad_nombre?: string | null;
   grupo_nombre?: string | null;
   fecha_ingreso?: string;
-  registros_progresion_recientes?: unknown[];
+  registros_progresion_recientes?: RegistroProgresion[];
 };
 export type AreaDesarrollo = {
   id: number;

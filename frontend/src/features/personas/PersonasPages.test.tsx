@@ -453,16 +453,16 @@ describe("PersonasPage", () => {
       "href",
       "/app/personas/adultos/7/asignaciones/nueva",
     );
-    expect(useAdultoRolesQuery).toHaveBeenCalledWith({ adulto_id: 7 });
+    expect(useAdultoRolesQuery).not.toHaveBeenCalled();
     expect(screen.getByText("11.111.111-1")).toBeInTheDocument();
     expect(screen.getByText("ana@example.test")).toBeInTheDocument();
     expect(
-      await screen.findByAltText("Foto de perfil autorizada"),
+      await screen.findByAltText("Foto de Ana María Rojas Soto"),
     ).toHaveAttribute("src", "blob:adulto");
     expect(downloadPrivatePhoto).toHaveBeenCalledWith(42);
-    expect(
-      screen.getByRole("heading", { name: "Asignaciones de unidad" }),
-    ).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Asignaciones de unidad" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("link", { name: "Asignaciones" }));
+    expect(await screen.findByRole("heading", { name: "Asignaciones de unidad" })).toBeInTheDocument();
   });
 
   it("lists assignments from the adulto-scoped endpoint and links authorized cargos", async () => {
@@ -503,6 +503,9 @@ describe("PersonasPage", () => {
       ),
     );
 
+    await screen.findByRole("heading", { name: "Ana María Rojas Soto" });
+    expect(useAdultoRolesQuery).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("link", { name: "Asignaciones" }));
     expect(await screen.findByText("Tropa Puma")).toBeInTheDocument();
     expect(useAdultoRolesQuery).toHaveBeenCalledWith({ adulto_id: 7 });
     expect(screen.getByRole("link", { name: "Editar cargo" })).toHaveAttribute(
@@ -584,7 +587,11 @@ describe("PersonasPage", () => {
       "href", "/app/personas/beneficiarios/8/editar",
     );
     expect(screen.queryByRole("link", { name: "Asignar unidad" })).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Progresiones" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Progresiones" })).toHaveAttribute("href", "#progresiones");
+    fireEvent.click(screen.getByRole("link", { name: "Progresiones" }));
+    expect(await screen.findByRole("heading", { name: "Progresiones recientes" })).toBeInTheDocument();
+    expect(screen.getByText("No hay registros de progresión disponibles.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Ver todos los registros" })).toHaveAttribute(
       "href", "/app/personas/beneficiarios/8/progresiones",
     );
     await screen.findByAltText("Foto de Ana María Rojas Soto");
@@ -637,7 +644,7 @@ describe("PersonasPage", () => {
     ).toBeInTheDocument();
     expect(screen.getByText("+56912345678")).toBeInTheDocument();
     expect(screen.getByText("TESORERO")).toBeInTheDocument();
-    await screen.findByAltText("Foto de perfil autorizada");
+    await screen.findByAltText("Foto de Ana María Rojas Soto");
     expect(downloadPrivatePhoto).toHaveBeenCalledWith(42);
   });
 
@@ -694,14 +701,8 @@ describe("PersonasPage", () => {
       ),
     );
 
-    const message = await screen.findByText(
-      "La foto no está disponible ahora.",
-    );
-    expect(message).toHaveAttribute("role", "status");
-    expect(message).toHaveAttribute("aria-live", "polite");
+    await screen.findByAltText("Avatar predeterminado");
     expect(downloadPrivatePhoto).toHaveBeenCalledWith(42);
-    expect(
-      screen.getByRole("heading", { name: "Asignaciones de unidad" }),
-    ).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Asignaciones de unidad" })).not.toBeInTheDocument();
   });
 });

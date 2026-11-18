@@ -1,16 +1,19 @@
 import { FiEdit2, FiMapPin, FiUserPlus } from "react-icons/fi";
-import { useContext, useState } from "react";
-import { Link, useLocation, useParams } from "react-router-dom";
+import { useContext } from "react";
+import { Link, useParams } from "react-router-dom";
+import { toast } from "react-toastify";
 import {
   downloadPrivateCertificate,
+  type AdultoDetail,
   type BeneficiarioDetail,
+  type RegistroProgresion,
 } from "../../api/personasApi";
 import type { DetailPermissions } from "../../api/types";
 
-import type { DetailItem } from "../details/DetailView";
-import { DetailView } from "../details/DetailView";
+import type { DetailItem } from "../details/DetailFields";
 import { DetailFields } from "../details/DetailFields";
 import { DetailState } from "../details/DetailState";
+import { useDetailSection } from "../details/useDetailSection";
 import { BackLink } from "../ui/BackLink";
 import {
   PersonProfileHeaderCard,
@@ -64,6 +67,10 @@ function personItems(person: PersonFields): DetailItem[] {
   ];
 }
 
+const informationSection = ["informacion"] as const;
+const adultSections = ["informacion", "asignaciones"] as const;
+const beneficiarySections = ["informacion", "progresiones"] as const;
+
 export function PersonaDetailPage({
   own = false,
   forcedId,
@@ -75,38 +82,18 @@ export function PersonaDetailPage({
   const id = forcedId ?? idFromParam(personaId);
   const query = usePersonaDetailQuery(id);
   const data = query.data?.data;
-  return (
-    <>
-      {query.data?.meta?.permissions?.can_edit && data ? (
-        <DetailActions
-          links={[
-            {
-              to: own
-                ? "/app/perfil/editar"
-                : `/app/personas/${data.id}/editar`,
-              label: "Editar persona",
-            },
-          ]}
-        />
-      ) : null}
-      <DetailView
-        title={
-          own ? "Mi perfil" : data ? personName(data) || "Persona" : "Persona"
-        }
-        eyebrow="Ficha personal"
-        backTo={own ? "/app" : "/app/personas"}
-        backLabel={own ? "inicio" : "personas"}
-        items={data ? personItems(data) : []}
-        isLoading={query.isLoading}
-        error={query.error as never}
-        onRetry={() => void query.refetch()}
-        personaId={data?.id}
-        photoAvailable={data?.foto_disponible}
-        photoVersion={data?.updated_at}
-        permissions={query.data?.meta?.permissions}
-      />
-    </>
-  );
+  if (query.isLoading || query.error || !data) return <DetailState title="la ficha" isLoading={query.isLoading} error={query.error as never} onRetry={() => void query.refetch()} />;
+  const permissions = query.data?.meta?.permissions;
+  return <PersonInformationLayout
+    name={personName(data) || "Persona"}
+    role={own ? "Mi perfil" : "Ficha personal"}
+    data={data}
+    permissions={permissions}
+    backTo={own ? "/app" : "/app/personas"}
+    backLabel={own ? "inicio" : "personas"}
+    actions={permissions?.can_edit ? [{ label: "Editar persona", to: own ? "/app/perfil/editar" : `/app/personas/${data.id}/editar`, icon: <FiEdit2 /> }] : []}
+    items={personItems(data)}
+  />;
 }
 
 export function OwnPersonaPage() {
@@ -134,61 +121,54 @@ export function AdultoDetailPage() {
   const data = query.data?.data;
   const person = data?.persona;
   const permissions = query.data?.meta?.permissions;
-  const links = data
-    ? [
-        ...(permissions?.can_edit_persona && person
-          ? [
-              {
-                to: `/app/personas/${person.id}/editar?returnTo=/app/personas/adultos/${data.id}`,
-                label: "Editar persona",
-              },
-            ]
-          : []),
-        ...(permissions?.can_edit
-          ? [{ to: "editar", label: "Editar adulto" }]
-          : []),
-        ...(permissions?.can_manage_adult_assignments
-          ? [{ to: "asignaciones/nueva", label: "Asignar a unidad" }]
-          : []),
-        ...(permissions?.can_renew_certificate
-          ? [{ to: "certificado", label: "Renovar certificado" }]
-          : []),
-      ]
-    : [];
-  return (
-    <>
-      {links.length || permissions?.can_download_certificate ? (
-        <DetailActions
-          links={links}
-          certificateId={
-            permissions?.can_download_certificate ? data?.id : undefined
-          }
-        />
-      ) : null}
-      <DetailView
-        title={person ? personName(person) || "Adulto" : "Adulto"}
-        eyebrow="Ficha de adulto"
-        backTo="/app/personas/adultos"
-        backLabel="adultos"
-        items={
-          data
-            ? [
-                ...personItems(data.persona),
-                { label: "Rol", value: data.rol_principal },
-              ]
-            : []
-        }
-        isLoading={query.isLoading}
-        error={query.error as never}
-        onRetry={() => void query.refetch()}
-        personaId={person?.id}
-        photoAvailable={person?.foto_disponible}
-        photoVersion={person?.updated_at}
-        permissions={permissions}
-      />
-      {data ? <AdultAssignments adultoId={data.id} /> : null}
-    </>
-  );
+  if (query.isLoading || query.error || !data || !person) return <DetailState title="la ficha de adulto" isLoading={query.isLoading} error={query.error as never} onRetry={() => void query.refetch()} />;
+  return <AdultDetailLayout data={data} permissions={permissions} />;
+}
+
+function AdultDetailLayout({
+  data,
+  permissions,
+}: {
+  data: AdultoDetail;
+  permissions?: DetailPermissions;
+}) {
+  const section = useDetailSection(adultSections, "informacion", { ready: true });
+  const name = personName(data.persona) || "Adulto";
+  const photoSrc = useAuthorizedPersonaPhoto({ personaId: data.persona.id, available: data.persona.foto_disponible, canDownload: permissions?.can_download_photo, version: data.persona.updated_at });
+  const actions: ProfileHeaderAction[] = [
+    ...(permissions?.can_edit_persona ? [{ label: "Editar persona", to: `/app/personas/${data.persona.id}/editar?returnTo=/app/personas/adultos/${data.id}`, icon: <FiEdit2 /> }] : []),
+    ...(permissions?.can_edit ? [{ label: "Editar adulto", to: "editar", icon: <FiEdit2 /> }] : []),
+    ...(permissions?.can_manage_adult_assignments ? [{ label: "Asignar a unidad", to: "asignaciones/nueva", icon: <FiMapPin />, variant: "secondary" as const }] : []),
+    ...(permissions?.can_renew_certificate ? [{ label: "Renovar certificado", to: "certificado", variant: "secondary" as const }] : []),
+    ...(permissions?.can_download_certificate ? [{ label: "Descargar certificado", variant: "secondary" as const, onClick: () => void downloadCertificate(data.id) }] : []),
+  ];
+  const navigation: ProfileHeaderNavigationItem[] = [
+    { id: "informacion", label: "Información", ...section.link("informacion") },
+    { id: "asignaciones", label: "Asignaciones", ...section.link("asignaciones") },
+  ];
+  return <section className={`home-feed ${styles.page}`} aria-label={`Ficha de ${name}`}>
+    <BackLink to="/app/personas/adultos" label="Volver a adultos" />
+    <PersonProfileHeaderCard name={name} role="Adulto" headingAs="h1" avatarSrc={photoSrc} avatarAlt={`Foto de ${name}`}
+      avatarFallbackSrc="/images/avatar-default.svg" avatarFallbackAlt="Avatar predeterminado" actions={actions} navigation={navigation} />
+    {section.current === "informacion" ? <section id="informacion" className={`home-card ${styles.section}`} tabIndex={-1} aria-labelledby="adult-information-title">
+      <p className="shell-panel-caption">Ficha de adulto</p><h2 id="adult-information-title">Información</h2>
+      <DetailFields items={[...personItems(data.persona), { label: "Rol", value: data.rol_principal }]} />
+    </section> : null}
+    {section.current === "asignaciones" ? <AdultAssignments adultoId={data.id} section /> : null}
+  </section>;
+}
+
+async function downloadCertificate(adultoId: number) {
+  try {
+    const file = await downloadPrivateCertificate(adultoId);
+    const anchor = document.createElement("a");
+    anchor.href = file.url;
+    anchor.download = file.filename ?? "certificado";
+    anchor.click();
+    URL.revokeObjectURL(file.url);
+  } catch {
+    toast.error("No fue posible descargar el certificado.");
+  }
 }
 
 /**
@@ -196,19 +176,17 @@ export function AdultoDetailPage() {
  * scope, so no client-side filtering (and no extra adult data) is involved.
  * Per-assignment metadata remains the source of truth for edit links.
  */
-function AdultAssignments({ adultoId }: { adultoId: number }) {
+function AdultAssignments({ adultoId, section = false }: { adultoId: number; section?: boolean }) {
   const assignments = useAdultoRolesQuery({ adulto_id: adultoId });
   const items = assignments.data?.data ?? [];
   return (
-    <section className="home-feed detail-page" aria-labelledby="adult-assignments-title">
-      <article className="home-card detail-card">
+    <section id={section ? "asignaciones" : undefined} className={`home-card ${styles.section}`} tabIndex={section ? -1 : undefined} aria-labelledby="adult-assignments-title">
         <h2 id="adult-assignments-title">Asignaciones de unidad</h2>
         {assignments.isLoading ? <p role="status">Cargando asignaciones…</p> : null}
         {assignments.isError ? <p role="alert">No fue posible cargar las asignaciones.</p> : null}
         {!assignments.isLoading && !assignments.isError && !items.length ? <p>No hay asignaciones visibles.</p> : null}
         {items.map((assignment) => <AdultAssignment key={assignment.id} assignmentId={assignment.id}
           unidad={assignment.unidad_nombre} rol={assignment.rol} />)}
-      </article>
     </section>
   );
 }
@@ -234,7 +212,6 @@ export function BeneficiarioDetailPage() {
   const data = query.data?.data;
   const person = data?.persona;
   const permissions = query.data?.meta?.permissions;
-  const location = useLocation();
   const isGuardianOnly = Boolean(
     user?.is_apoderado &&
       !user.is_staff &&
@@ -248,17 +225,16 @@ export function BeneficiarioDetailPage() {
   if (!data || !person) return null;
   return <BeneficiarioDetailLayout data={data} permissions={permissions}
     backTo={isGuardianOnly ? "/app" : "/app/personas/beneficiarios"}
-    backLabel={isGuardianOnly ? "inicio" : "beneficiarios"} hash={location.hash} />;
+    backLabel={isGuardianOnly ? "inicio" : "beneficiarios"} />;
 }
 
 function BeneficiarioDetailLayout({
-  data, permissions, backTo, backLabel, hash,
+  data, permissions, backTo, backLabel,
 }: {
   data: BeneficiarioDetail;
   permissions?: DetailPermissions;
   backTo: string;
   backLabel: string;
-  hash: string;
 }) {
   const name = personName(data.persona) || "Beneficiario";
   const photoSrc = useAuthorizedPersonaPhoto({
@@ -281,10 +257,13 @@ function BeneficiarioDetailLayout({
         ]
       : []),
   ];
+  const visibleSections = permissions?.can_manage_progression
+    ? beneficiarySections
+    : informationSection;
+  const section = useDetailSection(visibleSections, "informacion", { ready: true });
   const navigation: ProfileHeaderNavigationItem[] = [
-    { id: "informacion", label: "Acerca de", href: "#informacion", current: !hash || hash === "#informacion" ? "location" : false,
-      onClick: () => window.requestAnimationFrame(() => document.getElementById("informacion")?.focus()) },
-    ...(permissions?.can_manage_progression ? [{ id: "progresiones", label: "Progresiones", to: `/app/personas/beneficiarios/${data.id}/progresiones` }] : []),
+    { id: "informacion", label: "Acerca de", ...section.link("informacion") },
+    ...(permissions?.can_manage_progression ? [{ id: "progresiones", label: "Progresiones", ...section.link("progresiones") }] : []),
   ];
   return <section className={`home-feed ${styles.page}`} aria-label={`Ficha de ${name}`}>
     <BackLink to={backTo} label={`Volver a ${backLabel}`} />
@@ -292,7 +271,7 @@ function BeneficiarioDetailLayout({
       avatarSrc={photoSrc} avatarAlt={`Foto de ${name}`}
       avatarFallbackSrc="/images/avatar-default.svg" avatarFallbackAlt="Avatar predeterminado"
       actions={actions} navigation={navigation} />
-    <section id="informacion" className={`home-card ${styles.section}`} tabIndex={-1}
+    {section.current === "informacion" ? <section id="informacion" className={`home-card ${styles.section}`} tabIndex={-1}
       aria-labelledby="beneficiary-information-title">
       <p className="shell-panel-caption">Ficha de beneficiario</p>
       <h2 id="beneficiary-information-title">Información</h2>
@@ -303,50 +282,42 @@ function BeneficiarioDetailLayout({
         { label: "Grupo", value: data.grupo_nombre },
         { label: "Ingreso", value: data.fecha_ingreso },
       ]} />
-      </section>
+      </section> : null}
+    {section.current === "progresiones" && permissions?.can_manage_progression ? <RecentProgressions beneficiarioId={data.id} registros={data.registros_progresion_recientes ?? []} /> : null}
   </section>;
 }
 
-function DetailActions({
-  links,
-  certificateId,
+function RecentProgressions({ beneficiarioId, registros }: { beneficiarioId: number; registros: RegistroProgresion[] }) {
+  const typeLabels = { INICIO_CICLO: "Inicio de ciclo", DURANTE_CICLO: "Durante el ciclo", FINAL_CICLO: "Final de ciclo" };
+  return <section id="progresiones" className={`home-card ${styles.section}`} tabIndex={-1} aria-labelledby="recent-progressions-title">
+    <p className="shell-panel-caption">Progresión scout</p><h2 id="recent-progressions-title">Progresiones recientes</h2>
+    {registros.length ? <ul className="progress-list">{registros.map((registro) => <li key={registro.id}><strong>{typeLabels[registro.tipo]}</strong><span>{registro.fecha} · {registro.areas.map((area) => area.nombre).join(", ")}</span><p>{registro.texto}</p></li>)}</ul> : <p>No hay registros de progresión disponibles.</p>}
+    <Link className="secondary-link" to={`/app/personas/beneficiarios/${beneficiarioId}/progresiones`}>Ver todos los registros</Link>
+  </section>;
+}
+
+function PersonInformationLayout({
+  name, role, data, permissions, backTo, backLabel, actions, items,
 }: {
-  links: { to: string; label: string }[];
-  certificateId?: number;
+  name: string;
+  role: string;
+  data: PersonFields & { id: number; foto_disponible?: boolean; updated_at?: string };
+  permissions?: DetailPermissions;
+  backTo: string;
+  backLabel: string;
+  actions: ProfileHeaderAction[];
+  items: DetailItem[];
 }) {
-  const [downloadError, setDownloadError] = useState("");
-  async function downloadCertificate() {
-    if (!certificateId) return;
-    try {
-      const file = await downloadPrivateCertificate(certificateId);
-      const anchor = document.createElement("a");
-      anchor.href = file.url;
-      anchor.download = file.filename ?? "certificado";
-      anchor.click();
-      URL.revokeObjectURL(file.url);
-    } catch {
-      setDownloadError("No fue posible descargar el certificado.");
-    }
-  }
-  return (
-    <nav className="detail-actions" aria-label="Acciones de la ficha">
-      {links.map((link) => (
-        <Link key={link.to} className="secondary-link" to={link.to}>
-          {link.label}
-        </Link>
-      ))}
-      {certificateId ? (
-        <button
-          className="secondary-link"
-          type="button"
-          onClick={() => void downloadCertificate()}
-        >
-          Descargar certificado
-        </button>
-      ) : null}
-      {downloadError ? <p role="alert">{downloadError}</p> : null}
-    </nav>
-  );
+  const section = useDetailSection(informationSection, "informacion", { ready: true });
+  const photoSrc = useAuthorizedPersonaPhoto({ personaId: data.id, available: data.foto_disponible, canDownload: permissions?.can_download_photo, version: data.updated_at });
+  return <section className={`home-feed ${styles.page}`} aria-label={`Ficha de ${name}`}>
+    <BackLink to={backTo} label={`Volver a ${backLabel}`} />
+    <PersonProfileHeaderCard name={name} role={role} headingAs="h1" avatarSrc={photoSrc} avatarAlt={`Foto de ${name}`}
+      avatarFallbackSrc="/images/avatar-default.svg" avatarFallbackAlt="Avatar predeterminado" actions={actions} />
+    {section.current === "informacion" ? <section id="informacion" className={`home-card ${styles.section}`} tabIndex={-1} aria-labelledby="person-information-title">
+      <p className="shell-panel-caption">{role}</p><h2 id="person-information-title">Información</h2><DetailFields items={items} />
+    </section> : null}
+  </section>;
 }
 
 export function ApoderadoDetailPage() {
@@ -354,32 +325,10 @@ export function ApoderadoDetailPage() {
   const query = useApoderadoDetailQuery(idFromParam(apoderadoId));
   const data = query.data?.data;
   const person = data?.persona;
-  return (
-    <>
-      {data && query.data?.meta?.permissions?.can_edit ? (
-        <DetailActions links={[{ to: `/app/personas/apoderados/${data.id}/editar`, label: "Editar apoderado" }]} />
-      ) : null}
-    <DetailView
-      title={person ? personName(person) || "Apoderado" : "Apoderado"}
-      eyebrow="Ficha de apoderado"
-      backTo="/app/personas/apoderados"
-      backLabel="apoderados"
-      items={
-        data
-          ? [
-              ...personItems(data.persona),
-              { label: "Miembro de comité", value: data.es_miembro_comite },
-              { label: "Rol de comité", value: data.rol_comite },
-            ]
-          : []
-      }
-      isLoading={query.isLoading}
-      error={query.error as never}
-      onRetry={() => void query.refetch()}
-      personaId={person?.id}
-      photoAvailable={person?.foto_disponible}
-      permissions={query.data?.meta?.permissions}
-    />
-    </>
-  );
+  if (query.isLoading || query.error || !data || !person) return <DetailState title="la ficha de apoderado" isLoading={query.isLoading} error={query.error as never} onRetry={() => void query.refetch()} />;
+  const permissions = query.data?.meta?.permissions;
+  return <PersonInformationLayout name={personName(person) || "Apoderado"} role="Apoderado" data={person} permissions={permissions}
+    backTo="/app/personas/apoderados" backLabel="apoderados"
+    actions={permissions?.can_edit ? [{ label: "Editar apoderado", to: `/app/personas/apoderados/${data.id}/editar`, icon: <FiEdit2 /> }] : []}
+    items={[...personItems(person), { label: "Miembro de comité", value: data.es_miembro_comite }, { label: "Rol de comité", value: data.rol_comite }]} />;
 }
