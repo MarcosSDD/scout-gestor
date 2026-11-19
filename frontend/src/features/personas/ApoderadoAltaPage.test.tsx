@@ -18,6 +18,7 @@ vi.mock("./usePersonasMutations", () => ({ useApoderadoAltaMutation: vi.fn(() =>
 
 function renderPage(path = "/app/personas/apoderados/nuevo") {
   const router = createMemoryRouter([
+    { path: "/app/personas/apoderados", element: <h1>Apoderados</h1> },
     { path: "/app/personas/apoderados/nuevo", element: <ApoderadoAltaPage /> },
     { path: "/app/personas/beneficiarios/:beneficiarioId/apoderados/nuevo", element: <ApoderadoAltaPage /> },
     { path: "/app/personas/apoderados/:id", element: <p>Ficha</p> },
@@ -29,12 +30,41 @@ function renderPage(path = "/app/personas/apoderados/nuevo") {
 describe("ApoderadoAltaPage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    HTMLDialogElement.prototype.showModal = function showModal() {
+      this.setAttribute("open", "");
+    };
+    HTMLDialogElement.prototype.close = function close() {
+      this.removeAttribute("open");
+    };
     mutation.mutateAsync.mockResolvedValue({ data: { apoderado: { id: 33, persona: 81 }, apoderado_beneficiarios: [] } });
     vi.mocked(useApoderadoAltaBeneficiariosQuery).mockReturnValue({
       isLoading: false,
       isError: false,
       data: { data: [{ id: 7, nombre_completo: "Nina Scout" }], meta: { previous: null, next: null } },
     } as never);
+  });
+
+  it("vuelve sin confirmación cuando no hay cambios", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(screen.getByRole("link", { name: "Volver" }));
+    expect(await screen.findByRole("heading", { name: "Apoderados" })).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("muestra la confirmación al abandonar un alta y permite continuar o descartar", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await user.type(screen.getByLabelText("Nombres"), "Ana");
+    await user.click(screen.getByRole("link", { name: "Volver" }));
+    expect(await screen.findByRole("dialog", { name: "Cambios sin guardar" })).toHaveAttribute("open");
+    await user.click(screen.getByRole("button", { name: "Seguir editando" }));
+    expect(screen.getByLabelText("Nombres")).toHaveValue("Ana");
+    await user.type(screen.getByLabelText("Apellidos"), "Scout");
+    await user.click(screen.getByRole("link", { name: "Volver" }));
+    await user.click(screen.getByRole("button", { name: "Descartar cambios" }));
+    expect(await screen.findByRole("heading", { name: "Apoderados" })).toBeInTheDocument();
+    expect(mutation.mutateAsync).not.toHaveBeenCalled();
   });
 
   it("requires a beneficiary before submitting the standalone form", async () => {
@@ -67,5 +97,7 @@ describe("ApoderadoAltaPage", () => {
       apoderado: { rut: "11.111.111-1", nombres: "Ana", apellidos: "Rojas", fecha_nacimiento: "1980-01-01", sexo: "M", direccion: "Calle Scout 1", telefono: "+56911111111" },
       relaciones: [{ beneficiario: 7, parentesco: "MADRE", autoriza_salidas_terreno: false }],
     });
+    expect(await screen.findByText("Ficha")).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 });

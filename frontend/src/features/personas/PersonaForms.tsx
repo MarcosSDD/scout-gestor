@@ -176,31 +176,37 @@ export function PersonaFormPage() {
     },
     [preview],
   );
-  useUnsavedChanges(form.formState.isDirty);
+  const unsavedChangesDialog = useUnsavedChanges(form.formState.isDirty);
   if (!personaId)
     return (
       <FormPage title="Editar persona" returnTo={returnTo}>
+        {unsavedChangesDialog}
         <p role="alert">Tu cuenta no tiene una persona asociada.</p>
       </FormPage>
     );
   if (query.isLoading || query.isError)
     return (
-      <QueryFormState
-        title="Editar persona"
-        returnTo={returnTo}
-        isLoading={query.isLoading}
-        error={query.isError ? query.error : null}
-      />
+      <>
+        {unsavedChangesDialog}
+        <QueryFormState
+          title="Editar persona"
+          returnTo={returnTo}
+          isLoading={query.isLoading}
+          error={query.isError ? query.error : null}
+        />
+      </>
     );
   if (backendDenied)
     return (
       <FormPage title="Editar persona" returnTo={returnTo}>
+        {unsavedChangesDialog}
         <p role="alert">El backend no permite editar esta ficha.</p>
       </FormPage>
     );
   if (!persona)
     return (
       <FormPage title="Editar persona" returnTo={returnTo}>
+        {unsavedChangesDialog}
         <p role="alert">La ficha no está disponible.</p>
       </FormPage>
     );
@@ -227,6 +233,7 @@ export function PersonaFormPage() {
     try {
       await mutation.mutateAsync(payload);
       toast.success("Persona actualizada.");
+      allowDirtyNavigation();
       navigate(returnTo);
     } catch (error) {
       const apiError = toApiError(error);
@@ -246,6 +253,7 @@ export function PersonaFormPage() {
   }
   return (
     <FormPage title="Editar persona" returnTo={returnTo}>
+      {unsavedChangesDialog}
       <form
         className="domain-form"
         noValidate
@@ -413,6 +421,7 @@ export function NuevoBeneficiarioPage() {
   const options = units.data?.data ?? [];
   const selectedUnitId = useWatch({ control: form.control, name: "beneficiario.unidad" });
   const selectedUnit = options.find((unit) => unit.id === selectedUnitId);
+  const unsavedChangesDialog = useUnsavedChanges(form.formState.isDirty);
 
   async function submit(values: BeneficiarioAltaFormValues) {
     setGlobalErrors([]);
@@ -429,6 +438,7 @@ export function NuevoBeneficiarioPage() {
       });
       const id = result.data.beneficiario.id;
       toast.success("Beneficiario creado.");
+      allowDirtyNavigation();
       navigate(`/app/personas/beneficiarios/${id}`);
     } catch (error) {
       const apiError = toApiError(error);
@@ -438,14 +448,15 @@ export function NuevoBeneficiarioPage() {
   }
 
   if (units.isLoading)
-    return <FormPage title="Nuevo beneficiario"><p role="status">Cargando unidades autorizadas…</p></FormPage>;
+    return <FormPage title="Nuevo beneficiario">{unsavedChangesDialog}<p role="status">Cargando unidades autorizadas…</p></FormPage>;
   if (units.isError)
-    return <FormPage title="Nuevo beneficiario"><p role="alert">No fue posible cargar tus unidades autorizadas. Intenta nuevamente.</p></FormPage>;
+    return <FormPage title="Nuevo beneficiario">{unsavedChangesDialog}<p role="alert">No fue posible cargar tus unidades autorizadas. Intenta nuevamente.</p></FormPage>;
   if (!options.length)
-    return <FormPage title="Nuevo beneficiario"><p role="alert">No tienes unidades autorizadas para registrar beneficiarios.</p></FormPage>;
+    return <FormPage title="Nuevo beneficiario">{unsavedChangesDialog}<p role="alert">No tienes unidades autorizadas para registrar beneficiarios.</p></FormPage>;
 
   return (
       <FormPage title="Nuevo beneficiario" returnTo="/app/personas/beneficiarios">
+        {unsavedChangesDialog}
         <p>La rama se determina automáticamente desde la unidad autorizada.</p>
         <p><Link className="secondary-link" to="/app/personas/beneficiarios/nuevo/apoderado-existente">Usar un apoderado existente</Link></p>
       <form className="domain-form" noValidate onSubmit={form.handleSubmit(submit)}>
@@ -526,18 +537,22 @@ export function BeneficiarioFormPage() {
         : {},
     });
   }, [canContact, canIdentity, canProfileData, data, form]);
-  useUnsavedChanges(form.formState.isDirty);
+  const unsavedChangesDialog = useUnsavedChanges(form.formState.isDirty);
   if (query.isLoading || query.isError)
     return (
-      <QueryFormState
-        title="Editar beneficiario"
-        isLoading={query.isLoading}
-        error={query.isError ? query.error : null}
-      />
+      <>
+        {unsavedChangesDialog}
+        <QueryFormState
+          title="Editar beneficiario"
+          isLoading={query.isLoading}
+          error={query.isError ? query.error : null}
+        />
+      </>
     );
   if (!data)
     return (
       <FormPage title="Editar beneficiario">
+        {unsavedChangesDialog}
         <p role="alert">El backend no permite editar esta ficha.</p>
       </FormPage>
     );
@@ -567,6 +582,7 @@ export function BeneficiarioFormPage() {
     try {
       await mutation.mutateAsync(payload);
       toast.success("Beneficiario actualizado.");
+      allowDirtyNavigation();
       navigate("..");
     } catch (error) {
       const apiError = toApiError(error);
@@ -579,6 +595,7 @@ export function BeneficiarioFormPage() {
   }
   return (
     <FormPage title="Editar beneficiario">
+      {unsavedChangesDialog}
       <fieldset>
         <legend>Asignación actual</legend>
         <div className="form-grid">
@@ -703,12 +720,13 @@ export function ApoderadoFormPage() {
       })),
     });
   }, [canContact, canEditRelations, canIdentity, data, form]);
-  useUnsavedChanges(form.formState.isDirty);
+  const unsavedChangesDialog = useUnsavedChanges(form.formState.isDirty);
   if (query.isLoading || query.isError)
-    return <QueryFormState title="Editar apoderado" isLoading={query.isLoading}
-      error={query.isError ? query.error : null} returnTo={`/app/personas/apoderados/${id}`} />;
+    return <>{unsavedChangesDialog}<QueryFormState title="Editar apoderado" isLoading={query.isLoading}
+      error={query.isError ? query.error : null} returnTo={`/app/personas/apoderados/${id}`} /></>;
   if (!data)
     return <FormPage title="Editar apoderado" returnTo={`/app/personas/apoderados/${id}`}>
+      {unsavedChangesDialog}
       <p role="alert">El backend no permite editar esta ficha.</p>
     </FormPage>;
   const dirty = form.formState.dirtyFields;
@@ -750,6 +768,7 @@ export function ApoderadoFormPage() {
     try {
       await mutation.mutateAsync(payload);
       toast.success("Apoderado actualizado.");
+      allowDirtyNavigation();
       navigate("..");
     } catch (error) {
       const apiError = toApiError(error);
@@ -759,6 +778,7 @@ export function ApoderadoFormPage() {
   }
   return (
     <FormPage title="Editar apoderado" returnTo={`/app/personas/apoderados/${id}`}>
+      {unsavedChangesDialog}
       {hasEditableSection ? <form className="domain-form" noValidate onSubmit={form.handleSubmit(submit)}>
         <FormErrorSummary errors={[...nestedErrorsForSummary(errors), ...globalErrors.map((message) => ({ message }))]} />
         {canIdentity ? <fieldset><legend>Identidad</legend><div className="form-grid">
@@ -845,14 +865,17 @@ export function AsignacionFormPage() {
   const unidades = useUnidadesSeleccionQuery(ramaId, page);
   const [globalErrors, setGlobalErrors] = useState<string[]>([]);
   const ramaField = form.register("rama_actual", { valueAsNumber: true });
-  useUnsavedChanges(form.formState.isDirty);
+  const unsavedChangesDialog = useUnsavedChanges(form.formState.isDirty);
   if (beneficiary.isLoading || beneficiary.isError)
     return (
-      <QueryFormState
-        title="Asignar a unidad"
-        isLoading={beneficiary.isLoading}
-        error={beneficiary.isError ? beneficiary.error : null}
-      />
+      <>
+        {unsavedChangesDialog}
+        <QueryFormState
+          title="Asignar a unidad"
+          isLoading={beneficiary.isLoading}
+          error={beneficiary.isError ? beneficiary.error : null}
+        />
+      </>
     );
   if (
     !beneficiary.data?.data ||
@@ -860,6 +883,7 @@ export function AsignacionFormPage() {
   )
     return (
       <FormPage title="Asignar a unidad">
+        {unsavedChangesDialog}
         <p role="alert">El backend no permite reasignar esta ficha.</p>
       </FormPage>
     );
@@ -869,6 +893,7 @@ export function AsignacionFormPage() {
   }));
   return (
     <FormPage title="Asignar a unidad">
+      {unsavedChangesDialog}
       <form
         className="domain-form"
         noValidate
@@ -876,6 +901,7 @@ export function AsignacionFormPage() {
           try {
             await mutation.mutateAsync(values);
             toast.success("Asignación actualizada.");
+            allowDirtyNavigation();
             navigate("..");
           } catch (error) {
             const apiError = toApiError(error);
@@ -1001,20 +1027,22 @@ export function AdultoFormPage() {
         : allowed[0]) as AdultoEdicionFormValues["rol_principal"],
     });
   }, [form, query.data]);
-  useUnsavedChanges(form.formState.isDirty);
+  const unsavedChangesDialog = useUnsavedChanges(form.formState.isDirty);
   if (query.isLoading || query.isError)
-    return <QueryFormState title="Editar adulto" isLoading={query.isLoading}
-      error={query.isError ? query.error : null} returnTo={returnTo} />;
+    return <>{unsavedChangesDialog}<QueryFormState title="Editar adulto" isLoading={query.isLoading}
+      error={query.isError ? query.error : null} returnTo={returnTo} /></>;
   if (
     !query.data?.data ||
     query.data.meta?.permissions?.can_edit !== true ||
     !editableRoles.length
   )
     return <FormPage title="Editar adulto" returnTo={returnTo}>
+      {unsavedChangesDialog}
       <p role="alert">El backend no permite editar esta ficha.</p>
     </FormPage>;
   return (
     <FormPage title="Editar adulto" returnTo={returnTo}>
+      {unsavedChangesDialog}
       <form className="domain-form" noValidate onSubmit={form.handleSubmit(async (values) => {
         setGlobalErrors([]);
         try {
@@ -1069,23 +1097,28 @@ export function CertificadoFormPage() {
         certificado_inhabilidades: undefined as never,
       });
   }, [form, query.data]);
-  useUnsavedChanges(form.formState.isDirty);
+  const unsavedChangesDialog = useUnsavedChanges(form.formState.isDirty);
   if (query.isLoading || query.isError)
     return (
-      <QueryFormState
-        title="Renovar certificado de inhabilidades"
-        isLoading={query.isLoading}
-        error={query.isError ? query.error : null}
-      />
+      <>
+        {unsavedChangesDialog}
+        <QueryFormState
+          title="Renovar certificado de inhabilidades"
+          isLoading={query.isLoading}
+          error={query.isError ? query.error : null}
+        />
+      </>
     );
   if (!query.data?.data || !query.data.meta?.permissions?.can_renew_certificate)
     return (
       <FormPage title="Renovar certificado de inhabilidades">
+        {unsavedChangesDialog}
         <p role="alert">El backend no permite renovar este certificado.</p>
       </FormPage>
     );
   return (
     <FormPage title="Renovar certificado de inhabilidades">
+      {unsavedChangesDialog}
       <form
         className="domain-form"
         noValidate
@@ -1093,6 +1126,7 @@ export function CertificadoFormPage() {
           try {
             await mutation.mutateAsync(values);
             toast.success("Certificado actualizado.");
+            allowDirtyNavigation();
             navigate("..");
           } catch (error) {
             const apiError = toApiError(error);

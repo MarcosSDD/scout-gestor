@@ -75,7 +75,7 @@ export function AdultoAsignacionPage() {
   const selectedUnitId = useWatch({ control: form.control, name: "unidad" });
   const selectedRole = useWatch({ control: form.control, name: "rol" });
   const selectedUnit = options.find((unit) => unit.id === selectedUnitId);
-  useUnsavedChanges(form.formState.isDirty);
+  const unsavedChangesDialog = useUnsavedChanges(form.formState.isDirty);
 
   // The selector only offers the cargos the server authorizes per unit; the
   // backend still revalidates the POST.
@@ -118,18 +118,21 @@ export function AdultoAsignacionPage() {
   if (!adultoId)
     return (
       <Page title="Asignar a unidad" returnTo="/app/personas/adultos">
+        {unsavedChangesDialog}
         <p role="alert">La ficha no está disponible.</p>
       </Page>
     );
   if (detail.isLoading || destinations.isLoading)
     return (
       <Page title="Asignar a unidad" returnTo={returnTo}>
+        {unsavedChangesDialog}
         <p role="status">Cargando información autorizada…</p>
       </Page>
     );
   if (detail.isError || destinations.isError)
     return (
       <Page title="Asignar a unidad" returnTo={returnTo}>
+        {unsavedChangesDialog}
         <p role="alert">
           No fue posible cargar la ficha o sus unidades autorizadas. Intenta
           nuevamente.
@@ -139,18 +142,21 @@ export function AdultoAsignacionPage() {
   if (!adult)
     return (
       <Page title="Asignar a unidad" returnTo={returnTo}>
+        {unsavedChangesDialog}
         <p role="alert">La ficha no está disponible.</p>
       </Page>
     );
   if (detail.data?.meta?.permissions?.can_manage_adult_assignments !== true)
     return (
       <Page title="Asignar a unidad" returnTo={returnTo}>
+        {unsavedChangesDialog}
         <p role="alert">El backend no permite asignar este adulto.</p>
       </Page>
     );
   if (!options.length)
     return (
       <Page title="Asignar a unidad" returnTo={returnTo}>
+        {unsavedChangesDialog}
         <p role="alert">
           No tienes unidades autorizadas para asignar a este adulto.
         </p>
@@ -166,6 +172,7 @@ export function AdultoAsignacionPage() {
 
   return (
     <Page title="Asignar a unidad" returnTo={returnTo}>
+      {unsavedChangesDialog}
       <p>
         Agregando una unidad para <strong>{adultName || "este adulto"}</strong>.
         El adulto lo fija esta página; no se crea ni se selecciona otro perfil.

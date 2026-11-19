@@ -80,7 +80,7 @@ export function AdultoAltaPage({ rolPrincipal }: { rolPrincipal: RolPrincipalAlt
   const options = units.data?.data ?? [];
   const selectedUnitId = useWatch({ control: form.control, name: "unidad" });
   const selectedUnit = options.find((unit) => unit.id === selectedUnitId);
-  useUnsavedChanges(form.formState.isDirty);
+  const unsavedChangesDialog = useUnsavedChanges(form.formState.isDirty);
 
   // The role selector only offers the cargos the server authorizes for this unit;
   // the backend still revalidates every POST.
@@ -116,18 +116,21 @@ export function AdultoAltaPage({ rolPrincipal }: { rolPrincipal: RolPrincipalAlt
   if (units.isLoading)
     return (
       <Page title={pageTitle(rolPrincipal)}>
+        {unsavedChangesDialog}
         <p role="status">Cargando unidades autorizadas…</p>
       </Page>
     );
   if (units.isError)
     return (
       <Page title={pageTitle(rolPrincipal)}>
+        {unsavedChangesDialog}
         <p role="alert">No fue posible cargar tus unidades autorizadas. Intenta nuevamente.</p>
       </Page>
     );
   if (!options.length)
     return (
       <Page title={pageTitle(rolPrincipal)}>
+        {unsavedChangesDialog}
         <p role="alert">No tienes unidades autorizadas para registrar dirigentes o guiadoras.</p>
       </Page>
     );
@@ -137,6 +140,7 @@ export function AdultoAltaPage({ rolPrincipal }: { rolPrincipal: RolPrincipalAlt
 
   return (
     <Page title={pageTitle(rolPrincipal)}>
+      {unsavedChangesDialog}
       <p>
         Estás creando el perfil de <strong>{rolPrincipal === "DIRIGENTE" ? "dirigente" : "guiadora"}</strong>.
         El perfil lo fija esta página y nunca se deduce del sexo de la persona.

@@ -1,5 +1,5 @@
 import userEvent from "@testing-library/user-event";
-import { screen } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { vi } from "vitest";
 import { AuthContext } from "../auth/AuthContext";
@@ -86,6 +86,12 @@ const auth = {
 describe("PersonaFormPage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    HTMLDialogElement.prototype.showModal = function showModal() {
+      this.setAttribute("open", "");
+    };
+    HTMLDialogElement.prototype.close = function close() {
+      this.removeAttribute("open");
+    };
     personaMutation.mutateAsync.mockResolvedValue({});
     altaMutation.mutateAsync.mockResolvedValue({ data: { beneficiario: { id: 77 } } });
     beneficiarioEdicionMutation.mutateAsync.mockResolvedValue({});
@@ -98,6 +104,69 @@ describe("PersonaFormPage", () => {
         data: [{ id: 4, nombre: "Pumas", grupo_nombre: "Norte", rama_nombre: "Tropa", estado: "ACTIVA" }],
       },
     } as never);
+  });
+
+  function renderEditableProfile() {
+    vi.mocked(usePersonaDetailQuery).mockReturnValue({
+      isLoading: false,
+      isError: false,
+      data: {
+        data: {
+          id: 8, nombres: "Ana", apellidos: "Scout", fecha_nacimiento: "2000-01-01",
+          sexo: "F", direccion: "Calle 1", telefono: "+56912345678", email: "ana@example.test",
+        },
+        meta: { permissions: { can_edit: true, can_edit_contact: true } },
+      },
+    } as ReturnType<typeof usePersonaDetailQuery>);
+    const router = createMemoryRouter([
+      { path: "/app/perfil/editar", element: <PersonaFormPage /> },
+      { path: "/app/perfil", element: <h1>Mi perfil</h1> },
+    ], { initialEntries: ["/app/perfil/editar"] });
+    renderWithQueryClient(<AuthContext value={auth}><RouterProvider router={router} /></AuthContext>);
+    return router;
+  }
+
+  it("permite seguir editando o descartar al salir de un formulario modificado", async () => {
+    const user = userEvent.setup();
+    const router = renderEditableProfile();
+    await user.type(screen.getByLabelText("Dirección"), " nueva");
+    await user.click(screen.getByRole("link", { name: "Volver" }));
+    expect(await screen.findByRole("dialog", { name: "Cambios sin guardar" })).toHaveAttribute("open");
+    expect(router.state.location.pathname).toBe("/app/perfil/editar");
+    await user.click(screen.getByRole("button", { name: "Seguir editando" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Dirección")).toHaveValue("Calle 1 nueva");
+    expect(screen.getByRole("link", { name: "Volver" })).toHaveFocus();
+    await user.type(screen.getByLabelText("Dirección"), " final");
+    await user.click(screen.getByRole("link", { name: "Cancelar" }));
+    await user.click(await screen.findByRole("button", { name: "Descartar cambios" }));
+    expect(await screen.findByRole("heading", { name: "Mi perfil" })).toBeInTheDocument();
+    expect(personaMutation.mutateAsync).not.toHaveBeenCalled();
+  });
+
+  it("sale tras guardar correctamente sin bloquear la navegación ni pedir descartar", async () => {
+    const user = userEvent.setup();
+    renderEditableProfile();
+    await user.type(screen.getByLabelText("Dirección"), " nueva");
+    await user.click(screen.getByRole("button", { name: "Guardar cambios" }));
+    expect(await screen.findByRole("heading", { name: "Mi perfil" })).toBeInTheDocument();
+    expect(personaMutation.mutateAsync).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("conserva los cambios y la confirmación de salida cuando falla el guardado", async () => {
+    const user = userEvent.setup();
+    personaMutation.mutateAsync.mockRejectedValueOnce(new Error("No se pudo guardar"));
+    const router = renderEditableProfile();
+    await user.type(screen.getByLabelText("Dirección"), " nueva");
+    await user.click(screen.getByRole("button", { name: "Guardar cambios" }));
+    await waitFor(() => expect(personaMutation.mutateAsync).toHaveBeenCalledTimes(1));
+    expect(router.state.location.pathname).toBe("/app/perfil/editar");
+    expect(screen.getByLabelText("Dirección")).toHaveValue("Calle 1 nueva");
+    await user.click(screen.getByRole("link", { name: "Volver" }));
+    expect(await screen.findByRole("dialog", { name: "Cambios sin guardar" })).toHaveAttribute("open");
+    await user.click(screen.getByRole("button", { name: "Seguir editando" }));
+    expect(screen.getByRole("button", { name: "Guardar cambios" })).toBeEnabled();
   });
 
   it("usa la persona autenticada y vuelve al perfil en la ruta de edición propia", () => {

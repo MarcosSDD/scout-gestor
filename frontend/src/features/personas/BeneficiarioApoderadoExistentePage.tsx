@@ -11,6 +11,7 @@ import { FormErrorSummary } from "../forms/FormErrorSummary";
 import { FormField } from "../forms/FormField";
 import { FormSelect } from "../forms/FormSelect";
 import { useUnsavedChanges } from "../forms/useUnsavedChanges";
+import { allowDirtyNavigation } from "../forms/useDirtyNavigationGuard";
 import { useBeneficiarioAltaUnidadesQuery, useBeneficiarioAltaApoderadosQuery } from "./usePersonasQueries";
 import { useBeneficiarioExistenteAltaMutation } from "./usePersonasMutations";
 import {
@@ -86,7 +87,7 @@ export function BeneficiarioApoderadoExistentePage() {
   const selectedUnitId = useWatch({ control: form.control, name: "beneficiario.unidad" });
   const selectedGuardianId = useWatch({ control: form.control, name: "apoderado" });
   const guardians = useBeneficiarioAltaApoderadosQuery(selectedUnitId, guardianSearch, guardianPage);
-  useUnsavedChanges(form.formState.isDirty);
+  const unsavedChangesDialog = useUnsavedChanges(form.formState.isDirty);
 
   const previousUnitId = useRef(selectedUnitId);
   useEffect(() => {
@@ -116,6 +117,7 @@ export function BeneficiarioApoderadoExistentePage() {
         ...(relacion.fecha_autorizacion ? { fecha_autorizacion: relacion.fecha_autorizacion } : {}),
       });
       toast.success("Beneficiario creado.");
+      allowDirtyNavigation();
       navigate(`/app/personas/beneficiarios/${result.data.beneficiario.id}`);
     } catch (error) {
       const apiError = toApiError(error);
@@ -124,16 +126,17 @@ export function BeneficiarioApoderadoExistentePage() {
     }
   }
 
-  if (units.isLoading) return <Page title="Nuevo beneficiario con apoderado existente"><p role="status">Cargando unidades autorizadas…</p></Page>;
-  if (units.isError) return <Page title="Nuevo beneficiario con apoderado existente"><p role="alert">No fue posible cargar tus unidades autorizadas. Intenta nuevamente.</p></Page>;
+  if (units.isLoading) return <Page title="Nuevo beneficiario con apoderado existente">{unsavedChangesDialog}<p role="status">Cargando unidades autorizadas…</p></Page>;
+  if (units.isError) return <Page title="Nuevo beneficiario con apoderado existente">{unsavedChangesDialog}<p role="alert">No fue posible cargar tus unidades autorizadas. Intenta nuevamente.</p></Page>;
   const options = units.data?.data ?? [];
-  if (!options.length) return <Page title="Nuevo beneficiario con apoderado existente"><p role="alert">No tienes unidades autorizadas para registrar beneficiarios.</p></Page>;
+  if (!options.length) return <Page title="Nuevo beneficiario con apoderado existente">{unsavedChangesDialog}<p role="alert">No tienes unidades autorizadas para registrar beneficiarios.</p></Page>;
   const errors = form.formState.errors;
   const guardianOptions = guardians.data?.data ?? [];
   const unit = options.find((item) => item.id === selectedUnitId);
   const unitField = form.register("beneficiario.unidad", { valueAsNumber: true });
 
   return <Page title="Nuevo beneficiario con apoderado existente">
+    {unsavedChangesDialog}
     <p>Registra los datos del beneficiario y vincúlalo a un apoderado autorizado. No se muestran ni se envían datos de contacto del apoderado.</p>
     <form className="domain-form" noValidate onSubmit={form.handleSubmit(submit)}>
       <FormErrorSummary errors={errorsForSummary(errors, globalErrors)} />

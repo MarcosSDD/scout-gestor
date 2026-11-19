@@ -1,14 +1,19 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { createMemoryRouter, Link, RouterProvider } from "react-router-dom";
-import { useDirtyNavigationGuard } from "./useDirtyNavigationGuard";
+import { createMemoryRouter, Link, RouterProvider, useNavigate } from "react-router-dom";
+import { allowDirtyNavigation, useDirtyNavigationGuard } from "./useDirtyNavigationGuard";
 
 function DirtyPage() {
   const dialog = useDirtyNavigationGuard(true);
+  const navigate = useNavigate();
   return (
     <>
       <h1>Formulario</h1>
       <Link to="/destino">Salir</Link>
+      <button type="button" onClick={() => {
+        allowDirtyNavigation();
+        navigate("/otro-formulario");
+      }}>Guardar correctamente</button>
       {dialog}
     </>
   );
@@ -58,5 +63,38 @@ describe("useDirtyNavigationGuard", () => {
     expect(
       await screen.findByRole("heading", { name: "Destino" }),
     ).toBeInTheDocument();
+  });
+
+  it("cancela con Escape y permite volver a intentar la navegación", async () => {
+    const user = userEvent.setup();
+    const router = createMemoryRouter([
+      { path: "/", element: <DirtyPage /> },
+      { path: "/destino", element: <h1>Destino</h1> },
+    ]);
+    render(<RouterProvider router={router} />);
+    await user.click(screen.getByRole("link", { name: "Salir" }));
+    // Native Escape dispatches cancel; jsdom does not implement that default action.
+    fireEvent(screen.getByRole("dialog"), new Event("cancel", { cancelable: true }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Salir" })).toHaveFocus();
+    await user.click(screen.getByRole("link", { name: "Salir" }));
+    await user.click(screen.getByRole("button", { name: "Descartar cambios" }));
+    expect(await screen.findByRole("heading", { name: "Destino" })).toBeInTheDocument();
+  });
+
+  it("permite salir después del éxito sin desproteger el siguiente formulario", async () => {
+    const user = userEvent.setup();
+    const router = createMemoryRouter([
+      { path: "/", element: <DirtyPage /> },
+      { path: "/otro-formulario", element: <DirtyPage /> },
+      { path: "/destino", element: <h1>Destino</h1> },
+    ]);
+    render(<RouterProvider router={router} />);
+    await user.click(screen.getByRole("button", { name: "Guardar correctamente" }));
+    expect(router.state.location.pathname).toBe("/otro-formulario");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("link", { name: "Salir" }));
+    expect(screen.getByRole("dialog")).toHaveAttribute("open");
+    expect(router.state.location.pathname).toBe("/otro-formulario");
   });
 });

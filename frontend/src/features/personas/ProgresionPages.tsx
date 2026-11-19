@@ -13,6 +13,7 @@ import { FormField } from "../forms/FormField";
 import { FormSelect } from "../forms/FormSelect";
 import { FormTextarea } from "../forms/FormTextarea";
 import { useUnsavedChanges } from "../forms/useUnsavedChanges";
+import { allowDirtyNavigation } from "../forms/useDirtyNavigationGuard";
 import { progresionSchema, type ProgresionFormValues } from "./personasSchemas";
 import {
   useAreasDesarrolloQuery,
@@ -115,7 +116,7 @@ export function ProgresionFormPage() {
       });
     }
   }, [beneficiario, detail.data, form, progresionIdNumber]);
-  useUnsavedChanges(form.formState.isDirty);
+  const unsavedChangesDialog = useUnsavedChanges(form.formState.isDirty);
   const selectedAreas = useWatch({ control: form.control, name: "areas" });
   const errors = form.formState.errors;
   function toggleArea(areaId: number) {
@@ -132,6 +133,7 @@ export function ProgresionFormPage() {
       className="home-feed form-page"
       aria-labelledby="progress-form-title"
     >
+      {unsavedChangesDialog}
       <BackLink to=".." />
       <article className="home-card">
         <h1 id="progress-form-title">
@@ -144,6 +146,7 @@ export function ProgresionFormPage() {
             try {
               await mutation.mutateAsync(values);
               toast.success("Registro guardado.");
+              allowDirtyNavigation();
               navigate(
                 `/app/personas/beneficiarios/${beneficiario}/progresiones`,
               );

@@ -10,6 +10,7 @@ import { FormErrorSummary } from "../forms/FormErrorSummary";
 import { FormField } from "../forms/FormField";
 import { FormSelect } from "../forms/FormSelect";
 import { useUnsavedChanges } from "../forms/useUnsavedChanges";
+import { allowDirtyNavigation } from "../forms/useDirtyNavigationGuard";
 import { BackLink } from "../ui/BackLink";
 import { apoderadoAltaSchema, type ApoderadoAltaFormValues } from "./personasSchemas";
 import { useApoderadoAltaMutation } from "./usePersonasMutations";
@@ -99,7 +100,7 @@ export function ApoderadoAltaPage() {
   const relations = useFieldArray({ control: form.control, name: "relaciones" });
   const selected = useWatch({ control: form.control, name: "relaciones" }) ?? [];
   const beneficiaries = useApoderadoAltaBeneficiariosQuery(search, page);
-  useUnsavedChanges(form.formState.isDirty);
+  const unsavedChangesDialog = useUnsavedChanges(form.formState.isDirty);
   const selectedIds = new Set(selected.map((relation) => relation.beneficiario));
 
   function addBeneficiario(id: number, name: string) {
@@ -124,6 +125,7 @@ export function ApoderadoAltaPage() {
         })),
       });
       toast.success("Apoderado creado.");
+      allowDirtyNavigation();
       navigate(contextBeneficiarioId ? returnTo : `/app/personas/apoderados/${result.data.apoderado.id}`);
     } catch (error) {
       const apiError = toApiError(error);
@@ -135,6 +137,7 @@ export function ApoderadoAltaPage() {
   const errors = form.formState.errors;
   const options = beneficiaries.data?.data ?? [];
   return <Page title="Nuevo apoderado" returnTo={returnTo}>
+    {unsavedChangesDialog}
     <p>Registra un apoderado y las relaciones con sus beneficiarios. Los resultados solo muestran nombres.</p>
     <form className="domain-form" noValidate onSubmit={form.handleSubmit(submit)}>
       <FormErrorSummary errors={errorSummary(errors, globalErrors)} />

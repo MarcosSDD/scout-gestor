@@ -140,6 +140,8 @@ describe("BeneficiarioApoderadoExistentePage", () => {
     expect(payload).not.toHaveProperty("rut");
     expect(payload).not.toHaveProperty("telefono");
     expect(payload).not.toHaveProperty("email");
+    expect(await screen.findByText("Ficha del beneficiario")).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
   it("shows server field errors", async () => {
