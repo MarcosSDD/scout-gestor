@@ -1,5 +1,8 @@
 .card {
   box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
   width: 100%;
   min-width: 0;
   padding: 24px 16px;
@@ -66,6 +69,7 @@
   gap: 8px;
   min-height: 44px;
   max-width: 100%;
+  margin-top: auto;
   padding: 10px 16px;
   border-radius: var(--radius-pill, 999px);
   background: var(--ui-primary, var(--color-primary-dark, #1b5e20));

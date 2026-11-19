@@ -1,0 +1,26 @@
+.root :global(.async-option-select__control) {
+  min-height: 44px;
+  border: 1px solid #dbe4d5;
+  border-radius: 12px;
+  box-shadow: none;
+}
+
+.root :global(.async-option-select__control--is-focused) {
+  border-color: var(--color-primary-dark);
+  box-shadow: 0 0 0 2px rgba(27, 94, 32, .16);
+}
+
+.root :global(.async-option-select__control--is-disabled) {
+  background: #f5f7f3;
+}
+
+.root :global(.async-option-select__menu) {
+  z-index: 4;
+  border: 1px solid #dbe4d5;
+  border-radius: 12px;
+  box-shadow: 0 8px 18px rgba(15, 35, 20, .12);
+}
+
+.root :global(.async-option-select__menu-list) { max-height: 280px; }
+.root :global(.async-option-select__option--is-focused) { background: var(--color-soft-bg); }
+.root :global(.async-option-select__option--is-selected) { background: var(--color-primary-dark); }

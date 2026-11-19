@@ -1,4 +1,22 @@
-import { FiCheckCircle, FiEdit2, FiFlag, FiGitBranch, FiLayers, FiPlus, FiSliders, FiUserPlus, FiUsers } from "react-icons/fi";
+import type { ReactNode } from "react";
+import {
+  FiAlertCircle,
+  FiCheckCircle,
+  FiEdit2,
+  FiFlag,
+  FiGitBranch,
+  FiGrid,
+  FiInbox,
+  FiLayers,
+  FiLoader,
+  FiPlus,
+  FiRepeat,
+  FiSliders,
+  FiUser,
+  FiUserCheck,
+  FiUserPlus,
+  FiUsers,
+} from "react-icons/fi";
 import { Link, useParams } from "react-router-dom";
 
 import { DetailView } from "../details/DetailView";
@@ -10,7 +28,13 @@ import {
 } from "../ui/ProfileHeaderCard";
 import { BackLink } from "../ui/BackLink";
 import { branchAppearances, getBranchAppearance } from "./branchAppearance";
-import { formatComposicion, formatCupo, formatEstado, getEstadoTone } from "./unitLabels";
+import {
+  formatComposicion,
+  formatCupo,
+  formatEstado,
+  formatRolUnidad,
+  getEstadoTone,
+} from "./unitLabels";
 import { useUnidadDetailQuery } from "./useUnidadesQuery";
 import {
   useAdultoRolQuery,
@@ -72,10 +96,7 @@ export function UnidadDetailPage() {
           ] : []} actions={actions} navigation={navigation}
         />
         {currentSection === "informacion" ? <section id="informacion" className={`home-card ${styles.section}`} tabIndex={-1} aria-labelledby="unit-information-title">
-          <header className={styles.infoHeader}>
-            <span className={styles.infoHeaderIcon} aria-hidden="true"><FiSliders /></span>
-            <h2 id="unit-information-title">Información de la unidad</h2>
-          </header>
+          <SectionHeader id="unit-information-title" title="Información de la unidad" icon={<FiSliders />} />
           <dl className={styles.infoList}>
             <div className={styles.infoRow}>
               <dt className={styles.infoLabel}>
@@ -126,6 +147,57 @@ export function UnidadDetailPage() {
   );
 }
 
+function SectionHeader({
+  id,
+  title,
+  icon,
+}: {
+  id: string;
+  title: string;
+  icon: ReactNode;
+}) {
+  return (
+    <header className={styles.sectionHeader}>
+      <span className={styles.sectionHeaderIcon} aria-hidden="true">{icon}</span>
+      <h2 id={id}>{title}</h2>
+    </header>
+  );
+}
+
+function SectionLoading({ children }: { children: ReactNode }) {
+  return (
+    <p role="status" className={styles.stateRow}>
+      <FiLoader className={`${styles.stateIcon} ${styles.spin}`} aria-hidden="true" />
+      <span>{children}</span>
+    </p>
+  );
+}
+
+function SectionError({ children, onRetry }: { children: ReactNode; onRetry: () => void }) {
+  return (
+    <div role="alert" className={styles.stateRow}>
+      <FiAlertCircle className={styles.stateIcon} aria-hidden="true" />
+      <span>{children}</span>
+      <button
+        type="button"
+        className={`${styles.rowAction} ${styles.rowActionSecondary}`}
+        onClick={onRetry}
+      >
+        Reintentar
+      </button>
+    </div>
+  );
+}
+
+function SectionEmpty({ children }: { children: ReactNode }) {
+  return (
+    <p className={styles.emptyState}>
+      <FiInbox className={styles.emptyIcon} aria-hidden="true" />
+      <span>{children}</span>
+    </p>
+  );
+}
+
 function SubgroupsSection({
   unidadId,
   canManageMemberships,
@@ -134,30 +206,68 @@ function SubgroupsSection({
   canManageMemberships: boolean;
 }) {
   const subgroups = useSubgruposQuery({ unidad_id: unidadId });
+  const list = subgroups.data?.data ?? [];
   return (
-      <section id="subgrupos" className={`home-card ${styles.section}`} tabIndex={-1} aria-labelledby="unit-subgroups-title">
-        <h2 id="unit-subgroups-title">Subgrupos</h2>
-        {subgroups.isLoading ? <p role="status">Cargando subgrupos…</p> : null}
-        {subgroups.isError ? <p role="alert">No fue posible cargar los subgrupos.</p> : null}
-        {!subgroups.isLoading && !subgroups.isError && !subgroups.data?.data.length ? <p>No hay subgrupos registrados.</p> : null}
-        {subgroups.data?.data.map((subgroup) => <SubgroupOperation key={subgroup.id}
-          subgroupId={subgroup.id} unidadId={unidadId} canManageMemberships={canManageMemberships} />)}
-      </section>
+    <section id="subgrupos" className={`home-card ${styles.section}`} tabIndex={-1} aria-labelledby="unit-subgroups-title">
+      <SectionHeader id="unit-subgroups-title" title="Subgrupos" icon={<FiGrid />} />
+      {subgroups.isLoading ? <SectionLoading>Cargando subgrupos…</SectionLoading> : null}
+      {subgroups.isError ? (
+        <SectionError onRetry={() => void subgroups.refetch()}>
+          No fue posible cargar los subgrupos.
+        </SectionError>
+      ) : null}
+      {!subgroups.isLoading && !subgroups.isError && !list.length ? (
+        <SectionEmpty>No hay subgrupos registrados.</SectionEmpty>
+      ) : null}
+      {list.length ? (
+        <ul className={styles.operationList}>
+          {list.map((subgroup) => (
+            <li key={subgroup.id}>
+              <SubgroupOperation
+                subgroupId={subgroup.id}
+                unidadId={unidadId}
+                canManageMemberships={canManageMemberships}
+              />
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </section>
   );
 }
 
 function AdultTeamSection({ unidadId }: { unidadId: number }) {
   const adults = useAdultoRolesQuery({ unidad_id: unidadId });
+  const list = adults.data?.data ?? [];
   return (
-      <section id="equipo-adulto" className={`home-card ${styles.section}`} tabIndex={-1} aria-labelledby="unit-adults-title">
-        <h2 id="unit-adults-title">Equipo adulto</h2>
-        {adults.isLoading ? <p role="status">Cargando equipo adulto…</p> : null}
-        {adults.isError ? <p role="alert">No fue posible cargar el equipo adulto.</p> : null}
-        {!adults.isLoading && !adults.isError && !adults.data?.data.length ? <p>No hay adultos asignados.</p> : null}
-        {adults.data?.data.map((assignment) => <AdultOperation key={assignment.id} assignmentId={assignment.id} />)}
-      </section>
+    <section id="equipo-adulto" className={`home-card ${styles.section}`} tabIndex={-1} aria-labelledby="unit-adults-title">
+      <SectionHeader id="unit-adults-title" title="Equipo adulto" icon={<FiUserCheck />} />
+      {adults.isLoading ? <SectionLoading>Cargando equipo adulto…</SectionLoading> : null}
+      {adults.isError ? (
+        <SectionError onRetry={() => void adults.refetch()}>
+          No fue posible cargar el equipo adulto.
+        </SectionError>
+      ) : null}
+      {!adults.isLoading && !adults.isError && !list.length ? (
+        <SectionEmpty>No hay adultos asignados.</SectionEmpty>
+      ) : null}
+      {list.length ? (
+        <ul className={styles.operationList}>
+          {list.map((assignment) => (
+            <li key={assignment.id}>
+              <AdultOperation
+                assignmentId={assignment.id}
+                name={assignment.adulto_persona_nombre}
+                rol={assignment.rol}
+              />
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </section>
   );
 }
+
 function SubgroupOperation({
   subgroupId,
   unidadId,
@@ -169,52 +279,128 @@ function SubgroupOperation({
 }) {
   const subgroup = useSubgrupoQuery(subgroupId);
   const members = useMiembrosQuery({ subgrupo_id: subgroupId });
+  const memberList = members.data?.data ?? [];
+  const memberCount = members.isSuccess ? memberList.length : undefined;
+  const canAssignLeader = subgroup.data?.meta?.permissions?.can_assign_leader === true;
   return (
-    <article>
-      <h4>{subgroup.data?.data.nombre ?? "Subgrupo"}</h4>
-      {subgroup.data?.meta?.permissions?.can_assign_leader ? (
-        <Link to={`/app/unidades/subgrupos/${subgroupId}/editar`}>
-          Editar subgrupo
-        </Link>
+    <article className={styles.operationCard}>
+      <header className={styles.operationHeader}>
+        <span className={styles.operationChip} aria-hidden="true"><FiUsers /></span>
+        <div className={styles.operationIdentity}>
+          <h3 className={styles.operationTitle}>{subgroup.data?.data.nombre ?? "Subgrupo"}</h3>
+          {memberCount !== undefined ? (
+            <p className={styles.operationMeta}>
+              {memberCount} {memberCount === 1 ? "integrante" : "integrantes"}
+            </p>
+          ) : null}
+        </div>
+        {canAssignLeader || canManageMemberships ? (
+          <div className={styles.operationActions}>
+            {canAssignLeader ? (
+              <Link
+                className={`${styles.rowAction} ${styles.rowActionTertiary}`}
+                to={`/app/unidades/subgrupos/${subgroupId}/editar`}
+              >
+                <FiEdit2 aria-hidden="true" /> Editar subgrupo
+              </Link>
+            ) : null}
+            {canManageMemberships ? (
+              <Link
+                className={`${styles.rowAction} ${styles.rowActionSecondary}`}
+                to={`/app/unidades/${unidadId}/subgrupos/${subgroupId}/miembros/nuevo`}
+              >
+                <FiUserPlus aria-hidden="true" /> Agregar integrante
+              </Link>
+            ) : null}
+          </div>
+        ) : null}
+      </header>
+      {members.isLoading ? (
+        <p role="status" className={styles.memberState}>
+          <FiLoader className={`${styles.memberStateIcon} ${styles.spin}`} aria-hidden="true" />
+          Cargando integrantes…
+        </p>
       ) : null}
-      {canManageMemberships ? (
-        <Link
-          to={`/app/unidades/${unidadId}/subgrupos/${subgroupId}/miembros/nuevo`}
-        >
-          Agregar integrante
-        </Link>
+      {members.isError ? (
+        <div role="alert" className={styles.memberState}>
+          <FiAlertCircle className={styles.memberStateIcon} aria-hidden="true" />
+          <span>No fue posible cargar los integrantes.</span>
+          <button
+            type="button"
+            className={`${styles.rowAction} ${styles.rowActionTertiary}`}
+            onClick={() => void members.refetch()}
+          >
+            Reintentar
+          </button>
+        </div>
       ) : null}
-      {members.data?.data.map((member) => (
-        <MemberOperation key={member.id} memberId={member.id} />
-      ))}
+      {!members.isLoading && !members.isError && !memberList.length ? (
+        <p className={styles.memberEmpty}>Aún no hay integrantes en este subgrupo.</p>
+      ) : null}
+      {memberList.length ? (
+        <ul className={styles.memberList}>
+          {memberList.map((member) => (
+            <li key={member.id}>
+              <MemberOperation
+                memberId={member.id}
+                name={member.beneficiario_persona_nombre}
+              />
+            </li>
+          ))}
+        </ul>
+      ) : null}
     </article>
   );
 }
-function MemberOperation({ memberId }: { memberId: number }) {
+
+function MemberOperation({ memberId, name }: { memberId: number; name: string }) {
   const member = useMiembroQuery(memberId);
   return (
-    <p>
-      {member.data?.data.beneficiario_persona_nombre}
+    <div className={styles.memberRow}>
+      <span className={styles.memberChip} aria-hidden="true"><FiUser /></span>
+      <span className={styles.memberName}>{name}</span>
       {member.data?.meta?.permissions?.can_reassign ? (
-        <Link to={`/app/unidades/miembros/${memberId}/reasignar`}>
-          {" "}
-          Reasignar
+        <Link
+          className={`${styles.rowAction} ${styles.rowActionTertiary}`}
+          to={`/app/unidades/miembros/${memberId}/reasignar`}
+        >
+          <FiRepeat aria-hidden="true" /> Reasignar
         </Link>
       ) : null}
-    </p>
+    </div>
   );
 }
-function AdultOperation({ assignmentId }: { assignmentId: number }) {
+
+function AdultOperation({
+  assignmentId,
+  name,
+  rol,
+}: {
+  assignmentId: number;
+  name: string;
+  rol: string;
+}) {
   const assignment = useAdultoRolQuery(assignmentId);
   return (
-    <p>
-      {assignment.data?.data.adulto_persona_nombre}
-      {assignment.data?.meta?.permissions?.can_edit_role ? (
-        <Link to={`/app/unidades/adultos/${assignmentId}/editar`}>
-          {" "}
-          Editar rol
-        </Link>
-      ) : null}
-    </p>
+    <article className={styles.operationCard}>
+      <div className={styles.memberRow}>
+        <span className={styles.memberChip} aria-hidden="true"><FiUser /></span>
+        <div className={styles.memberIdentity}>
+          <h3 className={styles.operationTitle}>{name}</h3>
+          <span className={styles.rolePill}>
+            <span className={styles.roleDot} aria-hidden="true" />
+            {formatRolUnidad(rol)}
+          </span>
+        </div>
+        {assignment.data?.meta?.permissions?.can_edit_role ? (
+          <Link
+            className={`${styles.rowAction} ${styles.rowActionTertiary}`}
+            to={`/app/unidades/adultos/${assignmentId}/editar`}
+          >
+            <FiEdit2 aria-hidden="true" /> Editar rol
+          </Link>
+        ) : null}
+      </div>
+    </article>
   );
 }

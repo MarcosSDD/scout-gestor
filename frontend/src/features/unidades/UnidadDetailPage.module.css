@@ -16,14 +16,14 @@
   margin-top: 0;
 }
 
-.infoHeader {
+.sectionHeader {
   display: flex;
   align-items: center;
   gap: 12px;
   margin-bottom: 18px;
 }
 
-.infoHeaderIcon {
+.sectionHeaderIcon {
   display: grid;
   flex: 0 0 auto;
   width: 40px;
@@ -35,7 +35,7 @@
   place-items: center;
 }
 
-.infoHeader h2 {
+.sectionHeader h2 {
   margin: 0;
   color: var(--ui-text, var(--color-text, #111));
   font-family: var(--font-sans, Montserrat, system-ui, sans-serif);
@@ -134,6 +134,300 @@
   background: #f1f3f5;
 }
 
+.stateRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  color: #56615b;
+  font-family: var(--font-body, Roboto, system-ui, sans-serif);
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+
+.stateIcon {
+  flex: 0 0 auto;
+  font-size: 18px;
+  color: var(--color-primary-dark, #1b5e20);
+}
+
+.stateRow .rowAction {
+  margin-left: auto;
+}
+
+.emptyState {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  border: 1px dashed var(--color-border, #eeeeee);
+  border-radius: 14px;
+  padding: 18px 14px;
+  color: #56615b;
+  font-family: var(--font-body, Roboto, system-ui, sans-serif);
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+
+.emptyIcon {
+  flex: 0 0 auto;
+  font-size: 22px;
+  color: var(--color-grey-700, #495057);
+}
+
+.operationList {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.operationCard {
+  display: grid;
+  gap: 12px;
+  border: 1px solid var(--color-border, #eeeeee);
+  border-radius: 14px;
+  padding: 14px;
+  background: var(--ui-surface, var(--color-surface, #fff));
+}
+
+.operationHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.operationChip {
+  display: grid;
+  flex: 0 0 auto;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: var(--color-soft-bg, #f1f8e9);
+  color: var(--color-primary-dark, #1b5e20);
+  font-size: 18px;
+  place-items: center;
+}
+
+.operationIdentity {
+  display: grid;
+  flex: 1 1 160px;
+  gap: 2px;
+  min-width: 0;
+}
+
+.operationTitle {
+  margin: 0;
+  color: #172019;
+  font-family: var(--font-sans, Montserrat, system-ui, sans-serif);
+  font-size: 0.95rem;
+  font-weight: 600;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.operationMeta {
+  margin: 0;
+  color: #56615b;
+  font-family: var(--font-body, Roboto, system-ui, sans-serif);
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.operationActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.rowAction {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  max-width: 100%;
+  border: 0;
+  border-radius: 12px;
+  padding: 8px 14px;
+  font-family: var(--font-body, Roboto, system-ui, sans-serif);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.3;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    background-color 160ms ease,
+    box-shadow 160ms ease;
+}
+
+.rowAction > svg {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+}
+
+.rowActionSecondary {
+  background: var(--color-soft-bg, #f1f8e9);
+  color: var(--color-primary-dark, #1b5e20);
+}
+
+.rowActionTertiary {
+  padding-inline: 10px;
+  background: transparent;
+  color: var(--color-primary-dark, #1b5e20);
+}
+
+.rowAction:hover {
+  box-shadow: inset 0 0 0 2px currentColor;
+}
+
+.rowAction:active {
+  box-shadow: inset 0 0 0 3px currentColor;
+}
+
+.rowActionTertiary:hover,
+.rowActionTertiary:active {
+  background: var(--color-soft-bg, #f1f8e9);
+}
+
+.rowActionTertiary:hover {
+  box-shadow: none;
+}
+
+.rowAction:focus-visible {
+  outline: 3px solid var(--ui-focus, #166534);
+  outline-offset: 3px;
+}
+
+.memberList {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  border-top: 1px solid var(--color-border, #eeeeee);
+  padding: 10px 0 0;
+  list-style: none;
+}
+
+.memberRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.memberChip {
+  display: grid;
+  flex: 0 0 auto;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  background: #f6f7f8;
+  color: #56615b;
+  font-size: 16px;
+  place-items: center;
+}
+
+.memberIdentity {
+  display: grid;
+  flex: 1 1 160px;
+  gap: 4px;
+  min-width: 0;
+}
+
+.memberName {
+  min-width: 0;
+  color: #172019;
+  font-family: var(--font-body, Roboto, system-ui, sans-serif);
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.memberRow .rowAction {
+  margin-left: auto;
+}
+
+.memberState {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  border-top: 1px solid var(--color-border, #eeeeee);
+  padding-top: 10px;
+  color: #56615b;
+  font-family: var(--font-body, Roboto, system-ui, sans-serif);
+  font-size: 0.8125rem;
+  line-height: 1.4;
+}
+
+.memberStateIcon {
+  flex: 0 0 auto;
+  font-size: 16px;
+}
+
+.memberState .rowAction {
+  margin-left: auto;
+}
+
+.memberEmpty {
+  margin: 0;
+  border-top: 1px solid var(--color-border, #eeeeee);
+  padding-top: 10px;
+  color: #56615b;
+  font-family: var(--font-body, Roboto, system-ui, sans-serif);
+  font-size: 0.8125rem;
+  line-height: 1.4;
+}
+
+.rolePill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: fit-content;
+  border-radius: 999px;
+  padding: 3px 10px;
+  background: var(--color-soft-bg, #f1f8e9);
+  color: var(--color-primary-dark, #1b5e20);
+  font-family: var(--font-body, Roboto, system-ui, sans-serif);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.roleDot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--color-success, #43a047);
+}
+
+.spin {
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spin {
+    animation: none;
+  }
+}
+
 @media (max-width: 767.98px) {
   .page {
     gap: 16px;
@@ -151,5 +445,22 @@
   }
   .infoValue {
     text-align: left;
+  }
+  .stateRow .rowAction,
+  .memberState .rowAction {
+    margin-left: 0;
+  }
+  .operationHeader {
+    align-items: flex-start;
+  }
+  .operationActions {
+    width: 100%;
+    margin-left: 0;
+  }
+  .operationActions .rowAction {
+    flex: 1 1 100%;
+  }
+  .memberRow .rowAction {
+    margin-left: 0;
   }
 }

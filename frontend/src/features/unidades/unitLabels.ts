@@ -9,6 +9,12 @@ const estadoLabels: Record<string, string> = {
   INACTIVA: "Inactiva",
 };
 
+const rolUnidadLabels: Record<string, string> = {
+  RESPONSABLE: "Responsable de unidad",
+  ASISTENTE: "Asistente",
+  COLABORADOR: "Colaborador",
+};
+
 /** Converts an API enum code into sentence case, never exposing raw codes. */
 function sentenceCase(raw: string): string {
   const clean = raw.replace(/_+/g, " ").replace(/\s+/g, " ").trim().toLowerCase();
@@ -28,6 +34,10 @@ export function formatComposicion(value?: string | null): string {
 
 export function formatEstado(value?: string | null): string {
   return labelFor(value, estadoLabels) || "Sin estado";
+}
+
+export function formatRolUnidad(value?: string | null): string {
+  return labelFor(value, rolUnidadLabels) || "Sin rol";
 }
 
 export function formatCupo(cupo?: number | null): string {

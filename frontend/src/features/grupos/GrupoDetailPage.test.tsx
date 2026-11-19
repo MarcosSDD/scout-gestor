@@ -133,6 +133,10 @@ describe("GrupoDetailPage", () => {
     expect(screen.getByText("Sofi Perez")).toBeInTheDocument();
     expect(screen.getByText(/Alerta RN-05/i)).toBeInTheDocument();
     expect(screen.queryByText("11.111.111-1")).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Nueva unidad" })).toHaveAttribute(
+      "href",
+      "/app/unidades/nueva?grupo_id=7&grupo_nombre=Grupo%20We%20Lemu",
+    );
   });
 
   it("rejects invalid ids without issuing requests", async () => {

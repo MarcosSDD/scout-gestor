@@ -5,7 +5,7 @@ export const unidadSchema = z.object({
   grupo: id,
   rama: id,
   nombre: z.string().trim().min(1, "Indica el nombre.").max(120),
-  tipo_composicion: z.string().trim().max(20),
+  tipo_composicion: z.string().trim().max(20).refine(val => val !== "", "Selecciona la composición."),
   estado: z.enum(["ACTIVA", "INACTIVA"]),
   cupo_maximo: z.number().int().positive().nullable(),
 });

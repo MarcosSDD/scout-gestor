@@ -79,7 +79,7 @@ export function GrupoDetailPage() {
           {isAdminUser(user) || isGrupoResponsable(user) ? (
             <Link
               className="secondary-link"
-              to={`/app/unidades/nueva?grupo_id=${grupo.id}`}
+              to={`/app/unidades/nueva?grupo_id=${grupo.id}&grupo_nombre=${encodeURIComponent(grupo.nombre_oficial)}`}
             >
               Nueva unidad
             </Link>

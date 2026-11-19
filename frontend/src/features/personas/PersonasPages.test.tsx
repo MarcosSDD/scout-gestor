@@ -581,6 +581,9 @@ describe("PersonasPage", () => {
       await screen.findByRole("heading", { name: "Ana María Rojas Soto" }),
     ).toBeInTheDocument();
     expect(screen.getByText("Beneficiario")).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Información del beneficiario" }),
+    ).toBeInTheDocument();
     expect(screen.getByText("Calle Scout 10")).toBeInTheDocument();
     expect(screen.getByText("Tropa")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Editar beneficiario" })).toHaveAttribute(

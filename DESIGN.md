@@ -238,8 +238,8 @@ No incluye login social, divisor “or”, “recordarme” ni recuperación de 
 ### Recetas propuestas
 
 - **Listado:** título + acción autorizada → filtros → resultados → paginación. Mantener búsqueda/estado cerca de los resultados. Bajo `991.98px`, `FilterForm` presenta los filtros dentro de un disclosure inicialmente cerrado; al aplicar, vuelve a cerrarse y conserva el foco en su control.
-- **Ficha:** encabezado de identidad → resumen → secciones de detalle → acciones contextuales. La sección “Información” sigue la receta **Ficha — Información** de 8.2.
-- **Formulario:** título e instrucciones → grupos de campos → resumen de errores si procede → cancelar/guardar. Dos columnas solo cuando el contenido lo permita.
+- **Ficha:** encabezado de identidad → resumen → secciones de detalle → acciones contextuales. Las secciones “Información”, “Subgrupos” y “Equipo adulto” siguen las recetas **Ficha — Información** y **Ficha — Secciones de lista** de 8.2.
+- **Formulario:** título e instrucciones → grupos de campos → resumen de errores si procede → cancelar/guardar. Dos columnas solo cuando el contenido lo permita. Los formularios de unidad siguen la receta **Formulario — Encabezado y secciones** de 8.3.
 - **Acceso/sesión:** portada de marca + card de login; no convertirlo en una landing comercial ni añadir proveedores sociales sin contrato funcional.
 - **Tablas extensas:** scroll horizontal localizado con nombre accesible o representación en cards que conserve encabezados; no scroll horizontal de toda la página.
 
@@ -265,6 +265,13 @@ Contrato propuesto para nuevos botones:
 Tamaños propuestos: compacto 44 px, estándar 48 px, acceso 60 px; padding horizontal 16/20/24 px, gap de icono 8 px, texto 14–16 px. Usar `min-height` para nuevos controles, permitir envoltura. Botones accionan; enlaces navegan.
 
 Estados: hover cambia fondo/borde; pressed aumenta énfasis sin desplazar layout; foco siempre visible; disabled realmente no interactuable; loading conserva etiqueta y ancho, comunica estado y evita envíos duplicados. No confiar solo en bajar opacidad para explicar por qué una acción no está disponible.
+
+**Acciones inline de fila:** las tarjetas operativas de una ficha usan dos variantes scoped
+(`.rowAction` en `UnidadDetailPage.module.css`): *secundaria suave* para la acción principal
+de la tarjeta (fondo `--color-soft-bg`, texto `--color-primary-dark`) y *terciaria* para
+acciones de baja prioridad (fondo transparente, hover suave). Ambas conservan
+`min-height: 44px`, radio 12 px, texto 13 px/600, icono de 18 px y foco visible. No son un
+botón global todavía; ver **Ficha — Secciones de lista** en 8.2.
 
 #### BackLink — implementación actual
 
@@ -402,17 +409,21 @@ predeterminada del componente.
   y las secciones admiten foco y margen frente a la cabecera fija.
 - Cada sección comunica carga, error o ausencia de datos de forma explícita. Las operaciones
   sobre subgrupos, integrantes y adultos permanecen junto al recurso que afectan.
+  Subgrupos y Equipo adulto siguen la receta **Ficha — Secciones de lista** (8.2): encabezado
+  con chip, tarjetas de recurso, acciones autorizadas inline, jerarquía `h2` → `h3` y estados
+  con reintento.
 - La sección Información usa `<dl>` y nunca muestra códigos crudos de API: `tipo_composicion`
   y `estado` se traducen con los mapas de `frontend/src/features/unidades/unitLabels.ts`
   (`MIXTA` → “Mixta”, `SOLO_HOMBRES` → “Solo hombres”, `ACTIVA` → “Activa”). Cualquier código
   nuevo cae en un humanizador que quita guiones bajos y aplica sentence case.
-  `cupo_maximo` se presenta como “N personas” o “Sin límite”.
+  `cupo_maximo` se presenta como “N personas” o “Sin límite”. El rol del equipo adulto se
+  traduce con `formatRolUnidad` (`RESPONSABLE` → “Responsable de unidad”), nunca crudo.
 
 #### Ficha — Información (receta)
 
-Patrón para la sección “Información” de una ficha (implementado en
-`UnidadDetailPage.tsx` + `UnidadDetailPage.module.css`). Reutilizable en futuras fichas sin
-extraer todavía un componente compartido.
+Patrón para la sección “Información” de una ficha, implementado primero en unidades y reutilizado
+en personas mediante `SectionHeader` y `DetailFields`. Las páginas aportan el título y los iconos
+de sus datos, sin duplicar estructura ni estilos entre fichas personales.
 
 ```text
 [chip 40] Información de la unidad            ← encabezado
@@ -451,8 +462,60 @@ extraer todavía un componente compartido.
   valores.
 - **Responsive:** bajo `575.98px` cada fila pasa a una columna con el valor debajo de la
   etiqueta, alineado a la izquierda; los iconos permanecen junto a su etiqueta.
-- No reutilizar el estilo `.detail-list` de `index.css` (tiles con captions uppercase) para
-  fichas nuevas: representa otra generación visual.
+- `DetailFields` admite un icono opcional por dato; se conserva como `<dl>` semántico y los
+  iconos se marcan como decorativos. No reutilizar el estilo `.detail-list` de `index.css`
+  (tiles con captions uppercase) para fichas nuevas: representa otra generación visual.
+
+#### Ficha — Secciones de lista (receta)
+
+Patrón para secciones operativas de una ficha donde cada recurso se puede editar o ampliar
+(implementado en `UnidadDetailPage.tsx` para Subgrupos y Equipo adulto). Reutiliza el
+encabezado de **Ficha — Información** y añade tarjetas de recurso, filas y acciones.
+
+```text
+[chip 40] Subgrupos
+┌──────────────────────────────────────────┐
+│ [36] Patrulla Águila          [Editar]   │
+│      4 integrantes      [+ Integrante]   │
+│ ──────────────────────────────────────── │
+│ [32] Ana Soto                  Reasignar │
+│ [32] Juan Pérez                Reasignar │
+└──────────────────────────────────────────┘
+```
+
+- **Encabezado:** el mismo `SectionHeader` local que Información: chip 40×40, icono de 20 px
+  y `h2` Montserrat 600 de `1.125rem`. Iconos por sección: `FiGrid` para Subgrupos y
+  `FiUserCheck` para Equipo adulto; no reutilizar `FiSliders` de Información.
+- **Jerarquía:** `h2` para la sección y `h3` para el nombre de cada recurso. No saltar a `h4`
+  mientras no exista un `h3` intermedio.
+- **Tarjeta de recurso:** borde de 1 px `--color-border`, radio 14 px, padding 14 px y 12 px
+  de separación entre tarjetas. Cada tarjeta vive en un `<li>` de una `<ul>` sin viñetas.
+- **Identidad:** chip de 36×36 px (`--color-soft-bg`, `--color-primary-dark`), título y una
+  meta breve (“4 integrantes”, “1 integrante”). El chip de integrante es neutro de 32×32 px
+  para marcar jerarquía. Todos los iconos son decorativos (`aria-hidden`).
+- **Acciones:** *secundaria suave* para la acción principal de la tarjeta (“Agregar
+  integrante”) y *terciaria* para editar y reasignar. Solo aparecen con la capacidad
+  correspondiente (`can_assign_leader`, `can_manage_memberships`, `can_reassign`,
+  `can_edit_role`) y conservan las rutas existentes. `min-height: 44px`, texto 13 px/600,
+  iconos de 18 px y foco visible; no son enlaces subrayados sin superficie.
+- **Filas de integrantes:** `<ul>` interno separado por un borde superior; el nombre viene de
+  la lista paginada y el permiso `can_reassign` se confirma con el detalle del integrante.
+  “Reasignar” es terciaria y se alinea a la derecha.
+- **Rol de adulto:** `rol` llega como código (`RESPONSABLE`, `ASISTENTE`, `COLABORADOR`) y se
+  traduce con `formatRolUnidad` de `unitLabels.ts` (“Responsable de unidad”, “Asistente”,
+  “Colaborador”); nunca se muestra crudo. Se presenta como pill verde suave con punto de 6 px.
+- **Estados:** carga con `role="status"` e icono `FiLoader` animado (sin animación con
+  `prefers-reduced-motion`); error con `role="alert"`, `FiAlertCircle` y botón **Reintentar**
+  que ejecuta `refetch()`; vacío con `FiInbox`, borde discontinuo y texto explícito (“No hay
+  subgrupos registrados.”, “No hay adultos asignados.”). Los integrantes tienen sus propios
+  estados de carga, error y vacío dentro de la tarjeta.
+- **Responsive:** bajo `575.98px` las acciones de la tarjeta pasan a ancho completo bajo la
+  identidad, los botones de fila quedan a la izquierda y el texto conserva
+  `overflow-wrap: anywhere`. El contador no se muestra hasta que la lista de integrantes
+  termina de cargar, para no afirmar un dato falso.
+- **Deuda conocida:** cada subgrupo consulta su detalle y sus integrantes, y cada integrante
+  su detalle para conocer `can_reassign`; Equipo adulto hace lo propio con `can_edit_role`.
+  Se mantiene el contrato actual; resolverlo exige exponer permisos por ítem en los listados.
 
 ### 8.3 Formularios
 
@@ -461,6 +524,56 @@ Actual: campos de altura mínima 44 px, radio 12 px, padding horizontal 12 px; t
 Propuesta: cuerpo de control 16 px; etiqueta 14 px/600; ayuda y error 14 px. Bordes funcionales según tokens semánticos. Label visible y asociado al control, ayuda enlazada con `aria-describedby`, errores con `aria-invalid` y explicación textual. Placeholder nunca sustituye al label. No marcar solo en rojo.
 
 Select, checkbox, radio y switch deben soportar teclado y foco. No copiar el tamaño de un icono como área de interacción; ampliar la etiqueta clicable. Diferenciar solo lectura de deshabilitado. Conservar datos introducidos si falla el envío.
+
+#### Formulario — Encabezado y secciones (receta)
+
+Patrón para las tarjetas de formulario del dominio de unidades (implementado en
+`frontend/src/features/unidades/StructuralForms.tsx` + `StructuralForms.module.css`).
+
+```text
+[chip 40] Nueva unidad
+──────────────────────────────────────────
+[28] Contexto de la unidad
+  (grupo)  (Rama)
+┌ [28] Datos de la unidad ───────────────┐
+│  Nombre        Estado                  │
+│  Composición   Cupo máximo             │
+└────────────────────────────────────────┘
+```
+
+- **Encabezado:** chip de 40×40 px, radio 12 px, `--color-soft-bg` e icono de 20 px en
+  `--color-primary-dark`; `h1` Montserrat 600 de `1.25rem`, `#172019`, sin margen. Debajo,
+  borde de 1 px `--color-border`; el formulario conserva su separación de 20 px.
+- **Iconos:** `FiFlag` unidad, `FiGrid` subgrupo, `FiUser` membresía y `FiUserCheck` rol
+  adulto; decorativos con `aria-hidden`.
+- **Secciones:** divisor con icono (`FiInfo` contexto, `FiClipboard` datos, `FiEdit3`
+  captura) en chip de 28×28 px, Roboto `0.8125rem`/600 y `#334137`. Cada bloque agrupa
+  etiqueta y campos con 16 px; el formulario mantiene 22 px entre bloques.
+- **Fieldsets:** solo cuando el bloque contiene controles simples (Unidad → “Datos de la
+  unidad”): borde 1 px `--color-border`, radio 16 px, padding 16 px y `<legend>` con el mismo
+  divisor-icono. No anidar un `PaginatedOptionPicker`: ya es un `fieldset` con leyenda.
+- **Datos fijos de la unidad:** Grupo y Rama se muestran con el patrón de filas de
+  información de §8.2 (`dl` + filas con borde, chip de 36×36, `FiFlag`/`FiGitBranch`) porque
+  no son editables aquí; no llevan aviso adicional de solo lectura.
+- **Contexto de solo lectura:** para notas explicativas (Subgrupo, Membresía, Rol adulto) se
+  usa un callout `role="note"` con fondo `--color-soft-bg`, radio 14 px, padding `12px 16px`,
+  icono de 18 px y texto `0.875rem`. Sustituye al antiguo `.form-context`.
+- **Botones:** se conservan `FormActions` y `.primary-button` (§8.1); no se introducen
+  variantes nuevas en formularios.
+- **Selector con búsqueda remota:** los catálogos amplios usan `AsyncOptionSelect`, basado en
+  `react-select` y `react-select-async-paginate`. Mantiene etiqueta visible, control mínimo de
+  44 px y menú con foco/selección distinguibles; busca en el servidor tras 300 ms y carga la
+  siguiente página al llegar al final del menú. Debe usar `inputId`/`htmlFor`, `aria-invalid`,
+  `aria-errormessage` y mensajes de carga/sin resultados en español. Para campos obligatorios
+  no se ofrece limpieza del valor. `PaginatedOptionPicker` se conserva temporalmente en los
+  flujos que todavía no hayan sido migrados. Para un valor inicial conocido, proveer
+  `initialOption` con su id y etiqueta, por ejemplo al recibir ambos mediante parámetros de URL.
+- **Accesibilidad:** `id="structural-title"` + `aria-labelledby` en la sección; `legend`
+  nativa cuando hay fieldset; callout con `role="note"`; iconos decorativos y contraste AA.
+- **Responsive:** bajo `575.98px` el fieldset reduce padding a 14 px y el encabezado alinea
+  arriba sin recortar el chip; los textos conservan `overflow-wrap`.
+- No migrar de golpe los demás formularios de la app: la receta queda disponible para
+  `PersonaForms` y las altas de persona.
 
 ### 8.4 Navegación, pestañas y badges
 

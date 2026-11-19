@@ -6,6 +6,16 @@ import {
   useParams,
   useSearchParams,
 } from "react-router-dom";
+import {
+  FiClipboard,
+  FiEdit3,
+  FiFlag,
+  FiGitBranch,
+  FiGrid,
+  FiInfo,
+  FiUser,
+  FiUserCheck,
+} from "react-icons/fi";
 import { toast } from "react-toastify";
 import { getRamas } from "../../api/catalogosApi";
 import { toApiError } from "../../api/errors";
@@ -19,6 +29,7 @@ import { BackLink } from "../ui/BackLink";
 import { useUnsavedChanges } from "../forms/useUnsavedChanges";
 import { allowDirtyNavigation } from "../forms/useDirtyNavigationGuard";
 import { PaginatedOptionPicker } from "./PaginatedOptionPicker";
+import { AsyncOptionSelect } from "../forms/AsyncOptionSelect";
 import {
   adultoUnidadSchema,
   miembroSchema,
@@ -37,11 +48,13 @@ import {
   useMiembroCommand,
   useMiembroQuery,
   useOptionQuery,
+  useOptionPageLoader,
   useSubgrupoCommand,
   useSubgrupoQuery,
   useUnidadCommand,
 } from "./useStructuralQueries";
 import { useUnidadDetailQuery } from "./useUnidadesQuery";
+import styles from "./StructuralForms.module.css";
 
 const asId = (raw?: string) => Number(raw) || 0;
 const summary = (
@@ -80,10 +93,12 @@ export function ConfirmingBackLink({ dirty }: { dirty: boolean }) {
 function Page({
   title,
   dirty,
+  icon,
   children,
 }: {
   title: string;
   dirty?: boolean;
+  icon: ReactNode;
   children: ReactNode;
 }) {
   const unsavedChangesDialog = useUnsavedChanges(Boolean(dirty));
@@ -96,16 +111,58 @@ function Page({
       >
         <ConfirmingBackLink dirty={Boolean(dirty)} />
         <article className="home-card">
-          <h1 id="structural-title">{title}</h1>
+          <header className={styles.formHeader}>
+            <span className={styles.formHeaderIcon} aria-hidden="true">
+              {icon}
+            </span>
+            <h1 id="structural-title" className={styles.formHeaderTitle}>
+              {title}
+            </h1>
+          </header>
           {children}
         </article>
       </section>
     </>
   );
 }
+
+function SectionLabel({
+  icon,
+  children,
+}: {
+  icon: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <p className={styles.formSectionLabel}>
+      <span className={styles.formLegendIcon} aria-hidden="true">
+        {icon}
+      </span>
+      <span>{children}</span>
+    </p>
+  );
+}
+
+function ContextNote({
+  icon,
+  children,
+}: {
+  icon: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <div className={styles.contextNote} role="note">
+      <span className={styles.contextNoteIcon} aria-hidden="true">
+        {icon}
+      </span>
+      <p>{children}</p>
+    </div>
+  );
+}
+
 function State({ message }: { message: string }) {
   return (
-    <Page title="Gestión estructural">
+    <Page title="Gestión estructural" icon={<FiInfo />}>
       <p role="alert">{message}</p>
     </Page>
   );
@@ -143,12 +200,12 @@ export function UnidadFormPage() {
   const detail = useUnidadDetailQuery(id);
   const command = useUnidadCommand();
   const navigate = useNavigate();
-  const [page, setPage] = useState(1);
-  const [search, setSearch] = useState("");
+  const initialGroupId = asId(searchParams.get("grupo_id") ?? undefined);
+  const initialGroupName = searchParams.get("grupo_nombre");
   const form = useForm<UnidadFormValues>({
     resolver: zodResolver(unidadSchema),
     defaultValues: {
-      grupo: asId(searchParams.get("grupo_id") ?? undefined),
+      grupo: initialGroupId,
       rama: 0,
       nombre: "",
       tipo_composicion: "",
@@ -164,7 +221,7 @@ export function UnidadFormPage() {
     "estado",
     "cupo_maximo",
   ]);
-  const groups = useOptionQuery("grupos", { page, search });
+  const groupOptionsLoader = useOptionPageLoader("grupos", {});
   const ramas = useRamas();
   const group = useWatch({ control: form.control, name: "grupo" });
   useEffect(() => {
@@ -189,6 +246,7 @@ export function UnidadFormPage() {
     <Page
       title={editing ? "Editar unidad" : "Nueva unidad"}
       dirty={form.formState.isDirty}
+      icon={<FiFlag />}
     >
       <form
         className="domain-form"
@@ -213,13 +271,31 @@ export function UnidadFormPage() {
           errors={summary(form.formState.errors, server.errors)}
         />
         {editing ? (
-          <p className="form-context">
-            Grupo: {unit?.grupo_nombre} · Rama: {unit?.rama_nombre}. Este
-            contexto no se puede cambiar.
-          </p>
+          <dl className={styles.infoList}>
+            <div className={styles.infoRow}>
+              <dt className={styles.infoLabel}>
+                <span className={styles.infoIcon} aria-hidden="true">
+                  <FiFlag />
+                </span>
+                <span>Grupo</span>
+              </dt>
+              <dd className={styles.infoValue}>{unit?.grupo_nombre}</dd>
+            </div>
+            <div className={styles.infoRow}>
+              <dt className={styles.infoLabel}>
+                <span className={styles.infoIcon} aria-hidden="true">
+                  <FiGitBranch />
+                </span>
+                <span>Rama</span>
+              </dt>
+              <dd className={styles.infoValue}>{unit?.rama_nombre}</dd>
+            </div>
+          </dl>
         ) : (
-          <>
-            <PaginatedOptionPicker
+          <div className={styles.formSection}>
+            <SectionLabel icon={<FiInfo />}>Contexto de la unidad</SectionLabel>
+            <AsyncOptionSelect
+              name="grupo"
               label="Grupo"
               value={group || null}
               onChange={(value) =>
@@ -228,11 +304,13 @@ export function UnidadFormPage() {
                   shouldValidate: true,
                 })
               }
-              query={groups}
-              onSearch={setSearch}
-              onPageChange={(delta) =>
-                setPage((current) => Math.max(1, current + delta))
+              loadPage={groupOptionsLoader}
+              initialOption={
+                initialGroupId && initialGroupName
+                  ? { value: initialGroupId, label: initialGroupName }
+                  : null
               }
+              cacheKey={initialGroupId || "groups"}
               error={form.formState.errors.grupo?.message}
             />
             <FormSelect
@@ -247,43 +325,51 @@ export function UnidadFormPage() {
               {...form.register("rama", { valueAsNumber: true })}
               error={form.formState.errors.rama?.message}
             />
-          </>
+          </div>
         )}
-        <div className="form-grid">
-          <FormField
-            label="Nombre"
-            {...form.register("nombre")}
-            error={form.formState.errors.nombre?.message}
-          />
-          <FormSelect
-            label="Estado"
-            options={[
-              { value: "ACTIVA", label: "Activa" },
-              { value: "INACTIVA", label: "Inactiva" },
-            ]}
-            {...form.register("estado")}
-            error={form.formState.errors.estado?.message}
-          />
-          <FormSelect
-            label="Composición"
-            options={[
-              { value: "", label: "La definida por la rama" },
-              { value: "SOLO_HOMBRES", label: "Solo hombres" },
-              { value: "SOLO_MUJERES", label: "Solo mujeres" },
-              { value: "MIXTA", label: "Mixta" },
-            ]}
-            {...form.register("tipo_composicion")}
-            error={form.formState.errors.tipo_composicion?.message}
-          />
-          <FormField
-            label="Cupo máximo"
-            type="number"
-            {...form.register("cupo_maximo", {
-              setValueAs: (value) => (value === "" ? null : Number(value)),
-            })}
-            error={form.formState.errors.cupo_maximo?.message}
-          />
-        </div>
+        <fieldset className={styles.formFieldset}>
+          <legend className={styles.formLegend}>
+            <span className={styles.formLegendIcon} aria-hidden="true">
+              <FiClipboard />
+            </span>
+            <span>Datos de la unidad</span>
+          </legend>
+          <div className="form-grid">
+            <FormField
+              label="Nombre"
+              {...form.register("nombre")}
+              error={form.formState.errors.nombre?.message}
+            />
+            <FormSelect
+              label="Estado"
+              options={[
+                { value: "ACTIVA", label: "Activa" },
+                { value: "INACTIVA", label: "Inactiva" },
+              ]}
+              {...form.register("estado")}
+              error={form.formState.errors.estado?.message}
+            />
+            <FormSelect
+              label="Composición"
+              options={[
+                { value: "", label: "Selecciona una opción", disabled: true },
+                { value: "SOLO_HOMBRES", label: "Solo hombres" },
+                { value: "SOLO_MUJERES", label: "Solo mujeres" },
+                { value: "MIXTA", label: "Mixta" },
+              ]}
+              {...form.register("tipo_composicion")}
+              error={form.formState.errors.tipo_composicion?.message}
+            />
+            <FormField
+              label="Cupo máximo"
+              type="number"
+              {...form.register("cupo_maximo", {
+                setValueAs: (value) => (value === "" ? null : Number(value)),
+              })}
+              error={form.formState.errors.cupo_maximo?.message}
+            />
+          </div>
+        </fieldset>
         <FormActions isSubmitting={command.isPending} submitLabel="Guardar" />
       </form>
     </Page>
@@ -320,6 +406,7 @@ export function SubgrupoFormPage() {
     <Page
       title={editing ? "Editar subgrupo" : "Nuevo subgrupo"}
       dirty={form.formState.isDirty}
+      icon={<FiGrid />}
     >
       <form
         className="domain-form"
@@ -343,27 +430,30 @@ export function SubgrupoFormPage() {
         <FormErrorSummary
           errors={summary(form.formState.errors, server.errors)}
         />
-        <FormField
-          label="Nombre"
-          {...form.register("nombre")}
-          error={form.formState.errors.nombre?.message}
-        />
-        {editing ? (
-          <PaginatedOptionPicker
-            label="Líder juvenil"
-            value={leader}
-            onChange={(value) =>
-              form.setValue("lider_juvenil", value, { shouldDirty: true })
-            }
-            query={leaderOptions}
-            error={form.formState.errors.lider_juvenil?.message}
+        <div className={styles.formSection}>
+          <SectionLabel icon={<FiEdit3 />}>Datos del subgrupo</SectionLabel>
+          <FormField
+            label="Nombre"
+            {...form.register("nombre")}
+            error={form.formState.errors.nombre?.message}
           />
-        ) : (
-          <p className="form-context">
-            El liderazgo se asigna después de crear el subgrupo y agregar
-            integrantes.
-          </p>
-        )}
+          {editing ? (
+            <PaginatedOptionPicker
+              label="Líder juvenil"
+              value={leader}
+              onChange={(value) =>
+                form.setValue("lider_juvenil", value, { shouldDirty: true })
+              }
+              query={leaderOptions}
+              error={form.formState.errors.lider_juvenil?.message}
+            />
+          ) : (
+            <ContextNote icon={<FiInfo />}>
+              El liderazgo se asigna después de crear el subgrupo y agregar
+              integrantes.
+            </ContextNote>
+          )}
+        </div>
         <FormActions isSubmitting={command.isPending} submitLabel="Guardar" />
       </form>
     </Page>
@@ -426,6 +516,7 @@ export function MiembroFormPage() {
     <Page
       title={editing ? "Reasignar integrante" : "Agregar integrante"}
       dirty={form.formState.isDirty}
+      icon={<FiUser />}
     >
       <form
         className="domain-form"
@@ -435,28 +526,33 @@ export function MiembroFormPage() {
         <FormErrorSummary
           errors={summary(form.formState.errors, server.errors)}
         />
-        {editing ? (
-          <p>Integrante: {member.data?.data.beneficiario_persona_nombre}</p>
-        ) : null}
-        <PaginatedOptionPicker
-          label={editing ? "Subgrupo de destino" : "Beneficiario"}
-          value={selected || null}
-          onChange={(value) =>
-            form.setValue(editing ? "subgrupo" : "beneficiario", value, {
-              shouldDirty: true,
-            })
-          }
-          query={options}
-          error={
-            editing
-              ? form.formState.errors.subgrupo?.message
-              : (
-                  form.formState.errors as {
-                    beneficiario?: { message?: string };
-                  }
-                ).beneficiario?.message
-          }
-        />
+        <div className={styles.formSection}>
+          <SectionLabel icon={<FiEdit3 />}>Datos de la membresía</SectionLabel>
+          {editing ? (
+            <ContextNote icon={<FiUser />}>
+              Integrante: {member.data?.data.beneficiario_persona_nombre}
+            </ContextNote>
+          ) : null}
+          <PaginatedOptionPicker
+            label={editing ? "Subgrupo de destino" : "Beneficiario"}
+            value={selected || null}
+            onChange={(value) =>
+              form.setValue(editing ? "subgrupo" : "beneficiario", value, {
+                shouldDirty: true,
+              })
+            }
+            query={options}
+            error={
+              editing
+                ? form.formState.errors.subgrupo?.message
+                : (
+                    form.formState.errors as {
+                      beneficiario?: { message?: string };
+                    }
+                  ).beneficiario?.message
+            }
+          />
+        </div>
         {confirming ? (
           <div className="confirm-dialog__inline" role="alert">
             <p>Confirma la reasignación entre la unidad de origen y destino.</p>
@@ -490,7 +586,7 @@ export function AdultoRolFormPage() {
     defaultValues: { unidad: asId(unidadId), adulto: 0, rol: "ASISTENTE" },
   });
   const server = useServerErrors(form, ["unidad", "adulto", "rol"]);
-  const adults = useOptionQuery("adultos", {
+  const adultOptionsLoader = useOptionPageLoader("adultos", {
     unidad_id: editing ? detail.data?.data.unidad : asId(unidadId),
   });
   const adult = useWatch({ control: form.control, name: "adulto" });
@@ -516,6 +612,7 @@ export function AdultoRolFormPage() {
     <Page
       title={editing ? "Editar rol adulto" : "Asignar adulto"}
       dirty={form.formState.isDirty}
+      icon={<FiUserCheck />}
     >
       <form
         className="domain-form"
@@ -539,29 +636,39 @@ export function AdultoRolFormPage() {
         <FormErrorSummary
           errors={summary(form.formState.errors, server.errors)}
         />
-        {editing ? (
-          <p>Adulto: {detail.data?.data.adulto_persona_nombre}</p>
-        ) : (
-          <PaginatedOptionPicker
-            label="Adulto"
-            value={adult || null}
-            onChange={(value) =>
-              form.setValue("adulto", value, { shouldDirty: true })
-            }
-            query={adults}
-            error={form.formState.errors.adulto?.message}
+        <div className={styles.formSection}>
+          <SectionLabel icon={<FiEdit3 />}>Rol de la unidad</SectionLabel>
+          {editing ? (
+            <ContextNote icon={<FiUserCheck />}>
+              Adulto: {detail.data?.data.adulto_persona_nombre}
+            </ContextNote>
+          ) : (
+            <AsyncOptionSelect
+              name="adulto"
+              label="Adulto"
+              value={adult || null}
+              onChange={(value) =>
+                form.setValue("adulto", value, {
+                  shouldDirty: true,
+                  shouldValidate: true,
+                })
+              }
+              loadPage={adultOptionsLoader}
+              cacheKey={asId(unidadId)}
+              error={form.formState.errors.adulto?.message}
+            />
+          )}
+          <FormSelect
+            label="Rol"
+            options={[
+              { value: "RESPONSABLE", label: "Responsable" },
+              { value: "ASISTENTE", label: "Asistente" },
+              { value: "COLABORADOR", label: "Colaborador" },
+            ]}
+            {...form.register("rol")}
+            error={form.formState.errors.rol?.message}
           />
-        )}
-        <FormSelect
-          label="Rol"
-          options={[
-            { value: "RESPONSABLE", label: "Responsable" },
-            { value: "ASISTENTE", label: "Asistente" },
-            { value: "COLABORADOR", label: "Colaborador" },
-          ]}
-          {...form.register("rol")}
-          error={form.formState.errors.rol?.message}
-        />
+        </div>
         <FormActions isSubmitting={command.isPending} submitLabel="Guardar" />
       </form>
     </Page>

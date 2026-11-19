@@ -2,6 +2,7 @@ import {
   formatComposicion,
   formatCupo,
   formatEstado,
+  formatRolUnidad,
   getEstadoTone,
 } from "./unitLabels";
 
@@ -32,6 +33,16 @@ describe("unitLabels", () => {
     expect(formatCupo(0)).toBe("0 personas");
     expect(formatCupo(null)).toBe("Sin límite");
     expect(formatCupo(undefined)).toBe("Sin límite");
+  });
+
+  it("maps unit role codes to readable labels", () => {
+    expect(formatRolUnidad("RESPONSABLE")).toBe("Responsable de unidad");
+    expect(formatRolUnidad("ASISTENTE")).toBe("Asistente");
+    expect(formatRolUnidad("COLABORADOR")).toBe("Colaborador");
+    expect(formatRolUnidad("OTRO_ROL")).toBe("Otro rol");
+    expect(formatRolUnidad("")).toBe("Sin rol");
+    expect(formatRolUnidad(null)).toBe("Sin rol");
+    expect(formatRolUnidad("ASISTENTE")).not.toMatch(/_/);
   });
 
   it("derives the status tone for the badge", () => {

@@ -1,14 +1,31 @@
 import { fireEvent, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 
-import { getAdultoUnidadRoles, getSubgrupos, getUnidad } from "../../api/unidadesApi";
+import {
+  getAdultoUnidadRol,
+  getAdultoUnidadRoles,
+  getSubgrupo,
+  getSubgrupoMiembro,
+  getSubgrupoMiembros,
+  getSubgrupos,
+  getUnidad,
+} from "../../api/unidadesApi";
 import { renderWithQueryClient } from "../../test/renderWithQueryClient";
 import { UnidadDetailPage } from "./UnidadDetailPage";
 
 vi.mock("../../api/unidadesApi", () => ({
   getUnidad: vi.fn(), getSubgrupos: vi.fn(), getAdultoUnidadRoles: vi.fn(),
-  getSubgrupo: vi.fn(), getSubgrupoMiembros: vi.fn(), getAdultoUnidadRol: vi.fn(),
+  getSubgrupo: vi.fn(), getSubgrupoMiembros: vi.fn(), getSubgrupoMiembro: vi.fn(),
+  getAdultoUnidadRol: vi.fn(),
 }));
+
+const emptyMeta = { count: 0, next: null, previous: null };
+
+function renderUnit(hash: string) {
+  return renderWithQueryClient(<MemoryRouter initialEntries={[`/app/unidades/7#${hash}`]}><Routes>
+    <Route path="/app/unidades/:unidadId" element={<UnidadDetailPage />} />
+  </Routes></MemoryRouter>);
+}
 
 describe("UnidadDetailPage", () => {
   beforeEach(() => {
@@ -22,14 +39,28 @@ describe("UnidadDetailPage", () => {
         permissions: { can_edit: true, can_create_subgroup: false, can_manage_memberships: false, can_manage_adult_assignments: true },
       },
     });
-    vi.mocked(getSubgrupos).mockResolvedValue({ success: true, message: "OK", data: [], meta: { count: 0, next: null, previous: null } });
-    vi.mocked(getAdultoUnidadRoles).mockResolvedValue({ success: true, message: "OK", data: [], meta: { count: 0, next: null, previous: null } });
+    vi.mocked(getSubgrupos).mockResolvedValue({ success: true, message: "OK", data: [], meta: emptyMeta });
+    vi.mocked(getAdultoUnidadRoles).mockResolvedValue({ success: true, message: "OK", data: [], meta: emptyMeta });
+    vi.mocked(getSubgrupo).mockResolvedValue({
+      success: true, message: "OK",
+      data: { id: 12, nombre: "Patrulla Águila", unidad: 7, unidad_nombre: "Manada Amanecer", lider_juvenil: null },
+      meta: { permissions: { can_assign_leader: true } },
+    });
+    vi.mocked(getSubgrupoMiembros).mockResolvedValue({ success: true, message: "OK", data: [], meta: emptyMeta });
+    vi.mocked(getSubgrupoMiembro).mockResolvedValue({
+      success: true, message: "OK",
+      data: { id: 40, subgrupo: 12, subgrupo_nombre: "Patrulla Águila", beneficiario: 5, beneficiario_persona_nombre: "Ana Soto" },
+      meta: { permissions: { can_reassign: true } },
+    });
+    vi.mocked(getAdultoUnidadRol).mockResolvedValue({
+      success: true, message: "OK",
+      data: { id: 21, unidad: 7, unidad_nombre: "Manada Amanecer", adulto: 3, adulto_persona_nombre: "Camila Rojas", rol: "RESPONSABLE" },
+      meta: { permissions: { can_edit_role: true } },
+    });
   });
 
   it("renders readable information values with a status pill", async () => {
-    renderWithQueryClient(<MemoryRouter initialEntries={["/app/unidades/7#informacion"]}><Routes>
-      <Route path="/app/unidades/:unidadId" element={<UnidadDetailPage />} />
-    </Routes></MemoryRouter>);
+    renderUnit("informacion");
 
     expect(await screen.findByRole("heading", { name: "Información de la unidad" })).toBeInTheDocument();
     expect(screen.getByText("Grupo Mapu")).toBeInTheDocument();
@@ -52,9 +83,7 @@ describe("UnidadDetailPage", () => {
       },
     });
 
-    renderWithQueryClient(<MemoryRouter initialEntries={["/app/unidades/7#informacion"]}><Routes>
-      <Route path="/app/unidades/:unidadId" element={<UnidadDetailPage />} />
-    </Routes></MemoryRouter>);
+    renderUnit("informacion");
 
     expect(await screen.findByText("Sin límite")).toBeInTheDocument();
     expect(screen.getByText("Solo mujeres")).toBeInTheDocument();
@@ -62,9 +91,7 @@ describe("UnidadDetailPage", () => {
   });
 
   it("uses the unit summary, branch appearance, scoped actions and section routes", async () => {
-    renderWithQueryClient(<MemoryRouter initialEntries={["/app/unidades/7#subgrupos"]}><Routes>
-      <Route path="/app/unidades/:unidadId" element={<UnidadDetailPage />} />
-    </Routes></MemoryRouter>);
+    renderUnit("subgrupos");
 
     expect(await screen.findByRole("heading", { level: 1 })).toHaveTextContent("Manada Amanecer");
     expect(screen.getByText("Rama Lobatos")).toBeInTheDocument();
@@ -81,5 +108,61 @@ describe("UnidadDetailPage", () => {
     expect(await screen.findByText("No hay adultos asignados.")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Equipo adulto" })).toHaveAttribute("aria-current", "location");
     expect(document.getElementById("equipo-adulto")).toHaveFocus();
+  });
+
+  it("renders subgroup cards with readable actions and member rows", async () => {
+    vi.mocked(getUnidad).mockResolvedValue({
+      success: true, message: "OK", data: {
+        id: 7, grupo: 1, grupo_nombre: "Grupo Mapu", rama: 2, rama_nombre: "Lobatos",
+        nombre: "Manada Amanecer", tipo_composicion: "MIXTA", estado: "ACTIVA", cupo_maximo: 30,
+      }, meta: {
+        summary: { beneficiarios_activos: 18, subgrupos: 3, adultos_asignados: 2 },
+        permissions: { can_edit: true, can_create_subgroup: false, can_manage_memberships: true, can_manage_adult_assignments: true },
+      },
+    });
+    vi.mocked(getSubgrupos).mockResolvedValue({
+      success: true, message: "OK",
+      data: [{ id: 12, nombre: "Patrulla Águila", unidad: 7, unidad_nombre: "Manada Amanecer", lider_juvenil: null }],
+      meta: { count: 1, next: null, previous: null },
+    });
+    vi.mocked(getSubgrupoMiembros).mockResolvedValue({
+      success: true, message: "OK",
+      data: [{ id: 40, subgrupo: 12, subgrupo_nombre: "Patrulla Águila", beneficiario: 5, beneficiario_persona_nombre: "Ana Soto" }],
+      meta: { count: 1, next: null, previous: null },
+    });
+
+    renderUnit("subgrupos");
+
+    expect(await screen.findByRole("heading", { level: 3, name: "Patrulla Águila" })).toBeInTheDocument();
+    expect(await screen.findByText("1 integrante")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Editar subgrupo" })).toHaveAttribute("href", "/app/unidades/subgrupos/12/editar");
+    expect(screen.getByRole("link", { name: "Agregar integrante" })).toHaveAttribute("href", "/app/unidades/7/subgrupos/12/miembros/nuevo");
+    expect(await screen.findByText("Ana Soto")).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: "Reasignar" })).toHaveAttribute("href", "/app/unidades/miembros/40/reasignar");
+  });
+
+  it("renders the adult team role as a readable pill", async () => {
+    vi.mocked(getAdultoUnidadRoles).mockResolvedValue({
+      success: true, message: "OK",
+      data: [{ id: 21, unidad: 7, unidad_nombre: "Manada Amanecer", adulto: 3, adulto_persona_nombre: "Camila Rojas", rol: "RESPONSABLE" }],
+      meta: { count: 1, next: null, previous: null },
+    });
+
+    renderUnit("equipo-adulto");
+
+    expect(await screen.findByRole("heading", { level: 3, name: "Camila Rojas" })).toBeInTheDocument();
+    expect(screen.getByText("Responsable de unidad")).toBeInTheDocument();
+    expect(screen.queryByText(/^RESPONSABLE$/)).not.toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: "Editar rol" })).toHaveAttribute("href", "/app/unidades/adultos/21/editar");
+  });
+
+  it("recovers from a subgroups error when retrying", async () => {
+    vi.mocked(getSubgrupos).mockRejectedValueOnce(new Error("network"));
+
+    renderUnit("subgrupos");
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("No fue posible cargar los subgrupos.");
+    fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
+    expect(await screen.findByText("No hay subgrupos registrados.")).toBeInTheDocument();
   });
 });

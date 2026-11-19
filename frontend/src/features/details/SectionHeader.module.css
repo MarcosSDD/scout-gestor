@@ -1,0 +1,27 @@
+.header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.icon {
+  display: grid;
+  flex: 0 0 auto;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: var(--color-soft-bg, #f1f8e9);
+  color: var(--color-primary-dark, #1b5e20);
+  font-size: 20px;
+  place-items: center;
+}
+
+.header h2 {
+  margin: 0;
+  color: var(--ui-text, var(--color-text, #111));
+  font-family: var(--font-sans, Montserrat, system-ui, sans-serif);
+  font-size: 1.125rem;
+  font-weight: 600;
+  line-height: 1.3;
+}

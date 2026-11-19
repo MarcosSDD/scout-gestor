@@ -4,6 +4,7 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
+import { useCallback } from "react";
 import {
   createAdultoUnidadRol,
   createSubgrupo,
@@ -121,6 +122,42 @@ export function useOptionQuery(
     placeholderData: keepPreviousData,
     queryFn: safe(() => request(params)),
   });
+}
+
+export function useOptionPageLoader(
+  kind: "grupos" | "adultos" | "beneficiarios" | "destinos",
+  params: OptionParams,
+) {
+  const client = useQueryClient();
+  const request = {
+    grupos: getGrupoOptions,
+    adultos: getAdultoOptions,
+    beneficiarios: getBeneficiarioOptions,
+    destinos: getMembresiaDestinoOptions,
+  }[kind];
+
+  return useCallback(
+    async (search: string, page: number) => {
+      const queryParams = { ...params, search, page };
+      const result = await client.fetchQuery({
+        queryKey: unidadesQueryKeys.options(kind, queryParams),
+        queryFn: safe(() => request(queryParams)),
+        retry: false,
+        staleTime: 30_000,
+      });
+      return {
+        options: result.data.map((option) => ({
+          value: option.id,
+          label:
+            "unidad_nombre" in option
+              ? `${option.unidad_nombre} · ${option.nombre}`
+              : option.nombre,
+        })),
+        hasMore: Boolean(result.meta?.next),
+      };
+    },
+    [client, kind, params, request],
+  );
 }
 export function useUnidadOptionsQuery(ramaId?: number) {
   const params = ramaId ? { rama_id: ramaId } : {};
