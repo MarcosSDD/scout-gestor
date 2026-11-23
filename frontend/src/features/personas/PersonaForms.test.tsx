@@ -9,6 +9,7 @@ import {
   applyBeneficiarioEdicionServerErrors,
   applyApoderadoEdicionServerErrors,
   AdultoFormPage,
+  AsignacionFormPage,
   ApoderadoFormPage,
   BeneficiarioFormPage,
   NuevoBeneficiarioPage,
@@ -16,11 +17,13 @@ import {
 } from "./PersonaForms";
 import {
   useBeneficiarioAltaUnidadesQuery,
+  useBeneficiarioDetailQuery,
   useBeneficiarioEdicionQuery,
   useApoderadoEdicionQuery,
   useAdultoDetailQuery,
   usePersonaDetailQuery,
 } from "./usePersonasQueries";
+import { useRamasQuery } from "./usePersonasMutations";
 
 const personaMutation = vi.hoisted(() => ({
   mutateAsync: vi.fn().mockResolvedValue({}),
@@ -42,6 +45,10 @@ const adultoMutation = vi.hoisted(() => ({
   mutateAsync: vi.fn().mockResolvedValue({}),
   isPending: false,
 }));
+const asignacionMutation = vi.hoisted(() => ({
+  mutateAsync: vi.fn().mockResolvedValue({}),
+  isPending: false,
+}));
 
 vi.mock("./usePersonasQueries", () => ({
   usePersonaDetailQuery: vi.fn(),
@@ -55,10 +62,10 @@ vi.mock("./usePersonasMutations", () => ({
   usePersonaMutation: vi.fn(() => personaMutation),
   useBeneficiarioEdicionMutation: vi.fn(() => beneficiarioEdicionMutation),
   useApoderadoEdicionMutation: vi.fn(() => apoderadoEdicionMutation),
-  useAsignacionMutation: vi.fn(),
+  useAsignacionMutation: vi.fn(() => asignacionMutation),
   useCertificadoMutation: vi.fn(),
   useRamasQuery: vi.fn(),
-  useUnidadesSeleccionQuery: vi.fn(),
+  useUnidadesSeleccionPageLoader: vi.fn(() => async () => ({ options: [], hasMore: false })),
   useBeneficiarioAltaMutation: vi.fn(() => altaMutation),
   useAdultoMutation: vi.fn(() => adultoMutation),
 }));
@@ -97,6 +104,7 @@ describe("PersonaFormPage", () => {
     beneficiarioEdicionMutation.mutateAsync.mockResolvedValue({});
     apoderadoEdicionMutation.mutateAsync.mockResolvedValue({});
     adultoMutation.mutateAsync.mockResolvedValue({});
+    asignacionMutation.mutateAsync.mockResolvedValue({});
     vi.mocked(useBeneficiarioAltaUnidadesQuery).mockReturnValue({
       isLoading: false,
       isError: false,
@@ -428,7 +436,11 @@ describe("PersonaFormPage", () => {
             nombres: "Nina", apellidos: "Scout", fecha_nacimiento: "2012-01-01", sexo: "F",
             direccion: "Calle privada", telefono: "+56911111111", email: "nina@example.test",
           },
-          beneficiario: { fecha_ingreso: "2020-01-01", rama_nombre: "Tropa", unidad_nombre: "Pumas" },
+          beneficiario: { fecha_ingreso: "2020-01-01" },
+          contexto: {
+            rama: { id: 2, nombre: "Tropa" },
+            unidad: { id: 8, nombre: "Pumas" },
+          },
         },
         meta: { permissions: { can_edit_identity: true, can_edit_contact: false, can_edit_profile_data: true, can_reassign_unit: true } },
       },
@@ -441,7 +453,8 @@ describe("PersonaFormPage", () => {
 
     await vi.waitFor(() => expect(screen.getByLabelText("Nombres")).toHaveValue("Nina"));
     expect(screen.queryByLabelText("Correo")).not.toBeInTheDocument();
-    expect(screen.getByLabelText("Unidad")).toHaveValue("Pumas");
+    expect(screen.getAllByText("Tropa").some((element) => element.tagName === "DD")).toBe(true);
+    expect(screen.getAllByText("Pumas").some((element) => element.tagName === "DD")).toBe(true);
     expect(screen.getByRole("link", { name: "Cambiar asignación de unidad" })).toHaveAttribute(
       "href", "/app/personas/beneficiarios/7/asignacion",
     );
@@ -452,6 +465,70 @@ describe("PersonaFormPage", () => {
     await vi.waitFor(() => expect(beneficiarioEdicionMutation.mutateAsync).toHaveBeenCalledWith({
       persona: { nombres: "Nina María" },
     }));
+  });
+
+  it("identifies an unassigned branch and unit instead of rendering empty fields", async () => {
+    vi.mocked(useBeneficiarioEdicionQuery).mockReturnValue({
+      isLoading: false,
+      isError: false,
+      data: {
+        data: {
+          persona: {},
+          beneficiario: {},
+          contexto: {
+            rama: { id: null, nombre: null },
+            unidad: { id: null, nombre: null },
+          },
+        },
+        meta: { permissions: {} },
+      },
+    } as ReturnType<typeof useBeneficiarioEdicionQuery>);
+    const router = createMemoryRouter(
+      [{ path: "/app/personas/beneficiarios/:beneficiarioId/editar", element: <BeneficiarioFormPage /> }],
+      { initialEntries: ["/app/personas/beneficiarios/7/editar"] },
+    );
+    renderWithQueryClient(<RouterProvider router={router} />);
+
+    expect(await screen.findByText("Sin rama asignada")).toBeInTheDocument();
+    expect(screen.getByText("Sin unidad asignada")).toBeInTheDocument();
+  });
+
+  it("preloads the current branch and unit for reassignment", async () => {
+    const user = userEvent.setup();
+    vi.mocked(useBeneficiarioDetailQuery).mockReturnValue({
+      isLoading: false,
+      isError: false,
+      data: {
+        data: {
+          id: 7,
+          persona: { id: 2, nombres: "Nina", apellidos: "Scout" },
+          rama_actual: 2,
+          rama_nombre: "Tropa",
+          unidad: 8,
+          unidad_nombre: "Pumas",
+        },
+        meta: { permissions: { can_reassign_unit: true } },
+      },
+    } as ReturnType<typeof useBeneficiarioDetailQuery>);
+    vi.mocked(useRamasQuery).mockReturnValue({
+      data: { data: [{ id: 2, nombre: "Tropa" }, { id: 3, nombre: "Caminantes" }] },
+      isLoading: false,
+    } as ReturnType<typeof useRamasQuery>);
+    const router = createMemoryRouter(
+      [{ path: "/app/personas/beneficiarios/:beneficiarioId/asignacion", element: <AsignacionFormPage /> }],
+      { initialEntries: ["/app/personas/beneficiarios/7/asignacion"] },
+    );
+    renderWithQueryClient(<RouterProvider router={router} />);
+
+    expect(await screen.findByRole("heading", { name: "Asignación actual" })).toBeInTheDocument();
+    expect(screen.getAllByText("Tropa").some((element) => element.tagName === "DD")).toBe(true);
+    expect(screen.getAllByText("Pumas").some((element) => element.tagName === "DD")).toBe(true);
+    expect(screen.getByLabelText("Rama")).toHaveValue("2");
+    expect(screen.getByText("La rama y la unidad actuales ya están seleccionadas. Cámbialas solo si necesitas reasignar.")).toBeInTheDocument();
+
+    await user.selectOptions(screen.getByLabelText("Rama"), "3");
+    expect(screen.getByLabelText("Rama")).toHaveValue("3");
+    expect(document.querySelector('input[name="unidad"]')).toHaveValue("");
   });
 
   it("mapea errores anidados de la edición a los inputs seguros", () => {
@@ -481,7 +558,7 @@ describe("PersonaFormPage", () => {
             parentesco: "MADRE", autoriza_salidas_terreno: false, fecha_autorizacion: null,
           }],
         },
-        meta: { permissions: { can_edit_identity: false, can_edit_contact: true, can_edit_relations: true } },
+        meta: { permissions: { can_edit_identity: false, can_edit_contact: true, can_edit_relationships: true } },
       },
     } as unknown as ReturnType<typeof useApoderadoEdicionQuery>);
     const router = createMemoryRouter(

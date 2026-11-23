@@ -119,23 +119,6 @@ def assert_generic_persona_patch_allowed(*, user, persona: Persona) -> Persona:
     return locked
 
 
-def _guardian_relation_authorized(*, user, relation, responsible_group_ids=None, editable_unit_ids=None):
-    """Check one relationship after its beneficiary and unit were reloaded."""
-    from api.v1.access import is_full_access, get_responsable_grupo_ids, get_editable_unidad_ids
-
-    if is_full_access(user):
-        return True
-    beneficiary = relation.beneficiario
-    unit = getattr(beneficiary, "unidad", None)
-    if not unit or beneficiary.persona.estado != EstadoPersona.ACTIVO or unit.estado != EstadoUnidad.ACTIVA:
-        return False
-    if responsible_group_ids is None:
-        responsible_group_ids = set(get_responsable_grupo_ids(user))
-    if editable_unit_ids is None:
-        editable_unit_ids = set(get_editable_unidad_ids(user))
-    return unit.grupo_id in responsible_group_ids or unit.pk in editable_unit_ids
-
-
 def get_apoderado_edicion(*, user, apoderado_id):
     """Return the guardian and only relationship rows writable by ``user``.
 
@@ -145,32 +128,14 @@ def get_apoderado_edicion(*, user, apoderado_id):
     from api.v1.access import (
         can_edit_persona_contact,
         can_edit_persona_identity,
+        get_editable_apoderado_relations,
         is_full_access,
     )
 
     guardian = Apoderado.objects.select_related("persona").filter(pk=apoderado_id).first()
     if guardian is None:
         return None
-    relations = list(
-        guardian.relaciones_beneficiarios.select_related(
-            "beneficiario__persona", "beneficiario__unidad"
-        ).order_by("pk")
-    )
-    responsible_group_ids = set()
-    editable_unit_ids = set()
-    if not is_full_access(user):
-        from api.v1.access import get_responsable_grupo_ids, get_editable_unidad_ids
-        responsible_group_ids = set(get_responsable_grupo_ids(user))
-        editable_unit_ids = set(get_editable_unidad_ids(user))
-    visible = [
-        relation for relation in relations
-        if _guardian_relation_authorized(
-            user=user,
-            relation=relation,
-            responsible_group_ids=responsible_group_ids,
-            editable_unit_ids=editable_unit_ids,
-        )
-    ]
+    visible = get_editable_apoderado_relations(user, guardian)
     actor_persona = getattr(user, "persona", None) if user and user.is_authenticated else None
     own = bool(actor_persona and actor_persona.pk == guardian.persona_id)
     if not (is_full_access(user) or own or visible):
@@ -190,7 +155,12 @@ def get_apoderado_edicion(*, user, apoderado_id):
 @transaction.atomic
 def edit_apoderado_compuesto(*, user, apoderado_id, data: dict):
     """Atomically edit a guardian identity/contact and existing relationships."""
-    from api.v1.access import can_edit_persona_contact, can_edit_persona_identity, is_full_access
+    from api.v1.access import (
+        can_edit_persona_contact,
+        can_edit_persona_identity,
+        can_manage_apoderado_relation,
+        is_full_access,
+    )
     from organizacion.models import ConsejoGrupo
     from unidades.models import AdultoUnidadRol, RolAdultoUnidad
 
@@ -236,7 +206,7 @@ def edit_apoderado_compuesto(*, user, apoderado_id, data: dict):
     if shared_rama_ids:
         list(Rama.objects.select_for_update().filter(pk__in=shared_rama_ids))
     all_relations = list(
-        ApoderadoBeneficiario.objects.select_for_update().filter(apoderado_id=guardian.pk)
+        ApoderadoBeneficiario.objects.select_for_update().filter(apoderado_id=guardian.pk, activo=True)
     )
     beneficiary_ids = {row.beneficiario_id for row in all_relations}
     locked_beneficiaries = {
@@ -285,9 +255,9 @@ def edit_apoderado_compuesto(*, user, apoderado_id, data: dict):
     # Avoid using the request user's cached reverse relation after the locks.
     visible = [
         row for row in all_relations
-        if _guardian_relation_authorized(
-            user=locked_user,
-            relation=row,
+        if can_manage_apoderado_relation(
+            locked_user,
+            row,
             responsible_group_ids=responsible_group_ids,
             editable_unit_ids=editable_unit_ids,
         )
@@ -385,7 +355,7 @@ def edit_beneficiario_compuesto(*, user, beneficiario: Beneficiario, data: dict)
         list(ConsejoGrupo.objects.select_for_update().filter(responsable_grupo_id=target_adulto.pk))
     target_apoderado = Apoderado.objects.select_for_update().filter(persona_id=target_persona.pk).first()
     if target_apoderado:
-        relations = list(ApoderadoBeneficiario.objects.select_for_update().filter(apoderado_id=target_apoderado.pk))
+        relations = list(ApoderadoBeneficiario.objects.select_for_update().filter(apoderado_id=target_apoderado.pk, activo=True))
         related_beneficiaries = list(
             Beneficiario.objects.select_for_update().filter(pk__in={relation.beneficiario_id for relation in relations})
         )
@@ -634,7 +604,6 @@ def create_beneficiario_con_apoderado_existente(*, user, data: dict):
         ]
 
     if is_full_access(locked_user):
-        scope_group_ids = {unidad.grupo_id}
         scope_unit_ids = set(
             Unidad.objects.select_for_update().filter(grupo_id=unidad.grupo_id).values_list("id", flat=True)
         )
@@ -657,56 +626,14 @@ def create_beneficiario_con_apoderado_existente(*, user, data: dict):
 
     if unidad.estado != EstadoUnidad.ACTIVA or unidad.id not in scope_unit_ids:
         raise ValidationError({"unidad": "No tiene permisos para crear beneficiarios en esta unidad"})
+    # Guardian eligibility is global: an active adult guardian may be selected
+    # even when its current beneficiaries belong to another unit or group.
     if guardian_person.estado != EstadoPersona.ACTIVO:
         raise ValidationError({"apoderado": "El apoderado no está disponible"})
     try:
         guardian.full_clean()
     except ValidationError as exc:
         raise ValidationError({"apoderado": "El apoderado no está disponible"}) from exc
-    # Build candidate IDs without FOR UPDATE joins.  Beneficiario.unidad is
-    # nullable, so PostgreSQL cannot lock an outer-joined relation here.
-    candidate_beneficiary_ids = Beneficiario.objects.filter(
-        persona__estado=EstadoPersona.ACTIVO,
-        unidad__estado=EstadoUnidad.ACTIVA,
-        unidad_id__in=scope_unit_ids,
-        unidad__grupo_id=unidad.grupo_id,
-    ).values_list("id", flat=True)
-    qualifying_relations = list(
-        ApoderadoBeneficiario.objects.select_for_update(of=("self",)).filter(
-            apoderado_id=guardian.pk,
-            beneficiario_id__in=candidate_beneficiary_ids,
-        )
-    )
-    qualifying_beneficiary_ids = {relation.beneficiario_id for relation in qualifying_relations}
-    locked_eligible_beneficiaries = {
-        beneficiary.id: beneficiary
-        for beneficiary in Beneficiario.objects.select_for_update(of=("self",)).filter(
-            pk__in=qualifying_beneficiary_ids
-        )
-    }
-    eligible_persona_ids = {
-        beneficiary.persona_id for beneficiary in locked_eligible_beneficiaries.values()
-    }
-    locked_eligible_personas = {
-        persona.id: persona
-        for persona in Persona.objects.select_for_update().filter(pk__in=eligible_persona_ids)
-    }
-    locked_eligible_units = {
-        unit.id: unit
-        for unit in Unidad.objects.select_for_update().filter(
-            pk__in={beneficiary.unidad_id for beneficiary in locked_eligible_beneficiaries.values()}
-        )
-    }
-    # Re-check the locked rows, not a fresh unscoped visibility query.
-    if not any(
-        locked_eligible_beneficiaries.get(relation.beneficiario_id)
-        and locked_eligible_personas.get(locked_eligible_beneficiaries[relation.beneficiario_id].persona_id)
-        and locked_eligible_personas[locked_eligible_beneficiaries[relation.beneficiario_id].persona_id].estado == EstadoPersona.ACTIVO
-        and locked_eligible_beneficiaries[relation.beneficiario_id].unidad_id in scope_unit_ids
-        and locked_eligible_units[locked_eligible_beneficiaries[relation.beneficiario_id].unidad_id].estado == EstadoUnidad.ACTIVA
-        for relation in qualifying_relations
-    ):
-        raise ValidationError({"apoderado": "El apoderado no está disponible"})
 
     beneficiary_data = data["beneficiario"].copy()
     if Persona.objects.filter(rut=beneficiary_data["rut"]).exists():
@@ -933,3 +860,79 @@ def reassign_beneficiario(*, user, beneficiario: Beneficiario, data: dict) -> Be
     beneficiario._history_user = user
     beneficiario.save()
     return beneficiario
+
+
+@transaction.atomic
+def create_apoderado_beneficiario(*, user, data: dict) -> ApoderadoBeneficiario:
+    """Associate an existing guardian and beneficiary in an authorized scope."""
+    from api.v1.access import can_manage_apoderado_beneficiario
+    relation = ApoderadoBeneficiario.objects.select_for_update().filter(
+        apoderado_id=data["apoderado"].pk, beneficiario_id=data["beneficiario"].pk
+    ).first()
+    # ``Beneficiario.unidad`` is nullable. PostgreSQL rejects FOR UPDATE over
+    # the nullable side of that outer join, so lock each scope-bearing row
+    # separately and attach the locked objects to the instances used below.
+    beneficiary = Beneficiario.objects.select_for_update(of=("self",)).get(pk=data["beneficiario"].pk)
+    beneficiary.persona = Persona.objects.select_for_update().get(pk=beneficiary.persona_id)
+    if beneficiary.unidad_id:
+        beneficiary.unidad = Unidad.objects.select_for_update().get(pk=beneficiary.unidad_id)
+    guardian = Apoderado.objects.select_for_update(of=("self",)).get(pk=data["apoderado"].pk)
+    guardian.persona = Persona.objects.select_for_update().get(pk=guardian.persona_id)
+    if not can_manage_apoderado_beneficiario(user, beneficiary):
+        raise PermissionDenied("No tiene permisos para gestionar esta relacion")
+    if guardian.persona.estado != EstadoPersona.ACTIVO or beneficiary.persona.estado != EstadoPersona.ACTIVO:
+        raise ValidationError("El apoderado y el beneficiario deben estar activos")
+    if relation and relation.activo:
+        raise ValidationError({"apoderado": "La relacion ya existe"})
+    if relation:
+        relation.activo = True
+        relation.fecha_baja = None
+        relation.motivo_baja = ""
+        relation.baja_por = None
+        for field in ("parentesco", "autoriza_salidas_terreno", "fecha_autorizacion"):
+            if field in data:
+                setattr(relation, field, data[field])
+    else:
+        relation = ApoderadoBeneficiario(
+            apoderado=guardian,
+            beneficiario=beneficiary,
+            parentesco=data["parentesco"],
+            autoriza_salidas_terreno=data.get("autoriza_salidas_terreno", False),
+            fecha_autorizacion=data.get("fecha_autorizacion"),
+        )
+    relation.full_clean()
+    relation._history_user = user
+    relation.save()
+    return relation
+
+
+@transaction.atomic
+def deactivate_apoderado_beneficiario(*, user, relation_id: int, motivo_baja: str) -> ApoderadoBeneficiario:
+    """Logically remove a link, never allowing a beneficiary without a guardian."""
+    from api.v1.access import can_manage_apoderado_beneficiario
+    relation = ApoderadoBeneficiario.objects.select_for_update(of=("self",)).get(pk=relation_id)
+    beneficiary = Beneficiario.objects.select_for_update(of=("self",)).get(pk=relation.beneficiario_id)
+    beneficiary.persona = Persona.objects.select_for_update().get(pk=beneficiary.persona_id)
+    if beneficiary.unidad_id:
+        beneficiary.unidad = Unidad.objects.select_for_update().get(pk=beneficiary.unidad_id)
+    guardian = Apoderado.objects.select_for_update(of=("self",)).get(pk=relation.apoderado_id)
+    guardian.persona = Persona.objects.select_for_update().get(pk=guardian.persona_id)
+    relation.beneficiario = beneficiary
+    relation.apoderado = guardian
+    if not relation.activo:
+        raise ValidationError("La relacion ya está dada de baja")
+    if not can_manage_apoderado_beneficiario(user, relation.beneficiario):
+        raise PermissionDenied("No tiene permisos para dar de baja esta relacion")
+    active_count = ApoderadoBeneficiario.objects.select_for_update().filter(
+        beneficiario_id=relation.beneficiario_id, activo=True
+    ).count()
+    if active_count <= 1:
+        raise ValidationError({"relacion": "No se puede dar de baja al ultimo apoderado activo"})
+    relation.activo = False
+    relation.fecha_baja = timezone.now()
+    relation.motivo_baja = motivo_baja.strip()
+    relation.baja_por = user
+    relation.full_clean()
+    relation._history_user = user
+    relation.save()
+    return relation

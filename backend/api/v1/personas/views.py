@@ -19,6 +19,7 @@ from api.v1.personas.serializers import (
     AdultoWriteSerializer,
     ApoderadoBeneficiarioListSerializer,
     ApoderadoBeneficiarioWriteSerializer,
+    ApoderadoBeneficiarioBajaSerializer,
     ApoderadoDetailSerializer,
     ApoderadoListSerializer,
     ApoderadoWriteSerializer,
@@ -71,6 +72,7 @@ from api.v1.access import (
     get_apoderado_detail_permissions,
     get_beneficiario_detail_permissions,
     get_persona_detail_permissions,
+    can_manage_apoderado_beneficiario,
 )
 from api.v1.responses import success_response
 from api.v1.personas.services import (
@@ -84,6 +86,7 @@ from api.v1.personas.services import (
     get_apoderado_edicion,
     assert_generic_persona_patch_allowed,
     create_adulto_con_asignacion,
+    create_apoderado_beneficiario, deactivate_apoderado_beneficiario,
 )
 from api.v1.personas.permissions import CanEditAdultoProfile
 from api.v1.personas.card_meta import card_meta_for_page
@@ -115,10 +118,10 @@ class _FileWriteThrottleMixin:
 
 
 class _ListResponseMixin:
-    def _list_response(self, queryset, serializer_class, *, include_card_meta=False):
+    def _list_response(self, queryset, serializer_class, *, include_card_meta=False, context=None):
         page = self.paginate_queryset(queryset)
         if page is not None:
-            serializer = serializer_class(page, many=True)
+            serializer = serializer_class(page, many=True, context=context)
             paginated_response = self.get_paginated_response(serializer.data)
             meta = {
                 "count": paginated_response.data["count"],
@@ -129,7 +132,7 @@ class _ListResponseMixin:
                 meta["cards"] = card_meta_for_page(user=self.request.user, page=page)
             return success_response(data=serializer.data, meta=meta)
 
-        serializer = serializer_class(queryset, many=True)
+        serializer = serializer_class(queryset, many=True, context=context)
         meta = {"cards": card_meta_for_page(user=self.request.user, page=queryset)} if include_card_meta else None
         return success_response(data=serializer.data, meta=meta)
 
@@ -639,7 +642,7 @@ class BeneficiarioEdicionView(GenericAPIView):
         if permissions["can_edit_profile_data"]:
             data["beneficiario"]["fecha_ingreso"] = beneficiary.fecha_ingreso
         data["contexto"] = {"unidad": {"id": beneficiary.unidad_id, "nombre": beneficiary.unidad.nombre if beneficiary.unidad else None}, "rama": {"id": beneficiary.rama_actual_id, "nombre": beneficiary.rama_actual.nombre if beneficiary.rama_actual else None}}
-        return success_response(data=data, meta={"permissions": {"can_edit": permissions["can_edit"], "can_edit_identity": permissions["can_edit_identity"], "can_edit_contact": permissions["can_edit_contact"], "can_edit_profile_data": permissions["can_edit_profile_data"]}})
+        return success_response(data=data, meta={"permissions": {"can_edit": permissions["can_edit"], "can_edit_identity": permissions["can_edit_identity"], "can_edit_contact": permissions["can_edit_contact"], "can_edit_profile_data": permissions["can_edit_profile_data"], "can_reassign_unit": permissions["can_reassign_unit"]}})
 
     def patch(self, request, pk):
         beneficiary = self._get(pk)
@@ -784,7 +787,14 @@ def _apoderado_edicion_payload(guardian, relations, permissions):
                         "estado": relation.beneficiario.persona.estado,
                     },
                     "unidad": (
-                        {"id": relation.beneficiario.unidad_id, "nombre": relation.beneficiario.unidad.nombre}
+                        {
+                            "id": relation.beneficiario.unidad_id,
+                            "nombre": relation.beneficiario.unidad.nombre,
+                            "rama": {
+                                "id": relation.beneficiario.unidad.rama_id,
+                                "nombre": relation.beneficiario.unidad.rama.nombre,
+                            },
+                        }
                         if relation.beneficiario.unidad_id and relation.beneficiario.unidad else None
                     ),
                 },
@@ -856,13 +866,13 @@ class ApoderadoListCreateView(_ListResponseMixin, GenericAPIView):
             queryset = queryset.filter(es_miembro_comite=es_miembro_comite)
         beneficiario_id = _integer_query_param(self.request, "beneficiario_id")
         if beneficiario_id:
-            queryset = queryset.filter(relaciones_beneficiarios__beneficiario_id=beneficiario_id)
+            queryset = queryset.filter(relaciones_beneficiarios__beneficiario_id=beneficiario_id, relaciones_beneficiarios__activo=True)
         unidad_id = _integer_query_param(self.request, "unidad_id")
         if unidad_id:
-            queryset = queryset.filter(relaciones_beneficiarios__beneficiario__unidad_id=unidad_id)
+            queryset = queryset.filter(relaciones_beneficiarios__beneficiario__unidad_id=unidad_id, relaciones_beneficiarios__activo=True)
         grupo_id = _integer_query_param(self.request, "grupo_id")
         if grupo_id:
-            queryset = queryset.filter(relaciones_beneficiarios__beneficiario__unidad__grupo_id=grupo_id)
+            queryset = queryset.filter(relaciones_beneficiarios__beneficiario__unidad__grupo_id=grupo_id, relaciones_beneficiarios__activo=True)
         return queryset.distinct()
 
     def get(self, request):
@@ -914,8 +924,10 @@ class ApoderadoBeneficiarioListCreateView(_ListResponseMixin, GenericAPIView):
 
     def get_queryset(self):
         return (
-            ApoderadoBeneficiario.objects.select_related("apoderado__persona", "beneficiario__persona")
-            .filter(beneficiario__in=get_accessible_beneficiarios_qs(self.request.user))
+            ApoderadoBeneficiario.objects.select_related(
+                "apoderado__persona", "beneficiario__persona", "beneficiario__unidad__rama"
+            )
+            .filter(beneficiario__in=get_accessible_beneficiarios_qs(self.request.user), activo=True)
             .order_by("beneficiario__persona__apellidos", "beneficiario__persona__nombres")
         )
 
@@ -930,15 +942,13 @@ class ApoderadoBeneficiarioListCreateView(_ListResponseMixin, GenericAPIView):
         if apoderado_id:
             queryset = queryset.filter(apoderado_id=apoderado_id)
 
-        return self._list_response(queryset, ApoderadoBeneficiarioListSerializer)
+        return self._list_response(queryset, ApoderadoBeneficiarioListSerializer, context={"request": self.request})
 
     def post(self, request):
-        if not (request.user.is_staff or request.user.is_superuser):
-            raise PermissionDenied("No tiene permisos para crear relaciones apoderado-beneficiario")
         serializer = ApoderadoBeneficiarioWriteSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        instance = serializer.save()
-        payload = ApoderadoBeneficiarioListSerializer(instance).data
+        instance = create_apoderado_beneficiario(user=request.user, data=serializer.validated_data)
+        payload = ApoderadoBeneficiarioListSerializer(instance, context={"request": request}).data
         return success_response(data=payload, message="Relacion creada", status_code=status.HTTP_201_CREATED)
 
 
@@ -947,23 +957,34 @@ class ApoderadoBeneficiarioRetrieveUpdateView(GenericAPIView):
 
     def get_queryset(self):
         return ApoderadoBeneficiario.objects.select_related("apoderado__persona", "beneficiario__persona").filter(
-            beneficiario__in=get_accessible_beneficiarios_qs(self.request.user)
+            beneficiario__in=get_accessible_beneficiarios_qs(self.request.user), activo=True
         )
 
     def get(self, request, pk):
         instance = get_object_or_404(self.get_queryset(), pk=pk)
-        serializer = ApoderadoBeneficiarioListSerializer(instance)
+        serializer = ApoderadoBeneficiarioListSerializer(instance, context={"request": request})
         return success_response(data=serializer.data)
 
     def patch(self, request, pk):
         instance = get_object_or_404(self.get_queryset(), pk=pk)
-        if not (request.user.is_staff or request.user.is_superuser):
+        if request.data.get("activo") is False:
+            baja = ApoderadoBeneficiarioBajaSerializer(data=request.data)
+            baja.is_valid(raise_exception=True)
+            instance = deactivate_apoderado_beneficiario(
+                user=request.user, relation_id=pk, motivo_baja=baja.validated_data["motivo_baja"]
+            )
+            return success_response(data=ApoderadoBeneficiarioListSerializer(instance, context={"request": request}).data, message="Relacion dada de baja")
+        if not can_manage_apoderado_beneficiario(request.user, instance.beneficiario):
             raise PermissionDenied("No tiene permisos para editar esta relacion")
         _reject_immutable_relationships(request, {"apoderado", "beneficiario"})
         serializer = ApoderadoBeneficiarioWriteSerializer(instance, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
-        instance = serializer.save()
-        payload = ApoderadoBeneficiarioListSerializer(instance).data
+        for field, value in serializer.validated_data.items():
+            setattr(instance, field, value)
+        instance.full_clean()
+        instance._history_user = request.user
+        instance.save()
+        payload = ApoderadoBeneficiarioListSerializer(instance, context={"request": request}).data
         return success_response(data=payload, message="Relacion actualizada")
 
 

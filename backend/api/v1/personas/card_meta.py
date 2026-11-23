@@ -27,10 +27,10 @@ def card_meta_for_page(*, user, page):
                 photo_scope |= (
                     Q(beneficiario__unidad__grupo_id__in=responsible_group_ids)
                     | Q(adulto__asignaciones_unidad__unidad__grupo_id__in=responsible_group_ids)
-                    | Q(apoderado__relaciones_beneficiarios__beneficiario__unidad__grupo_id__in=responsible_group_ids)
+                    | Q(apoderado__relaciones_beneficiarios__beneficiario__unidad__grupo_id__in=responsible_group_ids, apoderado__relaciones_beneficiarios__activo=True)
                 )
             if hasattr(user_persona, "apoderado"):
-                photo_scope |= Q(beneficiario__relaciones_apoderados__apoderado=user_persona.apoderado)
+                photo_scope |= Q(beneficiario__relaciones_apoderados__apoderado=user_persona.apoderado, beneficiario__relaciones_apoderados__activo=True)
 
             authorized_ids = set(
                 Persona.objects.filter(pk__in=persona_ids)

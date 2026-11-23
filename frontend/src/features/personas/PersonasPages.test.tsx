@@ -6,6 +6,8 @@ import { downloadPrivatePhoto } from "../../api/privateFileApi";
 import {
   getAdulto,
   getApoderado,
+  getApoderadoBeneficiarios,
+  getApoderadosBeneficiario,
   getBeneficiario,
   getBeneficiariosAltaApoderado,
   getPersonas,
@@ -39,6 +41,8 @@ vi.mock("../../api/personasApi", () => ({
   getAdulto: vi.fn(),
   getBeneficiario: vi.fn(),
   getApoderado: vi.fn(),
+  getApoderadosBeneficiario: vi.fn(),
+  getApoderadoBeneficiarios: vi.fn(),
   getPersona: vi.fn(),
 }));
 vi.mock("../../api/catalogosApi", () => ({ getRamas: vi.fn() }));
@@ -109,6 +113,18 @@ describe("PersonasPage", () => {
       message: "OK",
       data: [{ id: 1, nombre_completo: "Beneficiario autorizado" }],
       meta: { count: 1, next: null, previous: null },
+    });
+    vi.mocked(getApoderadosBeneficiario).mockResolvedValue({
+      success: true,
+      message: "OK",
+      data: [],
+      meta: { count: 0, next: null, previous: null },
+    });
+    vi.mocked(getApoderadoBeneficiarios).mockResolvedValue({
+      success: true,
+      message: "OK",
+      data: [],
+      meta: { count: 0, next: null, previous: null },
     });
   });
 
@@ -623,6 +639,65 @@ describe("PersonasPage", () => {
     expect(downloadPrivatePhoto).not.toHaveBeenCalled();
   });
 
+  it("shows an authorized guardian detail from the beneficiary navigation", async () => {
+    vi.mocked(getBeneficiario).mockResolvedValue({
+      success: true,
+      message: "OK",
+      data: { id: 8, persona, rama_nombre: "Tropa", unidad_nombre: "Pumas" },
+      meta: { permissions },
+    });
+    vi.mocked(getApoderadosBeneficiario).mockResolvedValue({
+      success: true,
+      message: "OK",
+      data: [{
+        id: 11,
+        apoderado: 9,
+        apoderado_persona_nombre: "Luis Tutor",
+        beneficiario: 8,
+        beneficiario_persona_nombre: "Ana María Rojas Soto",
+        parentesco: "TUTOR",
+        autoriza_salidas_terreno: true,
+        fecha_autorizacion: "2026-01-15",
+      }],
+      meta: { count: 1, next: null, previous: null },
+    });
+    vi.mocked(getApoderado).mockResolvedValue({
+      success: true,
+      message: "OK",
+      data: { id: 9, persona: { ...persona, nombres: "Luis", apellidos: "Tutor" } },
+      meta: { permissions },
+    });
+    renderWithQueryClient(detailRoute(
+      "/app/personas/beneficiarios/:beneficiarioId",
+      "/app/personas/beneficiarios/8#apoderado",
+      <BeneficiarioDetailPage />,
+    ));
+
+    expect(await screen.findByRole("heading", { name: "Apoderado" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Luis Tutor" })).toBeInTheDocument();
+    expect(await screen.findByText("TUTOR")).toBeInTheDocument();
+    expect(screen.getByText("Autoriza salidas a terreno")).toBeInTheDocument();
+    expect(getApoderadosBeneficiario).toHaveBeenCalledWith(8);
+    expect(getApoderado).toHaveBeenCalledWith(9);
+  });
+
+  it("shows the medical record placeholder from beneficiary navigation", async () => {
+    vi.mocked(getBeneficiario).mockResolvedValue({
+      success: true,
+      message: "OK",
+      data: { id: 8, persona, rama_nombre: "Tropa", unidad_nombre: "Pumas" },
+      meta: { permissions },
+    });
+    renderWithQueryClient(detailRoute(
+      "/app/personas/beneficiarios/:beneficiarioId",
+      "/app/personas/beneficiarios/8#ficha-medica",
+      <BeneficiarioDetailPage />,
+    ));
+
+    expect(await screen.findByRole("heading", { name: "Ficha médica" })).toBeInTheDocument();
+    expect(screen.getByText("En construcción…")).toBeInTheDocument();
+  });
+
   it("renders a guardian detail from the nested persona contract and downloads its photo by persona ID", async () => {
     vi.mocked(getApoderado).mockResolvedValue({
       success: true,
@@ -649,6 +724,53 @@ describe("PersonasPage", () => {
     expect(screen.getByText("TESORERO")).toBeInTheDocument();
     await screen.findByAltText("Foto de Ana María Rojas Soto");
     expect(downloadPrivatePhoto).toHaveBeenCalledWith(42);
+  });
+
+  it("navigates a guardian detail to its scoped beneficiaries and only exposes relation editing with its capability", async () => {
+    vi.mocked(getApoderado).mockResolvedValue({
+      success: true,
+      message: "OK",
+      data: { id: 9, persona, es_miembro_comite: false, rol_comite: "" },
+      meta: { permissions: { ...permissions, can_edit_relationships: true, can_manage_beneficiaries: true } },
+    });
+    vi.mocked(getApoderadoBeneficiarios).mockResolvedValue({
+      success: true,
+      message: "OK",
+      data: [{
+        id: 13,
+        apoderado: 9,
+        apoderado_persona_nombre: "Ana María Rojas Soto",
+        beneficiario: 8,
+        beneficiario_persona_nombre: "Ben Uno",
+        beneficiario_persona_estado: "ACTIVO",
+        beneficiario_unidad_nombre: "Pumas",
+        beneficiario_rama_nombre: "Tropa",
+        parentesco: "MADRE",
+        autoriza_salidas_terreno: true,
+        fecha_autorizacion: "2026-01-01",
+      }],
+      meta: { count: 1, next: null, previous: null },
+    });
+    renderWithQueryClient(detailRoute(
+      "/app/personas/apoderados/:apoderadoId",
+      "/app/personas/apoderados/9",
+      <ApoderadoDetailPage />,
+    ));
+
+    const information = await screen.findByRole("link", { name: "Información del apoderado" });
+    expect(information).toHaveAttribute("aria-current", "location");
+    expect(screen.getByRole("link", { name: "Editar beneficiarios" })).toHaveAttribute(
+      "href", "/app/personas/apoderados/9/beneficiarios",
+    );
+    fireEvent.click(screen.getByRole("link", { name: "Beneficiarios" }));
+
+    expect(await screen.findByRole("heading", { name: "Beneficiarios" })).toBeInTheDocument();
+    expect(getApoderadoBeneficiarios).toHaveBeenCalledWith(9, 1);
+    expect(await screen.findByRole("link", { name: "Ben Uno" })).toHaveAttribute(
+      "href", "/app/personas/beneficiarios/8",
+    );
+    expect(screen.getByText("Pumas")).toBeInTheDocument();
+    expect(screen.queryByText("11.111.111-1")).not.toBeInTheDocument();
   });
 
   it("shows an account state instead of a missing-person error when the user has no persona", () => {

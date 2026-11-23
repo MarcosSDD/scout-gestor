@@ -1,0 +1,32 @@
+.assignment {
+  display: grid;
+  gap: 14px;
+  margin-bottom: 24px;
+}
+
+.assignmentLink {
+  margin: 0;
+}
+
+.assignmentSection {
+  display: grid;
+  gap: 14px;
+}
+
+.assignmentCard {
+  display: grid;
+  gap: 16px;
+  padding: 18px;
+  border: 1px solid var(--ui-border, var(--color-border, #dbe4d5));
+  border-radius: 16px;
+  background: var(--ui-surface, #fff);
+}
+
+.assignmentHint {
+  margin: 0;
+  padding: 12px 16px;
+  border-radius: 14px;
+  background: var(--color-soft-bg, #edf5e9);
+  color: var(--ui-text-secondary, #56615b);
+  font-size: .875rem;
+}

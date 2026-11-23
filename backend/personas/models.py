@@ -267,6 +267,13 @@ class ApoderadoBeneficiario(TimeStampedModel):
     parentesco = models.CharField(max_length=20, choices=Parentesco.choices)
     autoriza_salidas_terreno = models.BooleanField(default=False)
     fecha_autorizacion = models.DateField(null=True, blank=True)
+    activo = models.BooleanField(default=True)
+    fecha_baja = models.DateTimeField(null=True, blank=True)
+    motivo_baja = models.CharField(max_length=255, blank=True)
+    baja_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="relaciones_apoderado_beneficiario_dadas_de_baja",
+    )
     history = HistoricalRecords()
 
     class Meta:
@@ -276,10 +283,21 @@ class ApoderadoBeneficiario(TimeStampedModel):
                 name="uq_apoderado_beneficiario",
             )
         ]
+        indexes = [
+            models.Index(fields=["beneficiario", "activo"], name="rel_benef_activo_idx"),
+            models.Index(fields=["apoderado", "activo"], name="rel_apod_activo_idx"),
+        ]
         verbose_name = "Relacion apoderado-beneficiario"
         verbose_name_plural = "Relaciones apoderado-beneficiario"
 
     def __str__(self) -> str:
         return f"{self.apoderado.persona} -> {self.beneficiario.persona}"
+
+    def clean(self) -> None:
+        from django.core.exceptions import ValidationError
+        if self.activo and (self.fecha_baja or self.motivo_baja or self.baja_por_id):
+            raise ValidationError({"activo": "Una relacion activa no puede tener datos de baja"})
+        if not self.activo and not self.fecha_baja:
+            raise ValidationError({"fecha_baja": "La fecha de baja es obligatoria"})
 
 # Create your models here.

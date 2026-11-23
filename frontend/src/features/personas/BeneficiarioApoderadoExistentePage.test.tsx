@@ -1,12 +1,13 @@
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { vi } from "vitest";
 
 import { renderWithQueryClient } from "../../test/renderWithQueryClient";
 import { BeneficiarioApoderadoExistentePage } from "./BeneficiarioApoderadoExistentePage";
 import {
-  useBeneficiarioAltaApoderadosQuery,
+  useBeneficiarioAltaApoderadosPageLoader,
   useBeneficiarioAltaUnidadesQuery,
 } from "./usePersonasQueries";
 
@@ -20,10 +21,69 @@ vi.mock("../../api/errors", () => ({
 }));
 vi.mock("./usePersonasQueries", () => ({
   useBeneficiarioAltaUnidadesQuery: vi.fn(),
-  useBeneficiarioAltaApoderadosQuery: vi.fn(),
+  useBeneficiarioAltaApoderadosPageLoader: vi.fn(),
 }));
 vi.mock("./usePersonasMutations", () => ({
   useBeneficiarioExistenteAltaMutation: vi.fn(() => mutation),
+}));
+vi.mock("../forms/AsyncOptionSelect", () => ({
+  AsyncOptionSelect: ({
+    label,
+    value,
+    onChange,
+    loadPage,
+    disabled,
+    error,
+    hint,
+  }: {
+    label: string;
+    value: number | null;
+    onChange: (id: number, option: { value: number; label: string }) => void;
+    loadPage: (
+      search: string,
+      page: number,
+    ) => Promise<{ options: { value: number; label: string }[]; hasMore: boolean }>;
+    disabled?: boolean;
+    error?: string;
+    hint?: string;
+  }) => {
+    const [options, setOptions] = useState<{ value: number; label: string }[]>(
+      [],
+    );
+    const load = async (search: string) => {
+      const result = await loadPage(search, 1);
+      setOptions(result.options);
+    };
+    return (
+      <div>
+        <button
+          type="button"
+          aria-label={label}
+          disabled={disabled}
+          onClick={() => void load("")}
+        >
+          Abrir {label}
+        </button>
+        <input
+          aria-label="Buscar en apoderados"
+          disabled={disabled}
+          onChange={(event) => void load(event.target.value)}
+        />
+        {options.map((option) => (
+          <button
+            key={option.value}
+            type="button"
+            onClick={() => onChange(option.value, option)}
+          >
+            {option.label}
+          </button>
+        ))}
+        {value ? <output aria-label="Apoderado seleccionado">{value}</output> : null}
+        {hint ? <small>{hint}</small> : null}
+        {error ? <p role="alert">{error}</p> : null}
+      </div>
+    );
+  },
 }));
 
 const units = [
@@ -34,6 +94,11 @@ const guardian = {
   id: 31,
   nombre_completo: "Ana Apoderada",
 };
+
+const loadApoderados = vi.fn().mockResolvedValue({
+  options: [{ value: guardian.id, label: guardian.nombre_completo }],
+  hasMore: false,
+});
 
 function renderPage() {
   const router = createMemoryRouter(
@@ -61,46 +126,68 @@ describe("BeneficiarioApoderadoExistentePage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mutation.mutateAsync.mockResolvedValue({ data: { beneficiario: { id: 77 } } });
+    loadApoderados.mockResolvedValue({
+      options: [{ value: guardian.id, label: guardian.nombre_completo }],
+      hasMore: false,
+    });
     vi.mocked(useBeneficiarioAltaUnidadesQuery).mockReturnValue({
       isLoading: false,
       isError: false,
       data: { data: units },
     } as never);
-    vi.mocked(useBeneficiarioAltaApoderadosQuery).mockReturnValue({
-      isLoading: false,
-      isError: false,
-      data: { data: [guardian], meta: { previous: null, next: null } },
-    } as never);
+    vi.mocked(useBeneficiarioAltaApoderadosPageLoader).mockReturnValue(
+      loadApoderados,
+    );
   });
 
-  it("loads authorized units and queries guardians for the selected unit", async () => {
+  it("loads authorized units and keeps guardian search disabled until a unit is selected", async () => {
     const user = userEvent.setup();
     renderPage();
 
     expect(screen.getByRole("option", { name: /Pumas · Norte · Tropa/ })).toHaveValue("4");
-    expect(useBeneficiarioAltaApoderadosQuery).toHaveBeenCalledWith(0, "", 1);
+    expect(useBeneficiarioAltaApoderadosPageLoader).toHaveBeenCalledWith(0);
+    expect(screen.getByLabelText("Buscar por nombre")).toBeDisabled();
+    expect(
+      screen.getByText("Selecciona una unidad para buscar apoderados."),
+    ).toBeInTheDocument();
 
     await user.selectOptions(screen.getByLabelText("Unidad autorizada"), "4");
 
-    expect(useBeneficiarioAltaApoderadosQuery).toHaveBeenLastCalledWith(4, "", 1);
+    expect(useBeneficiarioAltaApoderadosPageLoader).toHaveBeenLastCalledWith(4);
+    expect(screen.getByLabelText("Buscar por nombre")).toBeEnabled();
     expect(screen.getByText("Rama derivada: Tropa.")).toBeInTheDocument();
   });
 
-  it("shows guardian names only and clears the selected guardian when the unit changes", async () => {
+  it("searches all guardians and selects one without exposing contact data", async () => {
     const user = userEvent.setup();
     renderPage();
 
     await user.selectOptions(screen.getByLabelText("Unidad autorizada"), "4");
-    await user.click(screen.getByRole("radio", { name: "Ana Apoderada" }));
-    expect(screen.getByRole("radio", { name: "Ana Apoderada" })).toBeChecked();
+    await user.click(screen.getByLabelText("Buscar por nombre"));
+    expect(loadApoderados).toHaveBeenCalledWith("", 1);
+
+    await user.type(screen.getByLabelText("Buscar en apoderados"), "Ana");
+    expect(loadApoderados).toHaveBeenLastCalledWith("Ana", 1);
+
+    await user.click(screen.getByRole("button", { name: "Ana Apoderada" }));
+
+    expect(screen.getByLabelText("Apoderado seleccionado")).toHaveTextContent("31");
     expect(screen.queryByText("22.222.222-2")).not.toBeInTheDocument();
     expect(screen.queryByText("+56922222222")).not.toBeInTheDocument();
     expect(screen.queryByText("ana@example.test")).not.toBeInTheDocument();
+  });
 
+  it("keeps the selected guardian when the destination unit changes", async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.selectOptions(screen.getByLabelText("Unidad autorizada"), "4");
+    await user.click(screen.getByLabelText("Buscar por nombre"));
+    await user.click(screen.getByRole("button", { name: "Ana Apoderada" }));
     await user.selectOptions(screen.getByLabelText("Unidad autorizada"), "5");
 
-    expect(useBeneficiarioAltaApoderadosQuery).toHaveBeenLastCalledWith(5, "", 1);
-    expect(screen.getByRole("radio", { name: "Ana Apoderada" })).not.toBeChecked();
+    expect(useBeneficiarioAltaApoderadosPageLoader).toHaveBeenLastCalledWith(5);
+    expect(screen.getByLabelText("Apoderado seleccionado")).toHaveTextContent("31");
   });
 
   it("submits only the selected guardian id and permitted beneficiary and relation fields", async () => {
@@ -109,7 +196,8 @@ describe("BeneficiarioApoderadoExistentePage", () => {
 
     await fillBeneficiario(user);
     await user.selectOptions(screen.getByLabelText("Unidad autorizada"), "4");
-    await user.click(screen.getByRole("radio", { name: "Ana Apoderada" }));
+    await user.click(screen.getByLabelText("Buscar por nombre"));
+    await user.click(screen.getByRole("button", { name: "Ana Apoderada" }));
     await user.selectOptions(screen.getByLabelText("Parentesco"), "TUTOR");
     await user.type(screen.getByLabelText("Fecha de autorización"), "2026-01-02");
     await user.click(screen.getByLabelText("Autoriza salidas a terreno"));
@@ -156,28 +244,11 @@ describe("BeneficiarioApoderadoExistentePage", () => {
 
     await fillBeneficiario(user);
     await user.selectOptions(screen.getByLabelText("Unidad autorizada"), "4");
-    await user.click(screen.getByRole("radio", { name: "Ana Apoderada" }));
+    await user.click(screen.getByLabelText("Buscar por nombre"));
+    await user.click(screen.getByRole("button", { name: "Ana Apoderada" }));
     await user.click(screen.getByRole("button", { name: "Crear beneficiario" }));
 
     expect(await screen.findByText("RUT inválido", { selector: "p" })).toBeInTheDocument();
     expect(screen.getByText("Apoderado no autorizado", { selector: "p" })).toBeInTheDocument();
-  });
-
-  it.each([
-    ["loading", { isLoading: true, isError: false }, "status", "Cargando apoderados…"],
-    ["error", { isLoading: false, isError: true }, "alert", "No fue posible cargar los apoderados autorizados."],
-    ["empty", { isLoading: false, isError: false, data: { data: [], meta: { previous: null, next: null } } }, "status", "No hay apoderados autorizados que coincidan con la búsqueda."],
-  ])("communicates guardian %s states and search changes", async (_state, query, role, message) => {
-    const user = userEvent.setup();
-    vi.mocked(useBeneficiarioAltaApoderadosQuery).mockReturnValue(query as never);
-    renderPage();
-
-    expect(screen.getByRole("status")).toHaveTextContent("Selecciona una unidad para buscar apoderados.");
-    expect(screen.getByLabelText("Buscar por nombre")).toBeDisabled();
-    await user.selectOptions(screen.getByLabelText("Unidad autorizada"), "4");
-    expect(screen.getByText(message)).toHaveAttribute("role", role);
-
-    await user.type(screen.getByLabelText("Buscar por nombre"), "Ana");
-    expect(useBeneficiarioAltaApoderadosQuery).toHaveBeenLastCalledWith(4, "Ana", 1);
   });
 });

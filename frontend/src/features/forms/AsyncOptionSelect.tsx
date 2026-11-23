@@ -9,7 +9,7 @@ type Props = {
   name: string;
   label: string;
   value: number | null;
-  onChange: (id: number) => void;
+  onChange: (id: number, option?: AsyncOption) => void;
   loadPage: (search: string, page: number) => Promise<{
     options: AsyncOption[];
     hasMore: boolean;
@@ -86,7 +86,7 @@ export function AsyncOptionSelect({
         onChange={(option) => {
           if (!option) return;
           setSelected(option);
-          onChange(option.value);
+          onChange(option.value, option);
         }}
         noOptionsMessage={() => "Sin coincidencias."}
         loadingMessage={() => "Cargando opciones…"}

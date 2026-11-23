@@ -135,7 +135,7 @@ class ComiteGrupoCargo(TimeStampedModel):
         from django.core.exceptions import ValidationError
 
         tiene_beneficiario_activo = self.apoderado.relaciones_beneficiarios.filter(
-            beneficiario__persona__estado="ACTIVO"
+            activo=True, beneficiario__persona__estado="ACTIVO"
         ).exists()
         if not tiene_beneficiario_activo:
             raise ValidationError("El comite solo puede incluir apoderados de beneficiarios activos")

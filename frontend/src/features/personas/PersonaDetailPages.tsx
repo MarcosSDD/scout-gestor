@@ -1,4 +1,5 @@
 import {
+  FiActivity,
   FiBriefcase,
   FiCalendar,
   FiCheckCircle,
@@ -12,6 +13,7 @@ import {
   FiMail,
   FiMapPin,
   FiPhone,
+  FiTool,
   FiUser,
   FiUserCheck,
   FiUserPlus,
@@ -23,6 +25,8 @@ import { toast } from "react-toastify";
 import {
   downloadPrivateCertificate,
   type AdultoDetail,
+  type ApoderadoDetail,
+  type ApoderadoBeneficiarioListItem,
   type BeneficiarioDetail,
   type RegistroProgresion,
 } from "../../api/personasApi";
@@ -41,9 +45,11 @@ import type {
 } from "../ui/ProfileHeaderCard";
 import { useAuth } from "../auth/useAuth";
 import { AuthContext } from "../auth/AuthContext";
+import { ApoderadoBeneficiariosList } from "./ApoderadoBeneficiariosList";
 import {
   useAdultoDetailQuery,
   useApoderadoDetailQuery,
+  useApoderadosBeneficiarioQuery,
   useBeneficiarioDetailQuery,
   usePersonaDetailQuery,
 } from "./usePersonasQueries";
@@ -93,7 +99,12 @@ function personItems(person: PersonFields): DetailItem[] {
 
 const informationSection = ["informacion"] as const;
 const adultSections = ["informacion", "asignaciones"] as const;
-const beneficiarySections = ["informacion", "progresiones"] as const;
+const apoderadoSections = ["informacion", "beneficiarios"] as const;
+const beneficiaryBaseSections = ["informacion", "apoderado", "ficha-medica"] as const;
+const beneficiaryProgressionSection = "progresiones" as const;
+type BeneficiarySection =
+  | (typeof beneficiaryBaseSections)[number]
+  | typeof beneficiaryProgressionSection;
 
 export function PersonaDetailPage({
   own = false,
@@ -457,14 +468,16 @@ function BeneficiarioDetailLayout({
         ]
       : []),
   ];
-  const visibleSections = permissions?.can_manage_progression
-    ? beneficiarySections
-    : informationSection;
-  const section = useDetailSection(visibleSections, "informacion", {
+  const visibleSections: readonly BeneficiarySection[] = permissions?.can_manage_progression
+    ? [...beneficiaryBaseSections, beneficiaryProgressionSection]
+    : beneficiaryBaseSections;
+  const section = useDetailSection<BeneficiarySection>(visibleSections, "informacion", {
     ready: true,
   });
   const navigation: ProfileHeaderNavigationItem[] = [
     { id: "informacion", label: "Acerca de", ...section.link("informacion") },
+    { id: "apoderado", label: "Apoderado", ...section.link("apoderado") },
+    { id: "ficha-medica", label: "Ficha médica", ...section.link("ficha-medica") },
     ...(permissions?.can_manage_progression
       ? [
           {
@@ -526,6 +539,108 @@ function BeneficiarioDetailLayout({
           registros={data.registros_progresion_recientes ?? []}
         />
       ) : null}
+      {section.current === "apoderado" ? (
+        <BeneficiarioApoderados beneficiarioId={data.id} />
+      ) : null}
+      {section.current === "ficha-medica" ? <MedicalRecordPlaceholder /> : null}
+    </section>
+  );
+}
+
+function BeneficiarioApoderados({ beneficiarioId }: { beneficiarioId: number }) {
+  const relations = useApoderadosBeneficiarioQuery(beneficiarioId);
+  return (
+    <section
+      id="apoderado"
+      className={`home-card ${styles.section}`}
+      tabIndex={-1}
+      aria-labelledby="beneficiary-guardian-title"
+    >
+      <SectionHeader
+        id="beneficiary-guardian-title"
+        title="Apoderado"
+        icon={<FiUserCheck />}
+      />
+      {relations.isLoading ? <p role="status">Cargando apoderados…</p> : null}
+      {relations.isError ? (
+        <p role="alert">No fue posible cargar los apoderados.</p>
+      ) : null}
+      {!relations.isLoading && !relations.isError && !relations.data?.data.length ? (
+        <p>No hay apoderados registrados para este beneficiario.</p>
+      ) : null}
+      {relations.data?.data.length ? (
+        <div className={styles.guardianList}>
+          {relations.data.data.map((relation) => (
+            <BeneficiarioApoderadoCard key={relation.id} relation={relation} />
+          ))}
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
+function BeneficiarioApoderadoCard({
+  relation,
+}: {
+  relation: ApoderadoBeneficiarioListItem;
+}) {
+  const apoderado = useApoderadoDetailQuery(relation.apoderado);
+  const data = apoderado.data?.data;
+  const commonItems: DetailItem[] = [
+    { label: "Parentesco", value: relation.parentesco, icon: <FiUsers /> },
+    {
+      label: "Autoriza salidas a terreno",
+      value: relation.autoriza_salidas_terreno,
+      icon: <FiCheckCircle />,
+    },
+    {
+      label: "Fecha de autorización",
+      value: relation.fecha_autorizacion,
+      icon: <FiCalendar />,
+    },
+  ];
+  return (
+    <article className={styles.guardianCard} aria-labelledby={`guardian-${relation.id}-title`}>
+      <h3 id={`guardian-${relation.id}-title`}>{relation.apoderado_persona_nombre}</h3>
+      {apoderado.isLoading ? <p role="status">Cargando datos del apoderado…</p> : null}
+      {apoderado.isError ? (
+        <>
+          <DetailFields items={commonItems} />
+          <p role="status">No tienes acceso a los datos completos de este apoderado.</p>
+        </>
+      ) : null}
+      {data ? (
+        <DetailFields
+          items={[
+            ...personItems(data.persona),
+            ...commonItems,
+            {
+              label: "Miembro de comité",
+              value: data.es_miembro_comite,
+              icon: <FiCheckSquare />,
+            },
+            { label: "Rol de comité", value: data.rol_comite, icon: <FiBriefcase /> },
+          ]}
+        />
+      ) : null}
+    </article>
+  );
+}
+
+function MedicalRecordPlaceholder() {
+  return (
+    <section
+      id="ficha-medica"
+      className={`home-card ${styles.section}`}
+      tabIndex={-1}
+      aria-labelledby="medical-record-title"
+    >
+      <SectionHeader id="medical-record-title" title="Ficha médica" icon={<FiActivity />} />
+      <div className={styles.placeholder} role="status">
+        <FiTool className={styles.placeholderIcon} aria-hidden="true" />
+        <p>En construcción…</p>
+        <span>Pronto podrás consultar antecedentes médicos y contactos de emergencia.</span>
+      </div>
     </section>
   );
 }
@@ -661,39 +776,68 @@ export function ApoderadoDetailPage() {
       />
     );
   const permissions = query.data?.meta?.permissions;
+  return <ApoderadoDetailLayout data={data} permissions={permissions} />;
+}
+
+function ApoderadoDetailLayout({
+  data,
+  permissions,
+}: {
+  data: ApoderadoDetail;
+  permissions?: DetailPermissions;
+}) {
+  const section = useDetailSection(apoderadoSections, "informacion", { ready: true });
+  const name = personName(data.persona) || "Apoderado";
+  const photoSrc = useAuthorizedPersonaPhoto({
+    personaId: data.persona.id,
+    available: data.persona.foto_disponible,
+    canDownload: permissions?.can_download_photo,
+    version: data.persona.updated_at,
+  });
+  const navigation: ProfileHeaderNavigationItem[] = [
+    { id: "informacion", label: "Información del apoderado", ...section.link("informacion") },
+    { id: "beneficiarios", label: "Beneficiarios", ...section.link("beneficiarios") },
+  ];
+  const actions: ProfileHeaderAction[] = [
+    ...(permissions?.can_edit
+      ? [{ label: "Editar apoderado", to: `/app/personas/apoderados/${data.id}/editar`, icon: <FiEdit2 /> }]
+      : []),
+    ...(permissions?.can_manage_beneficiaries
+      ? [
+          {
+            label: "Editar beneficiarios",
+            to: `/app/personas/apoderados/${data.id}/beneficiarios`,
+            icon: <FiUsers />,
+            variant: "secondary" as const,
+          },
+        ]
+      : []),
+  ];
   return (
-    <PersonInformationLayout
-      name={personName(person) || "Apoderado"}
-      role="Apoderado"
-      sectionTitle="Información del apoderado"
-      data={person}
-      permissions={permissions}
-      backTo="/app/personas/apoderados"
-      backLabel="apoderados"
-      actions={
-        permissions?.can_edit
-          ? [
-              {
-                label: "Editar apoderado",
-                to: `/app/personas/apoderados/${data.id}/editar`,
-                icon: <FiEdit2 />,
-              },
-            ]
-          : []
-      }
-      items={[
-        ...personItems(person),
-        {
-          label: "Miembro de comité",
-          value: data.es_miembro_comite,
-          icon: <FiCheckSquare />,
-        },
-        {
-          label: "Rol de comité",
-          value: data.rol_comite,
-          icon: <FiBriefcase />,
-        },
-      ]}
-    />
+    <section className={`home-feed ${styles.page}`} aria-label={`Ficha de ${name}`}>
+      <BackLink to="/app/personas/apoderados" label="Volver a apoderados" />
+      <PersonProfileHeaderCard
+        name={name}
+        role="Apoderado"
+        headingAs="h1"
+        avatarSrc={photoSrc}
+        avatarAlt={`Foto de ${name}`}
+        avatarFallbackSrc="/images/avatar-default.svg"
+        avatarFallbackAlt="Avatar predeterminado"
+        actions={actions}
+        navigation={navigation}
+      />
+      {section.current === "informacion" ? (
+        <section id="informacion" className={`home-card ${styles.section}`} tabIndex={-1} aria-labelledby="guardian-information-title">
+          <SectionHeader id="guardian-information-title" title="Información del apoderado" icon={<FiInfo />} />
+          <DetailFields items={[
+            ...personItems(data.persona),
+            { label: "Miembro de comité", value: data.es_miembro_comite, icon: <FiCheckSquare /> },
+            { label: "Rol de comité", value: data.rol_comite, icon: <FiBriefcase /> },
+          ]} />
+        </section>
+      ) : null}
+      {section.current === "beneficiarios" ? <ApoderadoBeneficiariosList apoderadoId={data.id} /> : null}
+    </section>
   );
 }

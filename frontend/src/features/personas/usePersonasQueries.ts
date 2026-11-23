@@ -1,4 +1,5 @@
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback } from "react";
 
 import { toApiError } from "../../api/errors";
 import {
@@ -6,6 +7,8 @@ import {
   getAdultos,
   getApoderado,
   getApoderadoEdicion,
+  getApoderadosBeneficiario,
+  getApoderadoBeneficiarios,
   getApoderados,
   getBeneficiario,
   getBeneficiarioEdicion,
@@ -56,6 +59,25 @@ export const useApoderadosQuery = (params: ApoderadosQueryParams) =>
       getApoderados(params),
     ),
   );
+export const useApoderadosBeneficiarioQuery = (
+  beneficiarioId: number,
+  enabled = true,
+) =>
+  useQuery({
+    ...listQuery(
+      personasQueryKeys.apoderadosBeneficiario(beneficiarioId),
+      () => getApoderadosBeneficiario(beneficiarioId),
+    ),
+    enabled: enabled && beneficiarioId > 0,
+  });
+export const useApoderadoBeneficiariosQuery = (apoderadoId: number, page: number) =>
+  useQuery({
+    ...listQuery(
+      personasQueryKeys.apoderadoBeneficiarios(apoderadoId, page),
+      () => getApoderadoBeneficiarios(apoderadoId, page),
+    ),
+    enabled: apoderadoId > 0,
+  });
 
 /** Dedicated endpoint returns only units authorized for this composed operation. */
 export const useBeneficiarioAltaUnidadesQuery = () =>
@@ -83,36 +105,101 @@ export const useAdultoAltaUnidadesQuery = () =>
     },
   });
 
-export const useBeneficiarioAltaApoderadosQuery = (
-  unidadId: number,
-  search: string,
-  page: number,
-) =>
-  useQuery({
-    queryKey: personasQueryKeys.altaApoderados({ unidad_id: unidadId, search, page }),
-    enabled: unidadId > 0,
-    placeholderData: keepPreviousData,
-    queryFn: async () => {
-      try {
-        return await getApoderadosAlta({ unidad_id: unidadId, search: search || undefined, page });
-      } catch (error) {
-        throw toApiError(error);
-      }
+/**
+ * Guardian search for the composed beneficiary alta.
+ *
+ * Guardians are global (any active adult), so the destination unit is only used
+ * to prove the actor may create beneficiaries there; it does not filter options.
+ */
+export function useBeneficiarioAltaApoderadosPageLoader(unidadId: number) {
+  const queryClient = useQueryClient();
+  return useCallback(
+    async (search: string, page: number) => {
+      if (unidadId <= 0) return { options: [], hasMore: false };
+      const params = { unidad_id: unidadId, search, page };
+      const result = await queryClient.fetchQuery({
+        queryKey: personasQueryKeys.altaApoderados(params),
+        queryFn: async () => {
+          try {
+            return await getApoderadosAlta({
+              unidad_id: unidadId,
+              search: search || undefined,
+              page,
+            });
+          } catch (error) {
+            throw toApiError(error);
+          }
+        },
+        staleTime: 30_000,
+      });
+      return {
+        options: result.data.map((apoderado) => ({
+          value: apoderado.id,
+          label: apoderado.nombre_completo,
+        })),
+        hasMore: Boolean(result.meta?.next),
+      };
     },
-  });
+    [queryClient, unidadId],
+  );
+}
 
-export const useApoderadoAltaBeneficiariosQuery = (search: string, page: number) =>
-  useQuery({
-    queryKey: personasQueryKeys.altaApoderadoBeneficiarios({ search, page }),
-    placeholderData: keepPreviousData,
-    queryFn: async () => {
-      try {
-        return await getBeneficiariosAltaApoderado({ search: search || undefined, page });
-      } catch (error) {
-        throw toApiError(error);
-      }
+export function useApoderadoAltaBeneficiariosPageLoader() {
+  const queryClient = useQueryClient();
+  return useCallback(
+    async (search: string, page: number) => {
+      const params = { search, page };
+      const result = await queryClient.fetchQuery({
+        queryKey: personasQueryKeys.altaApoderadoBeneficiarios(params),
+        queryFn: async () => {
+          try {
+            return await getBeneficiariosAltaApoderado({
+              search: search || undefined,
+              page,
+            });
+          } catch (error) {
+            throw toApiError(error);
+          }
+        },
+        staleTime: 30_000,
+      });
+      return {
+        options: result.data.map((beneficiario) => ({
+          value: beneficiario.id,
+          label: beneficiario.nombre_completo,
+        })),
+        hasMore: Boolean(result.meta?.next),
+      };
     },
-  });
+    [queryClient],
+  );
+}
+
+/** Scoped guardian search used only when adding an existing guardian to a beneficiary. */
+export function useApoderadosPageLoader() {
+  const queryClient = useQueryClient();
+  return useCallback(
+    async (search: string, page: number) => {
+      const params = { search, page };
+      const result = await queryClient.fetchQuery({
+        queryKey: ["personas", "apoderados", "list", params],
+        queryFn: async () => {
+          try {
+            return await getApoderados({ search: search || undefined, page });
+          } catch (error) {
+            throw toApiError(error);
+          }
+        },
+        staleTime: 30_000,
+      });
+      return {
+        options: result.data.map((apoderado) => ({ value: apoderado.id, label: apoderado.persona_nombre })),
+        hasMore: Boolean(result.meta?.next),
+      };
+    },
+    [queryClient],
+  );
+}
 
 function detailQuery<T>(key: readonly unknown[], request: () => Promise<T>) {
   return {

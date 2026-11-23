@@ -53,6 +53,7 @@ class GrupoDashboardView(APIView):
 
         adultos_con_formacion = adultos_qs.filter(grados_formacion__isnull=False).distinct().count()
         beneficiarios_con_apoderado_activo = beneficiarios_qs.filter(
+            relaciones_apoderados__activo=True,
             relaciones_apoderados__apoderado__persona__estado=EstadoPersona.ACTIVO
         ).distinct().count()
 

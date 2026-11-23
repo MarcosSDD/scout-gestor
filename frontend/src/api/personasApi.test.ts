@@ -7,6 +7,7 @@ import {
   getPersonas,
   getBeneficiarioEdicion,
   getApoderadoEdicion,
+  getApoderadoBeneficiarios,
   patchBeneficiarioEdicion,
   patchApoderadoEdicion,
   patchPersona,
@@ -115,13 +116,26 @@ describe("personasApi", () => {
 
   it("consulta y actualiza la edición compuesta del apoderado sin FKs de beneficiario", async () => {
     vi.mocked(httpClient.patch).mockResolvedValue({ data: { success: true, message: "OK", data: {} } });
-    vi.mocked(httpClient.get).mockResolvedValue({ data: { success: true, message: "OK", data: {} } });
-    await getApoderadoEdicion(6);
+    vi.mocked(httpClient.get).mockResolvedValue({ data: {
+      success: true,
+      message: "OK",
+      data: {
+        persona: {},
+        relaciones: [{
+          id: 21, parentesco: "TUTOR", autoriza_salidas_terreno: false, fecha_autorizacion: null,
+          beneficiario: { id: 4, persona: { nombres: "Ben", apellidos: "Uno" }, unidad: { nombre: "Pumas", rama: { nombre: "Tropa" } } },
+        }],
+      },
+    } });
+    const detail = await getApoderadoEdicion(6);
     await patchApoderadoEdicion(6, {
       persona: { telefono: "+56912345678" },
       relaciones: [{ id: 21, parentesco: "TUTOR" }],
     });
     expect(httpClient.get).toHaveBeenCalledWith("/personas/apoderados/6/edicion/");
+    expect(detail.data.relaciones[0].beneficiario).toEqual({
+      id: 4, nombres: "Ben", apellidos: "Uno", unidad_nombre: "Pumas", rama_nombre: "Tropa",
+    });
     expect(httpClient.patch).toHaveBeenCalledWith("/personas/apoderados/6/edicion/", {
       persona: { telefono: "+56912345678" },
       relaciones: [{ id: 21, parentesco: "TUTOR" }],
@@ -129,6 +143,14 @@ describe("personasApi", () => {
     expect(vi.mocked(httpClient.patch).mock.calls[0]?.[1]).not.toHaveProperty(
       "relaciones.0.beneficiario",
     );
+  });
+
+  it("requests a paginated guardian-beneficiary listing", async () => {
+    vi.mocked(httpClient.get).mockResolvedValue({ data: { success: true, message: "OK", data: [] } });
+    await getApoderadoBeneficiarios(6, 2);
+    expect(httpClient.get).toHaveBeenCalledWith("/personas/apoderados-beneficiarios/", {
+      params: { apoderado_id: 6, page: 2 },
+    });
   });
 
   it("envía el alta de adulto como FormData plano con perfil fijo", async () => {

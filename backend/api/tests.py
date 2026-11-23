@@ -1480,6 +1480,50 @@ class PersonasUnidadesApiTests(APITestCase):
         self.assertEqual(len(searched.data["data"]), 1)
         self.assertEqual(searched.data["data"][0]["nombre_completo"], "Guardian20 Existente")
 
+    def test_vs02_opciones_y_alta_aceptan_apoderado_de_otro_grupo_o_sin_relaciones(self):
+        cross_group_guardian = self._existing_guardian(
+            guardian_rut=self._valid_rut(10000021), child_rut=self._valid_rut(10000022), name="CrossGroup"
+        )
+        other_zona, _ = Zona.objects.get_or_create(nombre="Zona VS02 externa")
+        other_distrito, _ = Distrito.objects.get_or_create(nombre="Distrito VS02 externo", zona=other_zona)
+        other_grupo = GrupoScout.objects.create(
+            nombre_oficial="Grupo VS02 externo", distrito=other_distrito, zona=other_zona,
+            tipo_grupo=TipoGrupo.PLURICONFESIONAL, direccion="Dir", comuna="Santiago",
+        )
+        other_unit = Unidad.objects.create(grupo=other_grupo, rama=self.rama, nombre="Unidad externa")
+        cross_beneficiary = cross_group_guardian.relaciones_beneficiarios.get().beneficiario
+        cross_beneficiary.unidad = other_unit
+        cross_beneficiary.rama_actual = other_unit.rama
+        cross_beneficiary.save(update_fields=["unidad", "rama_actual"])
+
+        unrelated_guardian = Apoderado.objects.create(
+            persona=self._create_persona_fixture(
+                rut=self._valid_rut(10000023), nombres="Sin", apellidos="Relaciones",
+                fecha_nacimiento="1985-01-01", email="sin-relaciones@example.test",
+            )
+        )
+        self._authenticate()
+
+        cross_group = self.client.get(
+            reverse("v1:personas-opciones-apoderados-alta"),
+            {"unidad_id": self.unidad.id, "search": "CrossGroup"},
+        )
+        unrelated = self.client.get(
+            reverse("v1:personas-opciones-apoderados-alta"),
+            {"unidad_id": self.unidad.id, "search": "Relaciones"},
+        )
+        created = self.client.post(
+            reverse("v1:personas-alta-beneficiario-apoderado-existente"),
+            self._existing_alta_payload(cross_group_guardian.id, child_rut=self._valid_rut(10000024)),
+            format="json",
+        )
+
+        self.assertEqual(cross_group.status_code, status.HTTP_200_OK)
+        self.assertEqual([item["id"] for item in cross_group.data["data"]], [cross_group_guardian.id])
+        self.assertEqual(unrelated.status_code, status.HTTP_200_OK)
+        self.assertEqual([item["id"] for item in unrelated.data["data"]], [unrelated_guardian.id])
+        self.assertEqual(created.status_code, status.HTTP_201_CREATED)
+
     def test_vs02_deniega_guardian_propio_colaborador_y_relacion_fuera_de_unidad(self):
         own_guardian = self._existing_guardian(guardian_rut="66.666.666-6", child_rut="77.777.777-7")
         guardian_user = get_user_model().objects.create_user(
@@ -1505,7 +1549,7 @@ class PersonasUnidadesApiTests(APITestCase):
         self.assertEqual(own.status_code, status.HTTP_403_FORBIDDEN)
         self.assertEqual(collaborator_response.status_code, status.HTTP_403_FORBIDDEN)
 
-    def test_vs02_deniega_guardian_inactivo_y_relacion_inactiva(self):
+    def test_vs02_deniega_guardian_inactivo_y_menor_y_permite_relacion_inactiva(self):
         inactive_guardian = self._existing_guardian(guardian_rut="10.000.006-7", child_rut="10.000.007-5")
         inactive_guardian.persona.estado = EstadoPersona.INACTIVO
         inactive_guardian.persona.save(update_fields=["estado"])
@@ -1527,7 +1571,9 @@ class PersonasUnidadesApiTests(APITestCase):
         )
 
         self.assertEqual(inactive.status_code, status.HTTP_403_FORBIDDEN)
-        self.assertEqual(relation_inactive.status_code, status.HTTP_403_FORBIDDEN)
+        # Guardian eligibility is global: the state of its previous relations
+        # no longer restricts selecting an otherwise active adult guardian.
+        self.assertEqual(relation_inactive.status_code, status.HTTP_201_CREATED)
 
         underage_guardian = self._existing_guardian(
             guardian_rut="10.000.016-7", child_rut="10.000.017-5", name="Underage"
@@ -1540,7 +1586,7 @@ class PersonasUnidadesApiTests(APITestCase):
         )
         self.assertEqual(underage.status_code, status.HTTP_403_FORBIDDEN)
 
-    def test_vs02_asistente_y_representante_permitidos_y_otra_unidad_del_mismo_grupo_no(self):
+    def test_vs02_asistente_y_representante_permitidos_y_apoderado_de_otra_unidad_tambien(self):
         guardian = self._existing_guardian()
         other_unit = Unidad.objects.create(grupo=self.grupo, rama=self.rama, nombre="Unidad Fuera VS02")
         related_beneficiary = guardian.relaciones_beneficiarios.get().beneficiario
@@ -1556,7 +1602,7 @@ class PersonasUnidadesApiTests(APITestCase):
             reverse("v1:personas-alta-beneficiario-apoderado-existente"),
             self._existing_alta_payload(guardian.id), format="json",
         )
-        self.assertEqual(outside_unit.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(outside_unit.status_code, status.HTTP_201_CREATED)
 
         related_beneficiary.unidad = self.unidad
         related_beneficiary.rama_actual = self.unidad.rama
@@ -2297,13 +2343,16 @@ class RbacApiTests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         permissions = response.data["meta"]["permissions"]
         self.assertEqual(
-            set(("can_edit", "can_edit_identity", "can_edit_contact", "can_edit_profile_data")),
+            set(("can_edit", "can_edit_identity", "can_edit_contact", "can_edit_profile_data", "can_reassign_unit")),
             set(permissions),
         )
         self.assertTrue(permissions["can_edit"])
         self.assertFalse(permissions["can_edit_identity"])
         self.assertTrue(permissions["can_edit_contact"])
         self.assertTrue(permissions["can_edit_profile_data"])
+        self.assertTrue(permissions["can_reassign_unit"])
+        self.assertEqual(response.data["data"]["contexto"]["rama"]["nombre"], "Rama RBAC")
+        self.assertEqual(response.data["data"]["contexto"]["unidad"]["nombre"], "Unidad RBAC")
         self.assertIn("fecha_ingreso", response.data["data"]["beneficiario"])
         self.assertNotIn("estado", response.data["data"]["persona"])
 
@@ -2900,7 +2949,13 @@ class RbacApiTests(APITestCase):
         )
         self.assertEqual(
             apoderado_permissions,
-            {"can_edit": True, "can_download_photo": True, "can_edit_committee": True},
+            {
+                "can_edit": True,
+                "can_download_photo": True,
+                "can_edit_committee": True,
+                "can_edit_relationships": True,
+                "can_manage_beneficiaries": True,
+            },
         )
         self.assertEqual(
             unidad_permissions,
@@ -2955,7 +3010,13 @@ class RbacApiTests(APITestCase):
         )
         self.assertEqual(
             apoderado_permissions,
-            {"can_edit": False, "can_download_photo": True, "can_edit_committee": False},
+            {
+                "can_edit": False,
+                "can_download_photo": True,
+                "can_edit_committee": False,
+                "can_edit_relationships": True,
+                "can_manage_beneficiaries": True,
+            },
         )
         self.assertEqual(
             unidad_permissions,
@@ -2998,7 +3059,13 @@ class RbacApiTests(APITestCase):
                 self.assertEqual(beneficiario_permissions, expected_beneficiario_permissions)
                 self.assertEqual(
                     apoderado_permissions,
-                    {"can_edit": False, "can_download_photo": False, "can_edit_committee": False},
+                    {
+                        "can_edit": False,
+                        "can_download_photo": False,
+                        "can_edit_committee": False,
+                        "can_edit_relationships": username == "asis",
+                        "can_manage_beneficiaries": username == "asis",
+                    },
                 )
                 self.assertEqual(
                     unidad_permissions,
@@ -3027,7 +3094,13 @@ class RbacApiTests(APITestCase):
         self.assertTrue(beneficiario_response.data["data"]["persona"]["foto_disponible"])
         self.assertEqual(
             apoderado_permissions,
-            {"can_edit": True, "can_download_photo": True, "can_edit_committee": False},
+            {
+                "can_edit": True,
+                "can_download_photo": True,
+                "can_edit_committee": False,
+                "can_edit_relationships": False,
+                "can_manage_beneficiaries": False,
+            },
         )
 
     def test_apoderado_no_lista_coapoderados(self):
@@ -3053,6 +3126,125 @@ class RbacApiTests(APITestCase):
         self.assertEqual(apoderados.status_code, status.HTTP_200_OK)
         self.assertEqual({item["id"] for item in apoderados.data["data"]}, {self.rel.apoderado_id})
         self.assertNotIn("Co Apoderado", str(apoderados.data["data"]))
+
+    def test_apoderado_beneficiarios_filtra_por_apoderado_y_expone_gestion_minima(self):
+        second_apoderado = Apoderado.objects.create(
+            persona=Persona.objects.create(
+                rut="20.000.011-7", nombres="Segundo", apellidos="Guardian",
+                fecha_nacimiento="1980-01-01", sexo=SexoPersona.FEMENINO, direccion="Dir", telefono="7",
+            )
+        )
+        second_relation = ApoderadoBeneficiario.objects.create(
+            apoderado=second_apoderado, beneficiario=self.beneficiario,
+            parentesco=Parentesco.TUTOR, autoriza_salidas_terreno=False,
+        )
+        self._auth("staff")
+
+        response = self.client.get(
+            reverse("v1:apoderados-beneficiarios-list"),
+            {"apoderado_id": second_apoderado.id},
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual([item["id"] for item in response.data["data"]], [second_relation.id])
+        item = response.data["data"][0]
+        self.assertEqual(item["beneficiario_persona_nombre"], "Ben Uno")
+        self.assertEqual(item["beneficiario_persona_estado"], EstadoPersona.ACTIVO)
+        self.assertEqual(item["beneficiario_unidad_nombre"], self.unidad.nombre)
+        self.assertEqual(item["beneficiario_rama_nombre"], self.rama.nombre)
+        self.assertTrue(item["can_manage"])
+        self.assertTrue(item["can_unlink"])
+        serialized = str(response.data["data"])
+        self.assertNotIn("20.000.003-k", serialized)
+        self.assertNotIn("telefono", serialized)
+        self.assertNotIn("direccion", serialized)
+        self.assertNotIn("email", serialized)
+
+    def test_apoderado_beneficiarios_no_expone_gestion_a_su_propio_guardian(self):
+        self._auth("apo")
+
+        response = self.client.get(
+            reverse("v1:apoderados-beneficiarios-list"),
+            {"apoderado_id": self.rel.apoderado_id},
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        item = response.data["data"][0]
+        self.assertEqual(item["beneficiario_persona_nombre"], "Ben Uno")
+        self.assertFalse(item["can_manage"])
+        self.assertFalse(item["can_unlink"])
+
+    def test_apoderado_beneficiarios_filtra_por_actor_sin_ampliar_alcance(self):
+        other_guardian = Apoderado.objects.create(
+            persona=Persona.objects.create(
+                rut="20.000.012-0", nombres="Ben", apellidos="Otro",
+                fecha_nacimiento="2013-02-01", sexo=SexoPersona.MASCULINO, direccion="Dir", telefono="9",
+            )
+        )
+        other_relation = ApoderadoBeneficiario.objects.create(
+            apoderado=other_guardian, beneficiario=self.beneficiario_otro, parentesco=Parentesco.MADRE,
+        )
+
+        self._auth("asis")
+        response = self.client.get(
+            reverse("v1:apoderados-beneficiarios-list"),
+            {"apoderado_id": other_guardian.id},
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["data"], [])
+
+        self._auth("staff")
+        response = self.client.get(
+            reverse("v1:apoderados-beneficiarios-list"),
+            {"apoderado_id": other_guardian.id},
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual([item["id"] for item in response.data["data"]], [other_relation.id])
+        self.assertTrue(response.data["data"][0]["can_manage"])
+        self.assertFalse(response.data["data"][0]["can_unlink"])
+
+    def test_apoderado_beneficiarios_lista_paginada(self):
+        apoderado = self.rel.apoderado
+        for indice in range(21):
+            persona = Persona.objects.create(
+                rut=f"20.000.20{indice:02d}-7", nombres=f"Ben {indice}", apellidos=f"Uno {indice}",
+                fecha_nacimiento="2013-01-01", sexo=SexoPersona.MASCULINO, direccion="Dir", telefono=str(30 + indice),
+            )
+            beneficiario = Beneficiario.objects.create(
+                persona=persona, rama_actual=self.rama, unidad=self.unidad, fecha_ingreso=timezone.localdate(),
+            )
+            ApoderadoBeneficiario.objects.create(
+                apoderado=apoderado, beneficiario=beneficiario, parentesco=Parentesco.MADRE,
+            )
+
+        self._auth("staff")
+        first_page = self.client.get(reverse("v1:apoderados-beneficiarios-list"), {"page": 1})
+        second_page = self.client.get(reverse("v1:apoderados-beneficiarios-list"), {"page": 2})
+
+        self.assertEqual(first_page.status_code, status.HTTP_200_OK)
+        self.assertEqual(second_page.status_code, status.HTTP_200_OK)
+        self.assertEqual(first_page.data["meta"]["count"], 22)
+        self.assertEqual(len(first_page.data["data"]), 20)
+        self.assertEqual(len(second_page.data["data"]), 2)
+
+    def test_apoderado_lista_solo_sus_beneficiarios_activos_sin_pii(self):
+        self._auth("apo")
+
+        response = self.client.get(
+            reverse("v1:apoderados-beneficiarios-list"),
+            {"apoderado_id": self.rel.apoderado_id},
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual([item["id"] for item in response.data["data"]], [self.rel.id])
+        item = response.data["data"][0]
+        self.assertEqual(item["beneficiario_persona_nombre"], "Ben Uno")
+        self.assertEqual(item["beneficiario_unidad_nombre"], self.unidad.nombre)
+        self.assertEqual(item["beneficiario_rama_nombre"], self.rama.nombre)
+        serialized = str(response.data["data"])
+        self.assertNotIn("20.000.003-k", serialized)
+        self.assertNotIn("telefono", serialized)
+        self.assertNotIn("direccion", serialized)
 
     def test_usuario_hibrido_suma_alcance_apoderado_y_unidad(self):
         adulto = Adulto.objects.create(

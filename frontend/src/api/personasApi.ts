@@ -51,6 +51,28 @@ export type ApoderadoListItem = {
   es_miembro_comite: boolean;
   rol_comite: string;
 };
+export type ApoderadoBeneficiarioListItem = {
+  id: number;
+  apoderado: number;
+  apoderado_persona_nombre: string;
+  beneficiario: number;
+  beneficiario_persona_nombre: string;
+  beneficiario_persona_estado?: string;
+  beneficiario_unidad_nombre?: string | null;
+  beneficiario_rama_nombre?: string | null;
+  parentesco: "PADRE" | "MADRE" | "TUTOR" | "ABUELO" | "OTRO";
+  autoriza_salidas_terreno: boolean;
+  fecha_autorizacion: string | null;
+  can_manage?: boolean;
+  can_unlink?: boolean;
+};
+export type ApoderadoBeneficiarioPayload = {
+  apoderado: number;
+  beneficiario: number;
+  parentesco: ApoderadoBeneficiarioListItem["parentesco"];
+  autoriza_salidas_terreno: boolean;
+  fecha_autorizacion?: string;
+};
 
 /** Detail contracts intentionally leave sensitive fields optional: their presence is actor-scoped. */
 export type PersonaDetail = {
@@ -123,8 +145,10 @@ export type BeneficiarioEdicion = {
   >;
   beneficiario?: {
     fecha_ingreso?: string;
-    rama_nombre?: string | null;
-    unidad_nombre?: string | null;
+  };
+  contexto?: {
+    rama: { id: number | null; nombre: string | null };
+    unidad: { id: number | null; nombre: string | null };
   };
 };
 export type BeneficiarioEdicionPatch = {
@@ -171,6 +195,16 @@ export type ApoderadoEdicionRelacion = {
   parentesco: "PADRE" | "MADRE" | "TUTOR" | "ABUELO" | "OTRO";
   autoriza_salidas_terreno: boolean;
   fecha_autorizacion: string | null;
+};
+type ApoderadoEdicionRelacionApi = Omit<ApoderadoEdicionRelacion, "beneficiario"> & {
+  beneficiario: {
+    id: number;
+    persona: { nombres: string; apellidos: string };
+    unidad?: { nombre: string; rama?: { nombre: string } } | null;
+  };
+};
+type ApoderadoEdicionApi = Omit<ApoderadoEdicion, "relaciones"> & {
+  relaciones: ApoderadoEdicionRelacionApi[];
 };
 export type ApoderadoEdicion = {
   persona: Partial<
@@ -336,6 +370,27 @@ export const getBeneficiarios = (params?: BeneficiariosQueryParams) =>
   getList<BeneficiarioListItem, PersonasCardListMeta>("/personas/beneficiarios/", params);
 export const getApoderados = (params?: ApoderadosQueryParams) =>
   getList<ApoderadoListItem, PersonasCardListMeta>("/personas/apoderados/", params);
+export const getApoderadosBeneficiario = (beneficiarioId: number) =>
+  getList<ApoderadoBeneficiarioListItem>("/personas/apoderados-beneficiarios/", {
+    beneficiario_id: beneficiarioId,
+  });
+export const getApoderadoBeneficiarios = (apoderadoId: number, page = 1) =>
+  getList<ApoderadoBeneficiarioListItem>("/personas/apoderados-beneficiarios/", {
+    apoderado_id: apoderadoId,
+    page,
+  });
+export async function createApoderadoBeneficiario(payload: ApoderadoBeneficiarioPayload) {
+  const { data } = await httpClient.post<ApiSuccess<ApoderadoBeneficiarioListItem>>(
+    "/personas/apoderados-beneficiarios/", payload,
+  );
+  return data;
+}
+export async function bajaApoderadoBeneficiario(id: number, motivo_baja: string) {
+  const { data } = await httpClient.patch<ApiSuccess<ApoderadoBeneficiarioListItem>>(
+    `/personas/apoderados-beneficiarios/${id}/`, { activo: false, motivo_baja },
+  );
+  return data;
+}
 
 async function getDetail<T>(path: string): Promise<ApiSuccess<T, DetailMeta>> {
   const { data } = await httpClient.get<ApiSuccess<T, DetailMeta>>(path);
@@ -352,8 +407,25 @@ export const getBeneficiarioEdicion = (id: number) =>
   getDetail<BeneficiarioEdicion>(`/personas/beneficiarios/${id}/edicion/`);
 export const getApoderado = (id: number) =>
   getDetail<ApoderadoDetail>(`/personas/apoderados/${id}/`);
-export const getApoderadoEdicion = (id: number) =>
-  getDetail<ApoderadoEdicion>(`/personas/apoderados/${id}/edicion/`);
+export async function getApoderadoEdicion(id: number): Promise<ApiSuccess<ApoderadoEdicion, DetailMeta>> {
+  const response = await getDetail<ApoderadoEdicionApi>(`/personas/apoderados/${id}/edicion/`);
+  return {
+    ...response,
+    data: {
+      ...response.data,
+      relaciones: response.data.relaciones.map((relation) => ({
+        ...relation,
+        beneficiario: {
+          id: relation.beneficiario.id,
+          nombres: relation.beneficiario.persona.nombres,
+          apellidos: relation.beneficiario.persona.apellidos,
+          unidad_nombre: relation.beneficiario.unidad?.nombre ?? null,
+          rama_nombre: relation.beneficiario.unidad?.rama?.nombre ?? null,
+        },
+      })),
+    },
+  };
+}
 
 export async function createBeneficiarioAlta(payload: BeneficiarioAltaPayload) {
   const { data } = await httpClient.post<

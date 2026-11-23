@@ -2,4 +2,32 @@
 .section { scroll-margin-top: 112px; }
 .section:focus-visible { outline: 3px solid var(--ui-focus, #166534); outline-offset: 3px; }
 
+.guardianList { display: grid; gap: 16px; }
+.guardianCard {
+  padding: 18px;
+  border: 1px solid var(--ui-border, var(--color-border, #eee));
+  border-radius: 16px;
+  background: var(--ui-surface, var(--color-surface, #fff));
+}
+.guardianCard h3 {
+  margin: 0 0 14px;
+  color: var(--ui-text, var(--color-text, #111));
+  font-family: var(--font-sans, Montserrat, system-ui, sans-serif);
+  font-size: 1rem;
+}
+.placeholder {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  min-height: 180px;
+  padding: 24px;
+  border: 1px dashed var(--ui-border, var(--color-border, #eee));
+  border-radius: 16px;
+  color: var(--ui-text-secondary, #56615b);
+  text-align: center;
+}
+.placeholderIcon { color: var(--color-primary-dark, #1b5e20); font-size: 2rem; }
+.placeholder p { margin: 4px 0 0; color: var(--ui-text, var(--color-text, #111)); font-weight: 700; }
+.placeholder span { max-width: 38rem; }
+
 @media (max-width: 991.98px) { .section { scroll-margin-top: 94px; } }

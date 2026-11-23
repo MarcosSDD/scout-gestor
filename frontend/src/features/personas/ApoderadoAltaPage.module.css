@@ -1,0 +1,348 @@
+.header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 20px;
+    padding-bottom: 18px;
+    border-bottom: 1px solid var(--color-border, #eee);
+}
+
+.headerIcon,
+.legendIcon,
+.relationIcon {
+    display: grid;
+    flex: 0 0 auto;
+    place-items: center;
+    background: var(--color-soft-bg, #f1f8e9);
+    color: var(--color-primary-dark, #1b5e20);
+}
+
+.headerIcon {
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
+    font-size: 20px;
+}
+
+.title {
+    margin: 0;
+    color: #172019;
+    font-family: var(--font-sans, Montserrat, system-ui, sans-serif);
+    font-size: 1.25rem;
+    font-weight: 600;
+    line-height: 1.3;
+}
+
+.intro {
+    margin: 4px 0 0;
+    color: #56615b;
+    font-size: .875rem;
+    line-height: 1.5;
+}
+
+.fieldset {
+    display: grid;
+    gap: 16px;
+    min-width: 0;
+    margin: 20px 0 0;
+    border: 1px solid var(--color-border, #eee);
+    border-radius: 16px;
+    padding: 16px;
+}
+
+.legend {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 6px;
+    color: #334137;
+    font-size: .8125rem;
+    font-weight: 600;
+}
+
+.legendIcon {
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    font-size: 15px;
+}
+
+.emptyState {
+    margin: 0;
+    color: #56615b;
+    font-size: .875rem;
+}
+
+.relationCard {
+    display: grid;
+    gap: 16px;
+    padding: 16px;
+    border: 1px solid var(--color-border, #eee);
+    border-radius: 14px;
+    background: var(--ui-surface, #fff);
+}
+
+.relationHeader {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.relationHeader h3 {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: 10px;
+    margin: 0;
+    color: #172019;
+    font-family: var(--font-sans, Montserrat, system-ui, sans-serif);
+    font-size: 1rem;
+    overflow-wrap: anywhere;
+}
+
+.relationIcon {
+    width: 32px;
+    height: 32px;
+    border-radius: 10px;
+    font-size: 16px;
+}
+
+.removeButton {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 6px;
+    min-height: 36px;
+    border: 1px solid var(--color-border, #dbe4d5);
+    border-radius: 10px;
+    padding: 6px 10px;
+    color: #8f1d1d;
+    background: #fff;
+    font: inherit;
+    font-size: .875rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.removeButton:hover {
+    border-color: #8f1d1d;
+    background: #fff5f5;
+}
+
+.contextNote {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    margin: 0;
+    padding: 12px 16px;
+    border-radius: 14px;
+    background: var(--color-soft-bg, #f1f8e9);
+    color: #172019;
+    font-size: .875rem;
+    line-height: 1.5;
+}
+
+.contextNote svg {
+    flex: 0 0 auto;
+    margin-top: 2px;
+    color: var(--color-primary-dark, #1b5e20);
+    font-size: 18px;
+}
+
+.beneficiaryContext {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    margin-bottom: 18px;
+    padding: 14px 16px;
+    border-radius: 14px;
+    color: #17351f;
+    background: var(--color-soft-bg, #f1f8e9);
+}
+
+.beneficiaryContext>svg {
+    font-size: 24px;
+    color: var(--color-primary-dark, #1b5e20);
+}
+
+.beneficiaryContext span,
+.associatedCard span {
+    display: block;
+    color: #56615b;
+    font-size: .8125rem;
+}
+
+.beneficiaryContext strong {
+    display: block;
+    font-size: 1rem;
+}
+
+.associatedSection {
+    display: grid;
+    gap: 10px;
+    margin-bottom: 18px;
+}
+
+.associatedSection h2,
+.sectionTitle {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    color: #172019;
+    font-size: 1rem;
+}
+
+.associatedSection h2 span {
+    display: inline-grid;
+    min-width: 24px;
+    place-items: center;
+    border-radius: 99px;
+    padding: 2px 6px;
+    color: #fff;
+    background: var(--color-primary-dark, #1b5e20);
+    font-size: .75rem;
+}
+
+.associatedCard {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 14px;
+    border: 1px solid var(--color-border, #eee);
+    border-radius: 12px;
+    background: #fff;
+}
+
+.associatedCard strong {
+    color: #172019;
+}
+
+.sectionTitle {
+    margin-bottom: 4px;
+}
+
+.accordion {
+    display: grid;
+    gap: 12px;
+    margin-top: 20px;
+}
+
+.accordionSection {
+    overflow: hidden;
+    border: 1px solid var(--color-border, #eee);
+    border-radius: 16px;
+    background: var(--ui-surface, #fff);
+}
+
+.accordionHeading {
+    margin: 0;
+}
+
+.accordionToggle {
+    display: flex;
+    width: 100%;
+    min-height: 54px;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    border: 0;
+    padding: 12px 16px;
+    color: #172019;
+    background: transparent;
+    font: inherit;
+    font-weight: 600;
+    text-align: left;
+    cursor: pointer;
+}
+
+.accordionToggle:hover {
+    background: var(--color-soft-bg, #f1f8e9);
+}
+
+.accordionToggle:focus-visible {
+    outline: 3px solid var(--color-primary-dark, #1b5e20);
+    outline-offset: -3px;
+}
+
+.accordionTitle {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.accordionTitle svg {
+    color: var(--color-primary-dark, #1b5e20);
+    font-size: 18px;
+}
+
+.accordionChevron {
+    flex: 0 0 auto;
+    color: var(--color-primary-dark, #1b5e20);
+    transition: transform 160ms ease;
+}
+
+.accordionToggle[aria-expanded="true"] .accordionChevron {
+    transform: rotate(180deg);
+}
+
+.accordionPanel {
+    display: grid;
+    gap: 16px;
+    border-top: 1px solid var(--color-border, #eee);
+    padding: 16px;
+}
+
+.accordionPanel[hidden] {
+    display: none;
+}
+
+.confirmation {
+    position: fixed;
+    z-index: 20;
+    inset: 50% auto auto 50%;
+    width: min(420px, calc(100vw - 32px));
+    transform: translate(-50%, -50%);
+    display: grid;
+    gap: 14px;
+    padding: 22px;
+    border: 1px solid var(--color-border, #ddd);
+    border-radius: 16px;
+    background: #fff;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, .25);
+}
+
+.confirmation h2,
+.confirmation p {
+    margin: 0;
+}
+
+.confirmation>div:last-child {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+}
+
+@media (max-width: 575.98px) {
+    .header {
+        align-items: flex-start;
+    }
+
+    .fieldset,
+    .relationCard {
+        padding: 14px;
+    }
+
+    .accordionToggle,
+    .accordionPanel {
+        padding-right: 14px;
+        padding-left: 14px;
+    }
+
+    .relationHeader {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+}

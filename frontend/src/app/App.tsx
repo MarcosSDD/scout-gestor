@@ -40,6 +40,7 @@ import {
 } from "../features/personas/PersonaForms";
 import { BeneficiarioApoderadoExistentePage } from "../features/personas/BeneficiarioApoderadoExistentePage";
 import { ApoderadoAltaPage } from "../features/personas/ApoderadoAltaPage";
+import { ApoderadoBeneficiariosManagerPage } from "../features/personas/ApoderadoBeneficiariosManagerPage";
 import { AdultoAltaPage } from "../features/personas/AdultoAltaPage";
 import { AdultoAsignacionPage } from "../features/personas/AdultoAsignacionPage";
 import {
@@ -306,6 +307,10 @@ function App() {
         <Route
           path="apoderados/:apoderadoId"
           element={<ApoderadoDetailPage />}
+        />
+        <Route
+          path="apoderados/:apoderadoId/beneficiarios"
+          element={<ApoderadoBeneficiariosManagerPage />}
         />
         <Route
           path="apoderados/:apoderadoId/editar"

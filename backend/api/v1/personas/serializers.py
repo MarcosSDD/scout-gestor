@@ -5,6 +5,7 @@ from rest_framework import serializers
 from common.validators import normalizar_rut, validar_rut, validar_certificado_inhabilidades
 from api.v1.access import (
     can_download_adulto_certificate,
+    can_manage_apoderado_beneficiario,
     can_view_expanded_persona_pii,
     can_view_operational_persona_pii,
     can_view_persona_photo,
@@ -696,6 +697,11 @@ class ApoderadoWriteSerializer(ModelValidationMixin, serializers.ModelSerializer
 class ApoderadoBeneficiarioListSerializer(serializers.ModelSerializer):
     apoderado_persona_nombre = serializers.SerializerMethodField()
     beneficiario_persona_nombre = serializers.SerializerMethodField()
+    beneficiario_persona_estado = serializers.SerializerMethodField()
+    beneficiario_unidad_nombre = serializers.SerializerMethodField()
+    beneficiario_rama_nombre = serializers.SerializerMethodField()
+    can_manage = serializers.SerializerMethodField()
+    can_unlink = serializers.SerializerMethodField()
 
     class Meta:
         model = ApoderadoBeneficiario
@@ -705,9 +711,17 @@ class ApoderadoBeneficiarioListSerializer(serializers.ModelSerializer):
             "apoderado_persona_nombre",
             "beneficiario",
             "beneficiario_persona_nombre",
+            "beneficiario_persona_estado",
+            "beneficiario_unidad_nombre",
+            "beneficiario_rama_nombre",
             "parentesco",
             "autoriza_salidas_terreno",
             "fecha_autorizacion",
+            "activo",
+            "fecha_baja",
+            "motivo_baja",
+            "can_manage",
+            "can_unlink",
         )
 
     def get_apoderado_persona_nombre(self, obj):
@@ -715,6 +729,30 @@ class ApoderadoBeneficiarioListSerializer(serializers.ModelSerializer):
 
     def get_beneficiario_persona_nombre(self, obj):
         return f"{obj.beneficiario.persona.nombres} {obj.beneficiario.persona.apellidos}"
+
+    def get_beneficiario_persona_estado(self, obj):
+        return obj.beneficiario.persona.estado
+
+    def get_beneficiario_unidad_nombre(self, obj):
+        unidad = obj.beneficiario.unidad if obj.beneficiario.unidad_id else None
+        return unidad.nombre if unidad else None
+
+    def get_beneficiario_rama_nombre(self, obj):
+        unidad = obj.beneficiario.unidad if obj.beneficiario.unidad_id else None
+        return unidad.rama.nombre if unidad else None
+
+    def get_can_manage(self, obj):
+        user = getattr(self.context.get("request"), "user", None)
+        return bool(user and user.is_authenticated and can_manage_apoderado_beneficiario(user, obj.beneficiario))
+
+    def get_can_unlink(self, obj):
+        if not self.get_can_manage(obj):
+            return False
+        active_count = ApoderadoBeneficiario.objects.filter(
+            beneficiario_id=obj.beneficiario_id,
+            activo=True,
+        ).count()
+        return active_count > 1
 
 
 class ApoderadoBeneficiarioWriteSerializer(ModelValidationMixin, serializers.ModelSerializer):
@@ -727,6 +765,7 @@ class ApoderadoBeneficiarioWriteSerializer(ModelValidationMixin, serializers.Mod
             "autoriza_salidas_terreno",
             "fecha_autorizacion",
         )
+
 
     def validate(self, attrs):
         relation = self.instance or ApoderadoBeneficiario(**attrs)
@@ -760,6 +799,19 @@ class ApoderadoBeneficiarioWriteSerializer(ModelValidationMixin, serializers.Mod
         self._run_model_validation(instance)
         instance.save()
         return instance
+
+
+class ApoderadoBeneficiarioBajaSerializer(serializers.Serializer):
+    motivo_baja = serializers.CharField(max_length=255, allow_blank=False)
+
+    def to_internal_value(self, data):
+        unexpected = set(data) - {"activo", "motivo_baja"}
+        if unexpected:
+            raise serializers.ValidationError({
+                field: "Este campo no está permitido en la baja de la relación"
+                for field in sorted(unexpected)
+            })
+        return super().to_internal_value(data)
 
 
 class ValidarRutSerializer(serializers.Serializer):

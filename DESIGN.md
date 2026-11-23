@@ -466,6 +466,13 @@ de sus datos, sin duplicar estructura ni estilos entre fichas personales.
   iconos se marcan como decorativos. No reutilizar el estilo `.detail-list` de `index.css`
   (tiles con captions uppercase) para fichas nuevas: representa otra generación visual.
 
+**Apoderados en ficha de beneficiario:** la sección se compone de una tarjeta por apoderado, con
+un `h3` de nombre y `DetailFields` para sus datos y los de la relación. La relación se consulta
+primero y la ficha completa se muestra solo si el backend autoriza su detalle; si no, se conserva
+el nombre permitido y un aviso genérico, sin revelar datos adicionales. Las funciones aún no
+implementadas, como Ficha médica, usan un panel `role="status"` con icono y estado explícito
+“En construcción…”, no campos ficticios.
+
 #### Ficha — Secciones de lista (receta)
 
 Patrón para secciones operativas de una ficha donde cada recurso se puede editar o ampliar
@@ -565,9 +572,14 @@ Patrón para las tarjetas de formulario del dominio de unidades (implementado en
   44 px y menú con foco/selección distinguibles; busca en el servidor tras 300 ms y carga la
   siguiente página al llegar al final del menú. Debe usar `inputId`/`htmlFor`, `aria-invalid`,
   `aria-errormessage` y mensajes de carga/sin resultados en español. Para campos obligatorios
-  no se ofrece limpieza del valor. `PaginatedOptionPicker` se conserva temporalmente en los
-  flujos que todavía no hayan sido migrados. Para un valor inicial conocido, proveer
-  `initialOption` con su id y etiqueta, por ejemplo al recibir ambos mediante parámetros de URL.
+   no se ofrece limpieza del valor. `PaginatedOptionPicker` se conserva temporalmente en los
+   flujos que todavía no hayan sido migrados. Para un valor inicial conocido, proveer
+   `initialOption` con su id y etiqueta, por ejemplo al recibir ambos mediante parámetros de URL.
+   Al editar una asignación existente, el valor inicial procede del detalle autorizado: así se
+   conserva visible aunque no pertenezca a la primera página de resultados o ya no esté activo.
+   Para altas con varias relaciones, como Apoderado, el selector agrega inmediatamente la
+   opción elegida a las tarjetas de relación y vuelve a quedar disponible para otra búsqueda;
+   no se duplica una lista manual con paginación propia.
 - **Accesibilidad:** `id="structural-title"` + `aria-labelledby` en la sección; `legend`
   nativa cuando hay fieldset; callout con `role="note"`; iconos decorativos y contraste AA.
 - **Responsive:** bajo `575.98px` el fieldset reduce padding a 14 px y el encabezado alinea

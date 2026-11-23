@@ -75,7 +75,10 @@ describe("AsyncOptionSelect", () => {
     await user.click(await screen.findByRole("button", { name: "Ana Scout" }));
 
     expect(loadPage).toHaveBeenCalledWith("", 1);
-    expect(onChange).toHaveBeenCalledWith(2);
+    expect(onChange).toHaveBeenCalledWith(2, {
+      value: 2,
+      label: "Ana Scout",
+    });
   });
 
   it("shows a supplied initial option when the form already has its id", () => {

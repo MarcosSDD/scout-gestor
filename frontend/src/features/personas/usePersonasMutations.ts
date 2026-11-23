@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback } from "react";
 import { toApiError } from "../../api/errors";
 import { getRamas } from "../../api/catalogosApi";
 import { getUnidades } from "../../api/unidadesApi";
@@ -8,6 +9,8 @@ import {
   createBeneficiarioConApoderadoExistente,
   createApoderadoAlta,
   createAdultoAlta,
+  createApoderadoBeneficiario,
+  bajaApoderadoBeneficiario,
   getAreasDesarrollo,
   getProgresion,
   getProgresiones,
@@ -29,6 +32,7 @@ import {
   type ApoderadoAltaPayload,
   type AdultoAltaPayload,
   type AdultoPatch,
+  type ApoderadoBeneficiarioPayload,
 } from "../../api/personasApi";
 import { personasQueryKeys } from "./personasQueryKeys";
 import { unidadesQueryKeys } from "../unidades/unidadesQueryKeys";
@@ -106,6 +110,41 @@ export function useApoderadoAltaMutation() {
     },
   });
 }
+export function useApoderadoBeneficiarioMutation(beneficiarioId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (values: ApoderadoBeneficiarioPayload) =>
+      request(() => createApoderadoBeneficiario(values)),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: personasQueryKeys.apoderadosBeneficiario(beneficiarioId) });
+      void queryClient.invalidateQueries({ queryKey: ["personas"] });
+    },
+  });
+}
+export function useApoderadoBeneficiariosMutation(apoderadoId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (values: ApoderadoBeneficiarioPayload) =>
+      request(() => createApoderadoBeneficiario(values)),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({
+        queryKey: ["personas", "apoderados", apoderadoId, "beneficiarios"],
+      });
+      void queryClient.invalidateQueries({ queryKey: ["personas"] });
+    },
+  });
+}
+export function useBajaApoderadoBeneficiarioMutation(beneficiarioId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, motivo }: { id: number; motivo: string }) =>
+      request(() => bajaApoderadoBeneficiario(id, motivo)),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: personasQueryKeys.apoderadosBeneficiario(beneficiarioId) });
+      void queryClient.invalidateQueries({ queryKey: ["personas"] });
+    },
+  });
+}
 export function useAdultoAltaMutation() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -146,6 +185,9 @@ export function useApoderadoEdicionMutation(id: number) {
       void queryClient.invalidateQueries({
         queryKey: ["personas", "apoderados", "detail", id],
       });
+      void queryClient.invalidateQueries({
+        queryKey: ["personas", "apoderados", id, "beneficiarios"],
+      });
       void queryClient.invalidateQueries({ queryKey: ["personas"] });
     },
   });
@@ -181,17 +223,30 @@ export const useRamasQuery = () =>
     queryKey: personasQueryKeys.ramas,
     queryFn: () => request(() => getRamas({ activa: true })),
   });
-export const useUnidadesSeleccionQuery = (ramaId?: number, page = 1) =>
-  useQuery({
-    queryKey: unidadesQueryKeys.list({
-      rama_id: ramaId,
-      estado: "ACTIVA",
-      page,
-    }),
-    enabled: Boolean(ramaId),
-    queryFn: () =>
-      request(() => getUnidades({ rama_id: ramaId, estado: "ACTIVA", page })),
-  });
+/** Remote, paginated unit choices for beneficiary reassignment. */
+export function useUnidadesSeleccionPageLoader(ramaId?: number) {
+  const queryClient = useQueryClient();
+
+  return useCallback(
+    async (search: string, page: number) => {
+      if (!ramaId) return { options: [], hasMore: false };
+      const params = { rama_id: ramaId, estado: "ACTIVA", search, page };
+      const result = await queryClient.fetchQuery({
+        queryKey: unidadesQueryKeys.list(params),
+        queryFn: () => request(() => getUnidades(params)),
+        staleTime: 30_000,
+      });
+      return {
+        options: result.data.map((unit) => ({
+          value: unit.id,
+          label: unit.nombre,
+        })),
+        hasMore: Boolean(result.meta?.next),
+      };
+    },
+    [queryClient, ramaId],
+  );
+}
 export const useProgresionesQuery = (beneficiario: number) =>
   useQuery({
     queryKey: personasQueryKeys.progresiones(beneficiario),
