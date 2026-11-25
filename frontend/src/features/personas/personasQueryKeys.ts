@@ -10,6 +10,8 @@ export const personasQueryKeys = {
     ["personas", "beneficiarios", "edicion", id] as const,
   apoderadoEdicion: (id: number) =>
     ["personas", "apoderados", "edicion", id] as const,
+  adultoEdicion: (id: number) =>
+    ["personas", "adultos", "edicion", id] as const,
   adulto: (id: number) => ["personas", "adultos", "detail", id] as const,
   ramas: ["catalogos", "ramas"] as const,
   progresiones: (beneficiario: number) =>

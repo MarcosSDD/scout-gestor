@@ -144,12 +144,16 @@ class AdultoUnidadRol(TimeStampedModel):
 
     def clean(self) -> None:
         from django.core.exceptions import ValidationError
+        from django.utils import timezone
 
         from personas.models import SexoPersona
 
         if self.unidad.estado != EstadoUnidad.ACTIVA:
             raise ValidationError({"unidad": "Solo se pueden asignar adultos a unidades activas."})
-        if not self.adulto.certificado_vigente:
+        if (
+            self.adulto.certificado_vigencia_hasta is not None
+            and self.adulto.certificado_vigencia_hasta < timezone.localdate()
+        ):
             raise ValidationError("No se puede asignar un adulto con certificado vencido")
 
         composicion = self.unidad.composicion_actual()

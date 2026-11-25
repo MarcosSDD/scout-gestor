@@ -1,6 +1,6 @@
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { createMemoryRouter, RouterProvider } from "react-router-dom";
+import { createMemoryRouter, Navigate, RouterProvider } from "react-router-dom";
 import { vi } from "vitest";
 
 import { renderWithQueryClient } from "../../test/renderWithQueryClient";
@@ -45,22 +45,26 @@ const units = {
   },
 };
 
-function renderPage(rolPrincipal: "DIRIGENTE" | "GUIADORA", path = "/app/personas/adultos/nuevo-dirigente") {
+function renderPage(path = "/app/personas/adultos/nuevo") {
   const router = createMemoryRouter([
     {
+      path: "/app/personas/adultos/nuevo",
+      element: <AdultoAltaPage />,
+    },
+    {
       path: "/app/personas/adultos/nuevo-dirigente",
-      element: <AdultoAltaPage rolPrincipal="DIRIGENTE" />,
+      element: <Navigate to="/app/personas/adultos/nuevo" replace />,
     },
     {
       path: "/app/personas/adultos/nuevo-guiadora",
-      element: <AdultoAltaPage rolPrincipal="GUIADORA" />,
+      element: <Navigate to="/app/personas/adultos/nuevo" replace />,
     },
     { path: "/app/personas/adultos/:adultoId", element: <p>Ficha del adulto</p> },
-  ], { initialEntries: [rolPrincipal === "DIRIGENTE" ? path : "/app/personas/adultos/nuevo-guiadora"] });
+  ], { initialEntries: [path] });
   return { router, ...renderWithQueryClient(<RouterProvider router={router} />) };
 }
 
-async function fillIdentity() {
+async function fillIdentity({ certificate = true }: { certificate?: boolean } = {}) {
   const user = userEvent.setup();
   await user.type(screen.getByLabelText("RUT"), "12.345.678-5");
   await user.type(screen.getByLabelText("Nombres"), "Nueva");
@@ -68,11 +72,13 @@ async function fillIdentity() {
   await user.type(screen.getByLabelText("Fecha de nacimiento"), "1995-05-05");
   await user.type(screen.getByLabelText("Dirección"), "Calle Scout 1");
   await user.type(screen.getByLabelText("Teléfono"), "+56911111111");
-  await user.type(screen.getByLabelText("Vigente hasta"), "2030-01-01");
-  await user.upload(
-    screen.getByLabelText("Certificado PDF"),
-    new File(["%PDF-1.4"], "certificado.pdf", { type: "application/pdf" }),
-  );
+  if (certificate) {
+    await user.type(screen.getByLabelText("Vigente hasta (opcional)"), "2030-01-01");
+    await user.upload(
+      screen.getByLabelText("Certificado PDF (opcional)"),
+      new File(["%PDF-1.4"], "certificado.pdf", { type: "application/pdf" }),
+    );
+  }
   return user;
 }
 
@@ -86,16 +92,26 @@ describe("AdultoAltaPage", () => {
     vi.mocked(useAdultoAltaUnidadesQuery).mockReturnValue(units as never);
   });
 
-  it("renders the dedicated dirigente and guiadora pages with the fixed profile", () => {
-    renderPage("DIRIGENTE");
-    expect(screen.getByRole("heading", { name: "Nuevo dirigente" })).toBeInTheDocument();
-    expect(screen.getByText("dirigente", { selector: "strong" })).toBeInTheDocument();
-    expect(screen.getByText(/nunca se deduce del sexo/)).toBeInTheDocument();
+  it("renders the unified guiadora and dirigente page", () => {
+    renderPage();
+    expect(screen.getByRole("heading", { name: "Nueva guiadora / dirigente" })).toBeInTheDocument();
+    expect(screen.getByText(/perfil se asignará automáticamente según el sexo/)).toBeInTheDocument();
+    expect([...((screen.getByLabelText("Sexo") as HTMLSelectElement).options)].map((option) => option.value)).toEqual(["M", "F"]);
     expect(screen.getByText("Volver")).toBeInTheDocument();
   });
 
+  it.each(["nuevo-dirigente", "nuevo-guiadora"])(
+    "redirects the legacy %s route to the unified form",
+    async (legacyPath) => {
+      renderPage(`/app/personas/adultos/${legacyPath}`);
+      expect(
+        await screen.findByRole("heading", { name: "Nueva guiadora / dirigente" }),
+      ).toBeInTheDocument();
+    },
+  );
+
   it("only offers the cargos authorized for the selected unit", async () => {
-    renderPage("DIRIGENTE");
+    renderPage();
     const unitSelect = screen.getByLabelText("Unidad autorizada") as HTMLSelectElement;
     expect(unitSelect).toBeInTheDocument();
     await userEvent.selectOptions(unitSelect, "12");
@@ -111,7 +127,7 @@ describe("AdultoAltaPage", () => {
 
   it("resets a role that the newly selected unit does not authorize", async () => {
     const user = userEvent.setup();
-    renderPage("DIRIGENTE");
+    renderPage();
     const unitSelect = screen.getByLabelText("Unidad autorizada") as HTMLSelectElement;
     await user.selectOptions(unitSelect, "20");
     const roleSelect = screen.getByLabelText("Cargo en la unidad") as HTMLSelectElement;
@@ -120,17 +136,16 @@ describe("AdultoAltaPage", () => {
     await waitFor(() => expect(roleSelect.value).toBe("ASISTENTE"));
   });
 
-  it("submits the flat contract with the fixed profile and no privileged keys", async () => {
-    renderPage("DIRIGENTE");
+  it("submits the flat contract without a client-controlled profile", async () => {
+    renderPage();
     const user = await fillIdentity();
     await user.selectOptions(screen.getByLabelText("Unidad autorizada"), "12");
-    await user.click(screen.getByRole("button", { name: "Crear dirigente" }));
+    await user.click(screen.getByRole("button", { name: "Crear guiadora / dirigente" }));
     await vi.waitFor(() => expect(mutation.mutateAsync).toHaveBeenCalledTimes(1));
     expect(mutation.mutateAsync).toHaveBeenCalledWith(
       expect.objectContaining({
         unidad: 12,
         rol_unidad: "ASISTENTE",
-        rol_principal: "DIRIGENTE",
         rut: "12.345.678-5",
         fecha_nacimiento: "1995-05-05",
         sexo: "M",
@@ -144,19 +159,44 @@ describe("AdultoAltaPage", () => {
     expect(payload).not.toHaveProperty("estado");
     expect(payload).not.toHaveProperty("grupo");
     expect(payload).not.toHaveProperty("foto");
+    expect(payload).not.toHaveProperty("rol_principal");
     await screen.findByText("Ficha del adulto");
   });
 
-  it("uses the guiadora route with its own fixed profile", async () => {
+  it("creates an adult with a pending certificate when both fields are omitted", async () => {
+    renderPage();
+    const user = await fillIdentity({ certificate: false });
+    await user.selectOptions(screen.getByLabelText("Unidad autorizada"), "12");
+    await user.click(screen.getByRole("button", { name: "Crear guiadora / dirigente" }));
+
+    await vi.waitFor(() => expect(mutation.mutateAsync).toHaveBeenCalledTimes(1));
+    const payload = vi.mocked(mutation.mutateAsync).mock.calls[0]?.[0] as Record<string, unknown>;
+    expect(payload).not.toHaveProperty("certificado_inhabilidades");
+    expect(payload).not.toHaveProperty("certificado_vigencia_hasta");
+  });
+
+  it("requires the certificate PDF and date together", async () => {
+    renderPage();
+    const user = await fillIdentity({ certificate: false });
+    await user.type(screen.getByLabelText("Vigente hasta (opcional)"), "2030-01-01");
+    await user.selectOptions(screen.getByLabelText("Unidad autorizada"), "12");
+    await user.click(screen.getByRole("button", { name: "Crear guiadora / dirigente" }));
+
+    expect(mutation.mutateAsync).not.toHaveBeenCalled();
+    expect((await screen.findAllByText("El certificado y su fecha deben informarse juntos.")).length)
+      .toBeGreaterThanOrEqual(1);
+  });
+
+  it("submits the female sex without a profile and lets the API derive it", async () => {
     const user = userEvent.setup();
-    renderPage("GUIADORA");
-    expect(screen.getByRole("heading", { name: "Nueva guiadora" })).toBeInTheDocument();
+    renderPage();
     await fillIdentity();
+    await user.selectOptions(screen.getByLabelText("Sexo"), "F");
     await user.selectOptions(screen.getByLabelText("Unidad autorizada"), "20");
-    await user.click(screen.getByRole("button", { name: "Crear guiadora" }));
+    await user.click(screen.getByRole("button", { name: "Crear guiadora / dirigente" }));
     await vi.waitFor(() => expect(mutation.mutateAsync).toHaveBeenCalledTimes(1));
     expect(mutation.mutateAsync).toHaveBeenCalledWith(
-      expect.objectContaining({ rol_principal: "GUIADORA", unidad: 20 }),
+      expect.objectContaining({ sexo: "F", unidad: 20 }),
     );
   });
 
@@ -170,10 +210,10 @@ describe("AdultoAltaPage", () => {
         details: {},
       },
     });
-    renderPage("DIRIGENTE");
+    renderPage();
     await fillIdentity();
     await user.selectOptions(screen.getByLabelText("Unidad autorizada"), "12");
-    await user.click(screen.getByRole("button", { name: "Crear dirigente" }));
+    await user.click(screen.getByRole("button", { name: "Crear guiadora / dirigente" }));
     expect(await screen.findByText("No se pudo completar el alta")).toBeInTheDocument();
   });
 
@@ -187,10 +227,10 @@ describe("AdultoAltaPage", () => {
         details: { rol_unidad: ["La unidad ya tiene una persona responsable."] },
       },
     });
-    renderPage("DIRIGENTE");
+    renderPage();
     await fillIdentity();
     await user.selectOptions(screen.getByLabelText("Unidad autorizada"), "20");
-    await user.click(screen.getByRole("button", { name: "Crear dirigente" }));
+    await user.click(screen.getByRole("button", { name: "Crear guiadora / dirigente" }));
     expect(
       (await screen.findAllByText("La unidad ya tiene una persona responsable.")).length,
     ).toBeGreaterThanOrEqual(1);
@@ -198,9 +238,9 @@ describe("AdultoAltaPage", () => {
 
   it("requires a unit before submitting", async () => {
     const user = userEvent.setup();
-    renderPage("DIRIGENTE");
+    renderPage();
     await fillIdentity();
-    await user.click(screen.getByRole("button", { name: "Crear dirigente" }));
+    await user.click(screen.getByRole("button", { name: "Crear guiadora / dirigente" }));
     expect(mutation.mutateAsync).not.toHaveBeenCalled();
     const messages = await screen.findAllByText("Selecciona una unidad.");
     expect(messages.length).toBeGreaterThanOrEqual(1);
@@ -212,11 +252,11 @@ describe("AdultoAltaPage", () => {
       isError: false,
       data: { data: [] },
     } as never);
-    renderPage("GUIADORA");
+    renderPage();
     expect(
       screen.getByText("No tienes unidades autorizadas para registrar dirigentes o guiadoras."),
     ).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Crear guiadora" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Crear guiadora / dirigente" })).not.toBeInTheDocument();
   });
 
   it("reports when the authorized units cannot be loaded", () => {
@@ -225,7 +265,7 @@ describe("AdultoAltaPage", () => {
       isError: true,
       data: undefined,
     } as never);
-    renderPage("DIRIGENTE");
+    renderPage();
     expect(
       screen.getByText("No fue posible cargar tus unidades autorizadas. Intenta nuevamente."),
     ).toBeInTheDocument();

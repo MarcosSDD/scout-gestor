@@ -4,6 +4,7 @@ import { useCallback } from "react";
 import { toApiError } from "../../api/errors";
 import {
   getAdulto,
+  getAdultoEdicion,
   getAdultos,
   getApoderado,
   getApoderadoEdicion,
@@ -224,6 +225,12 @@ export const usePersonaDetailQuery = (id: number) =>
 export const useAdultoDetailQuery = (id: number) =>
   useQuery(
     detailQuery(["personas", "adultos", "detail", id], () => getAdulto(id)),
+  );
+export const useAdultoEdicionQuery = (id: number) =>
+  useQuery(
+    detailQuery(personasQueryKeys.adultoEdicion(id), () =>
+      getAdultoEdicion(id),
+    ),
   );
 export const useBeneficiarioDetailQuery = (id: number) =>
   useQuery(

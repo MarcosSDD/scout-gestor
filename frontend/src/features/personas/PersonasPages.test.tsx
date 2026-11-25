@@ -172,7 +172,7 @@ describe("PersonasPage", () => {
     expect(getPersonas).toHaveBeenLastCalledWith({ search: "Ana" });
   });
 
-  it("shows both adult alta entries only when the list grants can_create", async () => {
+  it("shows the unified adult alta entry only when the list grants can_create", async () => {
     const { getAdultos } = await import("../../api/personasApi");
     vi.mocked(getAdultos).mockResolvedValue({
       success: true,
@@ -190,13 +190,9 @@ describe("PersonasPage", () => {
       ],
     });
     renderWithQueryClient(<MemoryRouter><AdultosPage /></MemoryRouter>);
-    expect(await screen.findByRole("link", { name: "Nuevo dirigente" })).toHaveAttribute(
+    expect(await screen.findByRole("link", { name: "Nueva guiadora / dirigente" })).toHaveAttribute(
       "href",
-      "/app/personas/adultos/nuevo-dirigente",
-    );
-    expect(screen.getByRole("link", { name: "Nueva guiadora" })).toHaveAttribute(
-      "href",
-      "/app/personas/adultos/nuevo-guiadora",
+      "/app/personas/adultos/nuevo",
     );
   });
 
@@ -219,8 +215,7 @@ describe("PersonasPage", () => {
     });
     renderWithQueryClient(<MemoryRouter><AdultosPage /></MemoryRouter>);
     await screen.findByRole("heading", { level: 4, name: "María Scout" });
-    expect(screen.queryByRole("link", { name: "Nuevo dirigente" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "Nueva guiadora" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Nueva guiadora / dirigente" })).not.toBeInTheDocument();
   });
 
   it("uses the role display label and sends GUIADORA when filtering guiadoras", async () => {    const { getAdultos } = await import("../../api/personasApi");
@@ -438,6 +433,7 @@ describe("PersonasPage", () => {
           ...permissions,
           can_edit_persona: true,
           can_manage_adult_assignments: true,
+          can_renew_certificate: true,
         },
         roles_editables: ["DIRIGENTE", "GUIADORA", "COLABORADOR"],
       },
@@ -459,16 +455,15 @@ describe("PersonasPage", () => {
     ).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Editar persona" })).toHaveAttribute(
       "href",
-      "/app/personas/42/editar?returnTo=/app/personas/adultos/7",
-    );
-    expect(screen.getByRole("link", { name: "Editar adulto" })).toHaveAttribute(
-      "href",
       "/app/personas/adultos/7/editar",
     );
-    expect(screen.getByRole("link", { name: "Asignar a unidad" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Renovar certificado" })).toHaveAttribute(
       "href",
-      "/app/personas/adultos/7/asignaciones/nueva",
+      "/app/personas/adultos/7/certificado",
     );
+    expect(screen.queryByRole("link", { name: "Editar adulto" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Asignar a unidad" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Descargar certificado" })).not.toBeInTheDocument();
     expect(useAdultoRolesQuery).not.toHaveBeenCalled();
     expect(screen.getByText("11.111.111-1")).toBeInTheDocument();
     expect(screen.getByText("ana@example.test")).toBeInTheDocument();
@@ -479,6 +474,27 @@ describe("PersonasPage", () => {
     expect(screen.queryByRole("heading", { name: "Asignaciones de unidad" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("link", { name: "Asignaciones" }));
     expect(await screen.findByRole("heading", { name: "Asignaciones de unidad" })).toBeInTheDocument();
+  });
+
+  it("shows a pending certificate and offers upload instead of an unavailable download", async () => {
+    vi.mocked(getAdulto).mockResolvedValue({
+      success: true,
+      message: "OK",
+      data: {
+        id: 7, persona, rol_principal: "GUIADORA", certificado_vigencia_hasta: null,
+        certificado_vigente: false, certificado_disponible: false,
+      },
+      meta: { permissions: { can_renew_certificate: true, can_download_certificate: true } },
+    });
+    renderWithQueryClient(
+      detailRoute("/app/personas/adultos/:adultoId", "/app/personas/adultos/7", <AdultoDetailPage />),
+    );
+
+    expect(await screen.findByText("Pendiente")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Cargar certificado" })).toHaveAttribute(
+      "href", "/app/personas/adultos/7/certificado",
+    );
+    expect(screen.queryByRole("button", { name: "Descargar certificado" })).not.toBeInTheDocument();
   });
 
   it("lists assignments from the adulto-scoped endpoint and links authorized cargos", async () => {
@@ -523,6 +539,11 @@ describe("PersonasPage", () => {
     expect(useAdultoRolesQuery).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("link", { name: "Asignaciones" }));
     expect(await screen.findByText("Tropa Puma")).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { level: 3, name: "Tropa Puma" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Cargo")).toBeInTheDocument();
+    expect(screen.getByText("ASISTENTE")).toBeInTheDocument();
     expect(useAdultoRolesQuery).toHaveBeenCalledWith({ adulto_id: 7 });
     expect(screen.getByRole("link", { name: "Editar cargo" })).toHaveAttribute(
       "href",

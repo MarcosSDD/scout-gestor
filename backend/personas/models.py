@@ -88,8 +88,13 @@ class Persona(TimeStampedModel):
 class Adulto(TimeStampedModel):
     persona = models.OneToOneField(Persona, on_delete=models.CASCADE, related_name="adulto")
     rol_principal = models.CharField(max_length=20, choices=RolAdulto.choices)
-    certificado_inhabilidades = models.FileField(upload_to=private_certificado_upload_to, validators=[validar_certificado_inhabilidades])
-    certificado_vigencia_hasta = models.DateField()
+    certificado_inhabilidades = models.FileField(
+        upload_to=private_certificado_upload_to,
+        validators=[validar_certificado_inhabilidades],
+        blank=True,
+        null=True,
+    )
+    certificado_vigencia_hasta = models.DateField(blank=True, null=True)
     history = HistoricalRecords()
 
     class Meta:
@@ -103,9 +108,17 @@ class Adulto(TimeStampedModel):
         from django.core.exceptions import ValidationError
         from django.utils import timezone
 
-        if not self.certificado_inhabilidades:
+        certificado = bool(self.certificado_inhabilidades)
+        vigencia = self.certificado_vigencia_hasta
+        puede_pendiente = self.rol_principal in {RolAdulto.GUIA, RolAdulto.DIRIGENTE}
+        if certificado != bool(vigencia):
+            raise ValidationError({
+                "certificado_inhabilidades": "El certificado y su fecha deben enviarse juntos",
+                "certificado_vigencia_hasta": "El certificado y su fecha deben enviarse juntos",
+            })
+        if not puede_pendiente and not certificado:
             raise ValidationError({"certificado_inhabilidades": "El certificado es obligatorio"})
-        if self.certificado_vigencia_hasta < timezone.localdate():
+        if vigencia is not None and vigencia < timezone.localdate():
             raise ValidationError({"certificado_vigencia_hasta": "El certificado no puede estar vencido"})
 
         hoy = timezone.localdate()
@@ -128,7 +141,11 @@ class Adulto(TimeStampedModel):
     def certificado_vigente(self) -> bool:
         from django.utils import timezone
 
-        return self.certificado_vigencia_hasta >= timezone.localdate()
+        return bool(
+            self.certificado_inhabilidades
+            and self.certificado_vigencia_hasta
+            and self.certificado_vigencia_hasta >= timezone.localdate()
+        )
 
 
 class Apoderado(TimeStampedModel):

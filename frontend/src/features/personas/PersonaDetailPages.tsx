@@ -21,9 +21,7 @@ import {
 } from "react-icons/fi";
 import { useContext } from "react";
 import { Link, useParams } from "react-router-dom";
-import { toast } from "react-toastify";
 import {
-  downloadPrivateCertificate,
   type AdultoDetail,
   type ApoderadoDetail,
   type ApoderadoBeneficiarioListItem,
@@ -48,6 +46,7 @@ import { AuthContext } from "../auth/AuthContext";
 import { ApoderadoBeneficiariosList } from "./ApoderadoBeneficiariosList";
 import {
   useAdultoDetailQuery,
+  useAdultoEdicionQuery,
   useApoderadoDetailQuery,
   useApoderadosBeneficiarioQuery,
   useBeneficiarioDetailQuery,
@@ -175,10 +174,18 @@ export function OwnPersonaPage() {
 
 export function AdultoDetailPage() {
   const { adultoId } = useParams();
-  const query = useAdultoDetailQuery(idFromParam(adultoId));
+  const id = idFromParam(adultoId);
+  const query = useAdultoDetailQuery(id);
+  // The composed endpoint is the authority for granular edit capabilities.
+  // A failed optional capability lookup must not hide certificate actions from
+  // an otherwise readable adult detail.
+  const edition = useAdultoEdicionQuery(id);
   const data = query.data?.data;
   const person = data?.persona;
-  const permissions = query.data?.meta?.permissions;
+  const permissions = {
+    ...query.data?.meta?.permissions,
+    ...edition.data?.meta?.permissions,
+  };
   if (query.isLoading || query.error || !data || !person)
     return (
       <DetailState
@@ -209,43 +216,27 @@ function AdultDetailLayout({
     version: data.persona.updated_at,
   });
   const actions: ProfileHeaderAction[] = [
-    ...(permissions?.can_edit_persona
+    ...(permissions?.can_edit_identity ||
+    permissions?.can_edit_contact ||
+    permissions?.can_replace_photo ||
+     permissions?.can_edit_role ||
+     permissions?.can_manage_adult_assignments ||
+     permissions?.can_edit_persona ||
+     permissions?.can_edit
       ? [
           {
             label: "Editar persona",
-            to: `/app/personas/${data.persona.id}/editar?returnTo=/app/personas/adultos/${data.id}`,
+            to: "editar",
             icon: <FiEdit2 />,
-          },
-        ]
-      : []),
-    ...(permissions?.can_edit
-      ? [{ label: "Editar adulto", to: "editar", icon: <FiEdit2 /> }]
-      : []),
-    ...(permissions?.can_manage_adult_assignments
-      ? [
-          {
-            label: "Asignar a unidad",
-            to: "asignaciones/nueva",
-            icon: <FiMapPin />,
-            variant: "secondary" as const,
           },
         ]
       : []),
     ...(permissions?.can_renew_certificate
       ? [
           {
-            label: "Renovar certificado",
+            label: data.certificado_vigencia_hasta ? "Renovar certificado" : "Cargar certificado",
             to: "certificado",
             variant: "secondary" as const,
-          },
-        ]
-      : []),
-    ...(permissions?.can_download_certificate
-      ? [
-          {
-            label: "Descargar certificado",
-            variant: "secondary" as const,
-            onClick: () => void downloadCertificate(data.id),
           },
         ]
       : []),
@@ -295,6 +286,15 @@ function AdultDetailLayout({
                 value: data.rol_principal,
                 icon: <FiUserCheck />,
               },
+              {
+                label: "Certificado",
+                value: data.certificado_vigente
+                  ? "Vigente"
+                  : data.certificado_vigencia_hasta
+                    ? "Vencido"
+                    : "Pendiente",
+                icon: <FiCheckSquare />,
+              },
             ]}
           />
         </section>
@@ -304,19 +304,6 @@ function AdultDetailLayout({
       ) : null}
     </section>
   );
-}
-
-async function downloadCertificate(adultoId: number) {
-  try {
-    const file = await downloadPrivateCertificate(adultoId);
-    const anchor = document.createElement("a");
-    anchor.href = file.url;
-    anchor.download = file.filename ?? "certificado";
-    anchor.click();
-    URL.revokeObjectURL(file.url);
-  } catch {
-    toast.error("No fue posible descargar el certificado.");
-  }
 }
 
 /**
@@ -340,7 +327,11 @@ function AdultAssignments({
       tabIndex={section ? -1 : undefined}
       aria-labelledby="adult-assignments-title"
     >
-      <h2 id="adult-assignments-title">Asignaciones de unidad</h2>
+      <SectionHeader
+        id="adult-assignments-title"
+        title="Asignaciones de unidad"
+        icon={<FiUsers />}
+      />
       {assignments.isLoading ? (
         <p role="status">Cargando asignaciones…</p>
       ) : null}
@@ -350,14 +341,18 @@ function AdultAssignments({
       {!assignments.isLoading && !assignments.isError && !items.length ? (
         <p>No hay asignaciones visibles.</p>
       ) : null}
-      {items.map((assignment) => (
-        <AdultAssignment
-          key={assignment.id}
-          assignmentId={assignment.id}
-          unidad={assignment.unidad_nombre}
-          rol={assignment.rol}
-        />
-      ))}
+      {items.length ? (
+        <div className={styles.assignmentList}>
+          {items.map((assignment) => (
+            <AdultAssignment
+              key={assignment.id}
+              assignmentId={assignment.id}
+              unidad={assignment.unidad_nombre}
+              rol={assignment.rol}
+            />
+          ))}
+        </div>
+      ) : null}
     </section>
   );
 }
@@ -372,16 +367,32 @@ function AdultAssignment({
   rol: string;
 }) {
   const assignment = useAdultoRolQuery(assignmentId);
+  const canEditRole = assignment.data?.meta?.permissions?.can_edit_role;
   return (
-    <p>
-      <strong>{unidad}</strong> · {rol}
-      {assignment.data?.meta?.permissions?.can_edit_role ? (
-        <Link to={`/app/unidades/adultos/${assignmentId}/editar`}>
-          {" "}
+    <article className={styles.assignmentCard}>
+      <div className={styles.assignmentHeader}>
+        <span className={styles.assignmentIcon} aria-hidden="true">
+          <FiMapPin />
+        </span>
+        <div className={styles.assignmentIdentity}>
+          <h3 className={styles.assignmentTitle}>{unidad}</h3>
+          <p className={styles.assignmentRole}>
+            <FiBriefcase aria-hidden="true" />
+            <span className={styles.assignmentRoleLabel}>Cargo</span>
+            <span className={styles.assignmentRoleValue}>{rol}</span>
+          </p>
+        </div>
+      </div>
+      {canEditRole ? (
+        <Link
+          className={`secondary-link ${styles.assignmentAction}`}
+          to={`/app/unidades/adultos/${assignmentId}/editar`}
+        >
+          <FiEdit2 aria-hidden="true" />
           Editar cargo
         </Link>
       ) : null}
-    </p>
+    </article>
   );
 }
 

@@ -133,19 +133,21 @@ class PersonaWriteSerializer(ModelValidationMixin, serializers.ModelSerializer):
 class AltaAdultoSerializer(serializers.Serializer):
     unidad = serializers.PrimaryKeyRelatedField(queryset=Unidad.objects.all())
     rol_unidad = serializers.ChoiceField(choices=RolAdultoUnidad.choices)
-    rol_principal = serializers.ChoiceField(choices=(
-        (RolAdulto.DIRIGENTE, "Dirigente"), (RolAdulto.GUIA, "Guiadora"),
-    ))
     rut = serializers.CharField(max_length=12)
     nombres = serializers.CharField(max_length=120)
     apellidos = serializers.CharField(max_length=120)
     fecha_nacimiento = serializers.DateField()
-    sexo = serializers.ChoiceField(choices=SexoPersona.choices)
+    sexo = serializers.ChoiceField(choices=(
+        (SexoPersona.MASCULINO, "Masculino"),
+        (SexoPersona.FEMENINO, "Femenino"),
+    ))
     direccion = serializers.CharField(max_length=200)
     telefono = serializers.CharField(max_length=30)
     email = serializers.EmailField(required=False, allow_blank=True)
-    certificado_inhabilidades = serializers.FileField(validators=[validar_certificado_inhabilidades])
-    certificado_vigencia_hasta = serializers.DateField()
+    certificado_inhabilidades = serializers.FileField(
+        validators=[validar_certificado_inhabilidades], required=False, allow_null=True
+    )
+    certificado_vigencia_hasta = serializers.DateField(required=False, allow_null=True)
 
     def to_internal_value(self, data):
         allowed = set(self.fields)
@@ -163,6 +165,16 @@ class AltaAdultoSerializer(serializers.Serializer):
         if value < timezone.localdate():
             raise serializers.ValidationError("El certificado no puede estar vencido")
         return value
+
+    def validate(self, attrs):
+        has_certificate = bool(attrs.get("certificado_inhabilidades"))
+        has_expiry = attrs.get("certificado_vigencia_hasta") is not None
+        if has_certificate != has_expiry:
+            raise serializers.ValidationError({
+                "certificado_inhabilidades": "El certificado y su fecha deben enviarse juntos",
+                "certificado_vigencia_hasta": "El certificado y su fecha deben enviarse juntos",
+            })
+        return attrs
 
     def validate_fecha_nacimiento(self, value):
         today = timezone.localdate()
@@ -217,6 +229,8 @@ class AdultoDetailSerializer(serializers.ModelSerializer):
         return bool(obj.certificado_inhabilidades and can_download_adulto_certificate(user, obj))
 
 class AdultoWriteSerializer(ModelValidationMixin, serializers.ModelSerializer):
+    certificado_inhabilidades = serializers.FileField(required=False, allow_null=True)
+    certificado_vigencia_hasta = serializers.DateField(required=False, allow_null=True)
     class Meta:
         model = Adulto
         fields = (
@@ -251,6 +265,8 @@ class AdultoWriteSerializer(ModelValidationMixin, serializers.ModelSerializer):
 
 
 class AdultoCertificadoRenewalSerializer(ModelValidationMixin, serializers.ModelSerializer):
+    certificado_inhabilidades = serializers.FileField(required=False, allow_null=True)
+    certificado_vigencia_hasta = serializers.DateField(required=False, allow_null=True)
     class Meta:
         model = Adulto
         fields = (
@@ -509,6 +525,102 @@ class ApoderadoEdicionSerializer(serializers.Serializer):
                 raise serializers.ValidationError({
                     "relaciones": "La fecha es obligatoria cuando autoriza salidas"
                 })
+        return attrs
+
+
+class AdultoEdicionPersonaSerializer(serializers.Serializer):
+    """Persona fields accepted by the composed adult edit."""
+
+    rut = serializers.CharField(max_length=12, required=False)
+    nombres = serializers.CharField(max_length=120, required=False)
+    apellidos = serializers.CharField(max_length=120, required=False)
+    fecha_nacimiento = serializers.DateField(required=False)
+    sexo = serializers.ChoiceField(choices=Persona._meta.get_field("sexo").choices, required=False)
+    direccion = serializers.CharField(max_length=200, required=False, allow_blank=True)
+    telefono = serializers.CharField(max_length=30, required=False, allow_blank=True)
+    email = serializers.EmailField(required=False, allow_blank=True)
+    foto = serializers.ImageField(required=False, allow_null=True)
+
+    def to_internal_value(self, data):
+        unknown = set(data) - {
+            "rut", "nombres", "apellidos", "fecha_nacimiento", "sexo",
+            "direccion", "telefono", "email", "foto",
+        }
+        if unknown:
+            raise serializers.ValidationError({field: "Este campo no puede modificarse por este endpoint" for field in sorted(unknown)})
+        return super().to_internal_value(data)
+
+    def validate_rut(self, value):
+        normalized = normalizar_rut(value)
+        validar_rut(normalized)
+        return normalized
+
+
+class AdultoEdicionAsignacionSerializer(serializers.Serializer):
+    unidad = serializers.PrimaryKeyRelatedField(queryset=Unidad.objects.all())
+    rol = serializers.ChoiceField(choices=RolAdultoUnidad.choices)
+
+    def to_internal_value(self, data):
+        unknown = set(data) - {"unidad", "rol"}
+        if unknown:
+            raise serializers.ValidationError({field: "Este campo no puede modificarse por este endpoint" for field in sorted(unknown)})
+        return super().to_internal_value(data)
+
+
+class AdultoEdicionAsignacionExistenteSerializer(serializers.Serializer):
+    """Cargo editable de una asignación que ya existe."""
+
+    id = serializers.IntegerField(min_value=1)
+    rol = serializers.ChoiceField(choices=RolAdultoUnidad.choices)
+
+    def to_internal_value(self, data):
+        unknown = set(data) - {"id", "rol"}
+        if unknown:
+            raise serializers.ValidationError({
+                field: "Este campo no puede modificarse por este endpoint"
+                for field in sorted(unknown)
+            })
+        return super().to_internal_value(data)
+
+
+class AdultoEdicionAdultoSerializer(serializers.Serializer):
+    rol_principal = serializers.ChoiceField(choices=RolAdulto.choices, required=False)
+
+    def to_internal_value(self, data):
+        unknown = set(data) - {"rol_principal"}
+        if unknown:
+            raise serializers.ValidationError({field: "Este campo no puede modificarse por este endpoint" for field in sorted(unknown)})
+        return super().to_internal_value(data)
+
+
+class AdultoEdicionSerializer(serializers.Serializer):
+    """Strict contract for the single atomic adult profile edit."""
+
+    persona = AdultoEdicionPersonaSerializer(required=False)
+    adulto = AdultoEdicionAdultoSerializer(required=False)
+    asignacion = AdultoEdicionAsignacionSerializer(required=False, allow_null=True)
+    asignaciones = AdultoEdicionAsignacionExistenteSerializer(many=True, required=False)
+
+    def to_internal_value(self, data):
+        unknown = set(data) - {"persona", "adulto", "asignacion", "asignaciones"}
+        if unknown:
+            raise serializers.ValidationError({field: "Este campo no puede modificarse por este endpoint" for field in sorted(unknown)})
+        return super().to_internal_value(data)
+
+    def validate(self, attrs):
+        if not attrs:
+            raise serializers.ValidationError({"non_field_errors": "Debe enviar al menos un campo para actualizar"})
+        adulto = attrs.get("adulto", {})
+        if "adulto" in attrs and not adulto:
+            raise serializers.ValidationError({"adulto": "Debe enviar al menos un campo para actualizar"})
+        if "asignacion" in attrs and attrs["asignacion"] is None:
+            raise serializers.ValidationError({"asignacion": "Debe incluir unidad y rol"})
+        if "asignaciones" in attrs and not attrs["asignaciones"]:
+            raise serializers.ValidationError({"asignaciones": "Debe incluir al menos una asignación"})
+        asignaciones = attrs.get("asignaciones", [])
+        ids = [item["id"] for item in asignaciones]
+        if len(ids) != len(set(ids)):
+            raise serializers.ValidationError({"asignaciones": "No puede repetir asignaciones"})
         return attrs
 
 

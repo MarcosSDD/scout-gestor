@@ -31,13 +31,13 @@ import {
 } from "../features/personas/PersonasPages";
 import {
   AsignacionFormPage,
-  AdultoFormPage,
   BeneficiarioFormPage,
   CertificadoFormPage,
   PersonaFormPage,
   ApoderadoFormPage,
   NuevoBeneficiarioPage,
 } from "../features/personas/PersonaForms";
+import { AdultoEdicionPage } from "../features/personas/AdultoEdicionPage";
 import { BeneficiarioApoderadoExistentePage } from "../features/personas/BeneficiarioApoderadoExistentePage";
 import { ApoderadoAltaPage } from "../features/personas/ApoderadoAltaPage";
 import { ApoderadoBeneficiariosManagerPage } from "../features/personas/ApoderadoBeneficiariosManagerPage";
@@ -258,16 +258,17 @@ function App() {
           element={<BeneficiarioDetailPage />}
         />
         <Route path="adultos" element={<AdultosPage />} />
+        <Route path="adultos/nuevo" element={<AdultoAltaPage />} />
         <Route
           path="adultos/nuevo-dirigente"
-          element={<AdultoAltaPage rolPrincipal="DIRIGENTE" />}
+          element={<Navigate to="/app/personas/adultos/nuevo" replace />}
         />
         <Route
           path="adultos/nuevo-guiadora"
-          element={<AdultoAltaPage rolPrincipal="GUIADORA" />}
+          element={<Navigate to="/app/personas/adultos/nuevo" replace />}
         />
         <Route path="adultos/:adultoId" element={<AdultoDetailPage />} />
-        <Route path="adultos/:adultoId/editar" element={<AdultoFormPage />} />
+        <Route path="adultos/:adultoId/editar" element={<AdultoEdicionPage />} />
         <Route
           path="adultos/:adultoId/certificado"
           element={<CertificadoFormPage />}

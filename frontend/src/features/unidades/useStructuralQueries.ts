@@ -88,12 +88,15 @@ export const useAdultoRolesQuery = (params: {
     queryFn: safe(() => getAdultoUnidadRoles(params)),
   });
 /** Destinations for a new assignment, already scoped and filtered by the backend. */
-export const useAdultoAsignacionOpcionesQuery = (adultoId: number) =>
+export const useAdultoAsignacionOpcionesQuery = (
+  adultoId: number,
+  enabled = true,
+) =>
   useQuery({
     queryKey: unidadesQueryKeys.options("asignaciones-adulto", {
       adulto_id: adultoId,
     }),
-    enabled: adultoId > 0,
+    enabled: enabled && adultoId > 0,
     retry,
     queryFn: safe(() => getOpcionesAsignacionAdulto(adultoId)),
   });

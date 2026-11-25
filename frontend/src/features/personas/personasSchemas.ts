@@ -215,8 +215,42 @@ export const adultoEdicionSchema = z
     rol_principal: z.enum(["DIRIGENTE", "GUIADORA", "RESP_GRUPO", "APODERADO", "COLABORADOR"]),
   })
   .strict();
+const asignacionExistenteAdultoSchema = z
+  .object({
+    id: z.number().int().positive(),
+    rol: z.enum(["RESPONSABLE", "ASISTENTE", "COLABORADOR"], {
+      message: "Selecciona un cargo.",
+    }),
+  })
+  .strict();
+export const adultoEdicionCompuestaSchema = z
+  .object({
+    persona: beneficiarioEdicionSchema.shape.persona.extend({
+      rut: z.string().trim().min(1, "Ingresa el RUT.").max(12).optional(),
+    }),
+    adulto: z
+      .object({
+        rol_principal: z
+          .enum(["DIRIGENTE", "GUIADORA", "RESP_GRUPO", "APODERADO", "COLABORADOR"])
+          .optional(),
+      })
+      .strict(),
+    crear_asignacion: z.boolean(),
+    asignacion: asignacionAdultoSchema.optional(),
+    asignaciones: z.array(asignacionExistenteAdultoSchema),
+    foto: fotoSchema.optional(),
+  })
+  .strict()
+  .superRefine((values, context) => {
+    if (values.crear_asignacion && !values.asignacion)
+      context.addIssue({
+        code: "custom",
+        path: ["asignacion"],
+        message: "Selecciona una unidad y un cargo.",
+      });
+  });
 const today = () => new Date().toISOString().slice(0, 10);
-/** Strict flat contract for the composed adult alta (VS-06). The fixed profile is supplied by the page, not the form. */
+/** Strict flat contract for the composed adult alta (VS-06). The API derives the profile from sex. */
 export const adultoAltaSchema = z
   .object({
     unidad: z.number().int().positive("Selecciona una unidad."),
@@ -227,7 +261,7 @@ export const adultoAltaSchema = z
     nombres: z.string().trim().min(1, "Ingresa los nombres.").max(120),
     apellidos: z.string().trim().min(1, "Ingresa los apellidos.").max(120),
     fecha_nacimiento: z.string().min(1, "Indica la fecha de nacimiento."),
-    sexo: z.enum(["M", "F", "NB", "OT"], { message: "Selecciona el sexo." }),
+    sexo: z.enum(["M", "F"], { message: "Selecciona el sexo." }),
     direccion: z.string().trim().min(1, "Ingresa la dirección.").max(200),
     telefono: z.string().trim().min(1, "Ingresa el teléfono.").max(30),
     email: z.union([z.literal(""), z.email("Ingresa un correo válido.")]).optional(),
@@ -240,11 +274,20 @@ export const adultoAltaSchema = z
       .refine(
         (file) => file.size <= 5 * 1024 * 1024,
         "El certificado no puede superar 5 MB.",
-      ),
+      )
+      .optional(),
     certificado_vigencia_hasta: z
       .string()
-      .min(1, "Indica la vigencia.")
-      .refine((date) => date >= today(), "La vigencia no puede estar vencida."),
+      .refine((date) => !date || date >= today(), "La vigencia no puede estar vencida.")
+      .optional(),
+  })
+  .superRefine((values, context) => {
+    const hasCertificate = values.certificado_inhabilidades instanceof File;
+    const hasExpiry = Boolean(values.certificado_vigencia_hasta);
+    if (hasCertificate === hasExpiry) return;
+    const message = "El certificado y su fecha deben informarse juntos.";
+    context.addIssue({ code: "custom", path: ["certificado_inhabilidades"], message });
+    context.addIssue({ code: "custom", path: ["certificado_vigencia_hasta"], message });
   })
   .strict();
 export const progresionSchema = z.object({
@@ -270,5 +313,8 @@ export type AsignacionFormValues = z.output<typeof asignacionSchema>;
 export type AsignacionAdultoFormValues = z.output<typeof asignacionAdultoSchema>;
 export type CertificadoFormValues = z.output<typeof certificadoSchema>;
 export type AdultoEdicionFormValues = z.output<typeof adultoEdicionSchema>;
+export type AdultoEdicionCompuestaFormValues = z.output<
+  typeof adultoEdicionCompuestaSchema
+>;
 export type AdultoAltaFormValues = z.output<typeof adultoAltaSchema>;
 export type ProgresionFormValues = z.output<typeof progresionSchema>;

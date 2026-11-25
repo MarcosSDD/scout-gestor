@@ -16,6 +16,8 @@ import {
   createBeneficiarioConApoderadoExistente,
   createAdultoAlta,
   patchAdulto,
+  getAdultoEdicion,
+  patchAdultoEdicion,
 } from "./personasApi";
 
 vi.mock("./httpClient", () => ({
@@ -153,7 +155,7 @@ describe("personasApi", () => {
     });
   });
 
-  it("envía el alta de adulto como FormData plano con perfil fijo", async () => {
+  it("envía el alta de adulto como FormData plano sin perfil controlado por cliente", async () => {
     vi.mocked(httpClient.post).mockResolvedValue({
       data: {
         success: true,
@@ -168,7 +170,6 @@ describe("personasApi", () => {
     await createAdultoAlta({
       unidad: 12,
       rol_unidad: "ASISTENTE",
-      rol_principal: "DIRIGENTE",
       rut: "12.345.678-5",
       nombres: "Nueva",
       apellidos: "Dirigente",
@@ -186,7 +187,7 @@ describe("personasApi", () => {
     const form = body as FormData;
     expect(form.get("unidad")).toBe("12");
     expect(form.get("rol_unidad")).toBe("ASISTENTE");
-    expect(form.get("rol_principal")).toBe("DIRIGENTE");
+    expect(form.get("rol_principal")).toBeNull();
     expect(form.get("certificado_inhabilidades")).toBe(certificado);
     // Privileged or unrelated keys never travel in the composed alta payload.
     expect(form.has("persona")).toBe(false);
@@ -197,6 +198,18 @@ describe("personasApi", () => {
     expect(form.has("foto")).toBe(false);
   });
 
+  it("omite el certificado pendiente del FormData de alta adulta", async () => {
+    vi.mocked(httpClient.post).mockResolvedValue({ data: { success: true, message: "OK", data: {} } });
+    await createAdultoAlta({
+      unidad: 12, rol_unidad: "ASISTENTE", rut: "12.345.678-5", nombres: "Nueva",
+      apellidos: "Dirigente", fecha_nacimiento: "1995-05-05", sexo: "F", direccion: "D", telefono: "T",
+    });
+    const [, body] = vi.mocked(httpClient.post).mock.calls[0]!;
+    const form = body as FormData;
+    expect(form.has("certificado_inhabilidades")).toBe(false);
+    expect(form.has("certificado_vigencia_hasta")).toBe(false);
+  });
+
   it("actualiza únicamente el perfil propio del adulto", async () => {
     vi.mocked(httpClient.patch).mockResolvedValue({
       data: { success: true, message: "OK", data: {} },
@@ -205,6 +218,41 @@ describe("personasApi", () => {
     expect(httpClient.patch).toHaveBeenCalledWith("/personas/adultos/9/", {
       rol_principal: "GUIADORA",
     });
+  });
+
+  it("consulta y actualiza al adulto mediante un único contrato compuesto", async () => {
+    vi.mocked(httpClient.get).mockResolvedValue({
+      data: { success: true, message: "OK", data: { persona: {}, adulto: {} } },
+    });
+    vi.mocked(httpClient.patch).mockResolvedValue({
+      data: { success: true, message: "OK", data: {} },
+    });
+    await getAdultoEdicion(9);
+    await patchAdultoEdicion(9, {
+      persona: { telefono: "+56912345678" },
+      adulto: { rol_principal: "GUIADORA" },
+      asignacion: { unidad: 12, rol: "ASISTENTE" },
+    });
+    expect(httpClient.get).toHaveBeenCalledWith("/personas/adultos/9/edicion/");
+    expect(httpClient.patch).toHaveBeenCalledWith("/personas/adultos/9/edicion/", {
+      persona: { telefono: "+56912345678" },
+      adulto: { rol_principal: "GUIADORA" },
+      asignacion: { unidad: 12, rol: "ASISTENTE" },
+    });
+  });
+
+  it("serializa las secciones compuestas junto a la foto en una sola petición multipart", async () => {
+    vi.mocked(httpClient.patch).mockResolvedValue({
+      data: { success: true, message: "OK", data: {} },
+    });
+    const foto = new File(["x"], "foto.jpg", { type: "image/jpeg" });
+    await patchAdultoEdicion(9, { persona: { nombres: "Ana" }, foto });
+    const [path, body] = vi.mocked(httpClient.patch).mock.calls[0]!;
+    expect(path).toBe("/personas/adultos/9/edicion/");
+    expect(body).toBeInstanceOf(FormData);
+    const form = body as FormData;
+    expect(form.get("persona")).toBe(JSON.stringify({ nombres: "Ana" }));
+    expect(form.get("foto")).toBe(foto);
   });
 
   it("conserva los roles editables como meta hermana de los permisos", async () => {

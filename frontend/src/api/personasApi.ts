@@ -27,7 +27,7 @@ export type AdultoListItem = {
   rol_principal: string;
   /** Optional while API deployments transition to the display contract. */
   rol_principal_display?: string;
-  certificado_vigencia_hasta: string;
+  certificado_vigencia_hasta: string | null;
   certificado_vigente: boolean;
 };
 export type BeneficiarioListItem = {
@@ -93,7 +93,7 @@ export type AdultoDetail = {
   id: number;
   persona: PersonaDetail;
   rol_principal?: string;
-  certificado_vigencia_hasta?: string;
+  certificado_vigencia_hasta?: string | null;
   certificado_vigente?: boolean;
   certificado_disponible?: boolean;
 };
@@ -101,6 +101,41 @@ export type AdultoDetail = {
 export type AdultoPatch = Partial<
   Pick<AdultoDetail, "rol_principal">
 >;
+/**
+ * Contract for the atomic adult edit endpoint. `foto` is transported as a
+ * multipart part while the entity sections retain their JSON shape.
+ */
+export type AdultoEdicion = {
+  persona?: Pick<
+    PersonaDetail,
+    | "rut"
+    | "nombres"
+    | "apellidos"
+    | "fecha_nacimiento"
+    | "sexo"
+    | "direccion"
+    | "telefono"
+    | "email"
+  >;
+  adulto?: Pick<AdultoDetail, "rol_principal">;
+  asignacion?: {
+    unidad?: number;
+    rol?: RolUnidad;
+  };
+  asignaciones?: Array<{
+    id: number;
+    unidad: number;
+    unidad_nombre: string;
+    rol: RolUnidad;
+  }>;
+};
+export type AdultoEdicionPatch = {
+  persona?: Partial<NonNullable<AdultoEdicion["persona"]>>;
+  adulto?: Partial<NonNullable<AdultoEdicion["adulto"]>>;
+  asignacion?: { unidad: number; rol: RolUnidad };
+  asignaciones?: Array<{ id: number; rol: RolUnidad }>;
+  foto?: File;
+};
 export type BeneficiarioDetail = {
   id: number;
   persona: PersonaDetail;
@@ -311,22 +346,19 @@ export type ApoderadoAltaResult = {
   apoderado_beneficiarios: Array<{ id: number; beneficiario: number }>;
 };
 
-/** Fixed adult profile for the composed VS-06 alta; never derived from sex. */
-export type RolPrincipalAlta = "DIRIGENTE" | "GUIADORA";
 export type AdultoAltaPayload = {
   unidad: number;
   rol_unidad: RolUnidad;
-  rol_principal: RolPrincipalAlta;
   rut: string;
   nombres: string;
   apellidos: string;
   fecha_nacimiento: string;
-  sexo: "M" | "F" | "NB" | "OT";
+  sexo: "M" | "F";
   direccion: string;
   telefono: string;
   email?: string;
-  certificado_inhabilidades: File;
-  certificado_vigencia_hasta: string;
+  certificado_inhabilidades?: File;
+  certificado_vigencia_hasta?: string;
 };
 export type AdultoAltaResult = {
   adulto: { id: number; persona: number };
@@ -401,6 +433,8 @@ export const getPersona = (id: number) =>
   getDetail<PersonaDetail>(`/personas/${id}/`);
 export const getAdulto = (id: number) =>
   getDetail<AdultoDetail>(`/personas/adultos/${id}/`);
+export const getAdultoEdicion = (id: number) =>
+  getDetail<AdultoEdicion>(`/personas/adultos/${id}/edicion/`);
 export const getBeneficiario = (id: number) =>
   getDetail<BeneficiarioDetail>(`/personas/beneficiarios/${id}/`);
 export const getBeneficiarioEdicion = (id: number) =>
@@ -506,6 +540,25 @@ export const patchBeneficiarioEdicion = (
 ) => patch<BeneficiarioEdicion>(`/personas/beneficiarios/${id}/edicion/`, payload);
 export const patchAdulto = (id: number, payload: AdultoPatch) =>
   patch<AdultoDetail>(`/personas/adultos/${id}/`, payload);
+export async function patchAdultoEdicion(
+  id: number,
+  payload: AdultoEdicionPatch,
+) {
+  const { foto, ...sections } = payload;
+  if (!foto)
+    return patch<AdultoEdicion>(`/personas/adultos/${id}/edicion/`, sections);
+
+  const form = new FormData();
+  Object.entries(sections).forEach(([key, value]) => {
+    if (value !== undefined) form.append(key, JSON.stringify(value));
+  });
+  form.append("foto", foto);
+  const { data } = await httpClient.patch<ApiSuccess<AdultoEdicion, DetailMeta>>(
+    `/personas/adultos/${id}/edicion/`,
+    form,
+  );
+  return data;
+}
 export const patchApoderadoEdicion = (
   id: number,
   payload: ApoderadoEdicionPatch,

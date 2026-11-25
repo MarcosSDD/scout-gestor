@@ -93,6 +93,7 @@ export function PaginatedOptionPicker({
         <div className="option-picker__pagination">
           <button
             type="button"
+            className="button button--secondary"
             onClick={() => onPageChange(-1)}
             disabled={!meta?.previous}
           >
@@ -100,6 +101,7 @@ export function PaginatedOptionPicker({
           </button>
           <button
             type="button"
+            className="button button--secondary"
             onClick={() => onPageChange(1)}
             disabled={!meta?.next}
           >

@@ -222,12 +222,16 @@ export function ApoderadoBeneficiariosManagerPage() {
             error={!motivo.trim() ? "Indica un motivo para continuar." : undefined}
           />
           <div>
-            <button type="button" onClick={() => { setUnlinking(null); setMotivo(""); }}>
+            <button
+              type="button"
+              className="button button--secondary"
+              onClick={() => { setUnlinking(null); setMotivo(""); }}
+            >
               Cancelar
             </button>
             <button
               type="button"
-              className={styles.removeButton}
+              className="button button--danger"
               disabled={!motivo.trim() || bajaMutation.isPending}
               onClick={() => void confirmUnlink()}
             >

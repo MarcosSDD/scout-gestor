@@ -18,6 +18,7 @@ import { applyDrfErrors } from "../forms/applyDrfErrors";
 import { FormErrorSummary } from "../forms/FormErrorSummary";
 import { FormField } from "../forms/FormField";
 import { FormFileInput } from "../forms/FormFileInput";
+import { DropzoneFileInput } from "../forms/DropzoneFileInput";
 import { FormSelect } from "../forms/FormSelect";
 import { AsyncOptionSelect } from "../forms/AsyncOptionSelect";
 import { useUnsavedChanges } from "../forms/useUnsavedChanges";
@@ -1693,6 +1694,10 @@ export function CertificadoFormPage() {
       certificado_inhabilidades: undefined as never,
     },
   });
+  const certificateFile = useWatch({
+    control: form.control,
+    name: "certificado_inhabilidades",
+  });
   useEffect(() => {
     if (query.data?.data)
       form.reset({
@@ -1755,15 +1760,17 @@ export function CertificadoFormPage() {
               {...form.register("certificado_vigencia_hasta")}
               error={form.formState.errors.certificado_vigencia_hasta?.message}
             />
-            <FormFileInput
+            <DropzoneFileInput
               label="Certificado PDF"
               name="certificado_inhabilidades"
-              accept="application/pdf"
+              accept={{ "application/pdf": [".pdf"] }}
+              maxSize={5 * 1024 * 1024}
+              file={certificateFile}
               hint="PDF de hasta 5 MB."
-              onChange={(event) =>
+              onFileChange={(file) =>
                 form.setValue(
                   "certificado_inhabilidades",
-                  event.currentTarget.files?.[0] as never,
+                  file as never,
                   { shouldDirty: true, shouldValidate: true },
                 )
               }

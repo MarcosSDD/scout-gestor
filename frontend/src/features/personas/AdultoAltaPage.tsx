@@ -5,13 +5,12 @@ import { useNavigate } from "react-router-dom";
 import { toast } from "react-toastify";
 
 import { toApiError } from "../../api/errors";
-import type { RolPrincipalAlta } from "../../api/personasApi";
 import type { RolUnidad } from "../../api/unidadesApi";
 import { applyDrfErrors } from "../forms/applyDrfErrors";
 import { FormActions } from "../forms/FormActions";
 import { FormErrorSummary } from "../forms/FormErrorSummary";
 import { FormField } from "../forms/FormField";
-import { FormFileInput } from "../forms/FormFileInput";
+import { DropzoneFileInput } from "../forms/DropzoneFileInput";
 import { FormSelect } from "../forms/FormSelect";
 import { allowDirtyNavigation } from "../forms/useDirtyNavigationGuard";
 import { useUnsavedChanges } from "../forms/useUnsavedChanges";
@@ -23,8 +22,6 @@ import { useAdultoAltaUnidadesQuery } from "./usePersonasQueries";
 const sexOptions = [
   { value: "M", label: "Masculino" },
   { value: "F", label: "Femenino" },
-  { value: "NB", label: "No binario" },
-  { value: "OT", label: "Otro" },
 ];
 const rolUnidadLabels: Record<RolUnidad, string> = {
   RESPONSABLE: "Responsable",
@@ -55,7 +52,7 @@ function summaryErrors(
   ];
 }
 
-export function AdultoAltaPage({ rolPrincipal }: { rolPrincipal: RolPrincipalAlta }) {
+export function AdultoAltaPage() {
   const navigate = useNavigate();
   const units = useAdultoAltaUnidadesQuery();
   const mutation = useAdultoAltaMutation();
@@ -79,6 +76,10 @@ export function AdultoAltaPage({ rolPrincipal }: { rolPrincipal: RolPrincipalAlt
   const errors = form.formState.errors;
   const options = units.data?.data ?? [];
   const selectedUnitId = useWatch({ control: form.control, name: "unidad" });
+  const certificateFile = useWatch({
+    control: form.control,
+    name: "certificado_inhabilidades",
+  });
   const selectedUnit = options.find((unit) => unit.id === selectedUnitId);
   const unsavedChangesDialog = useUnsavedChanges(form.formState.isDirty);
 
@@ -96,14 +97,22 @@ export function AdultoAltaPage({ rolPrincipal }: { rolPrincipal: RolPrincipalAlt
   async function submit(values: AdultoAltaFormValues) {
     if (mutation.isPending) return;
     setGlobalErrors([]);
-    const { email, ...payload } = values;
+    const {
+      email,
+      certificado_inhabilidades,
+      certificado_vigencia_hasta,
+      ...payload
+    } = values;
+    const certificate = certificado_inhabilidades && certificado_vigencia_hasta
+      ? { certificado_inhabilidades, certificado_vigencia_hasta }
+      : {};
     try {
       const result = await mutation.mutateAsync({
         ...payload,
         ...(email ? { email } : {}),
-        rol_principal: rolPrincipal,
+        ...certificate,
       });
-      toast.success(rolPrincipal === "DIRIGENTE" ? "Dirigente creado." : "Guiadora creada.");
+      toast.success(values.sexo === "M" ? "Dirigente creado." : "Guiadora creada.");
       allowDirtyNavigation();
       navigate(`/app/personas/adultos/${result.data.adulto.id}`);
     } catch (error) {
@@ -115,21 +124,21 @@ export function AdultoAltaPage({ rolPrincipal }: { rolPrincipal: RolPrincipalAlt
 
   if (units.isLoading)
     return (
-      <Page title={pageTitle(rolPrincipal)}>
+      <Page title={pageTitle()}>
         {unsavedChangesDialog}
         <p role="status">Cargando unidades autorizadas…</p>
       </Page>
     );
   if (units.isError)
     return (
-      <Page title={pageTitle(rolPrincipal)}>
+      <Page title={pageTitle()}>
         {unsavedChangesDialog}
         <p role="alert">No fue posible cargar tus unidades autorizadas. Intenta nuevamente.</p>
       </Page>
     );
   if (!options.length)
     return (
-      <Page title={pageTitle(rolPrincipal)}>
+      <Page title={pageTitle()}>
         {unsavedChangesDialog}
         <p role="alert">No tienes unidades autorizadas para registrar dirigentes o guiadoras.</p>
       </Page>
@@ -139,12 +148,9 @@ export function AdultoAltaPage({ rolPrincipal }: { rolPrincipal: RolPrincipalAlt
     .map((role) => ({ value: role, label: rolUnidadLabels[role] }));
 
   return (
-    <Page title={pageTitle(rolPrincipal)}>
+    <Page title={pageTitle()}>
       {unsavedChangesDialog}
-      <p>
-        Estás creando el perfil de <strong>{rolPrincipal === "DIRIGENTE" ? "dirigente" : "guiadora"}</strong>.
-        El perfil lo fija esta página y nunca se deduce del sexo de la persona.
-      </p>
+      <p>El perfil se asignará automáticamente según el sexo seleccionado.</p>
       <form className="domain-form" noValidate onSubmit={form.handleSubmit(submit)}>
         <FormErrorSummary errors={summaryErrors(errors as Record<string, { message?: string }>, globalErrors)} />
         <fieldset>
@@ -192,25 +198,24 @@ export function AdultoAltaPage({ rolPrincipal }: { rolPrincipal: RolPrincipalAlt
           </div>
         </fieldset>
         <fieldset>
-          <legend>Certificado de inhabilidades</legend>
+          <legend>Certificado de inhabilidades (opcional)</legend>
+          <p>Puedes dejar ambos campos pendientes. Si informas uno, debes informar también el otro.</p>
           <div className="form-grid">
             <FormField
-              label="Vigente hasta"
+              label="Vigente hasta (opcional)"
               type="date"
               min={new Date().toISOString().slice(0, 10)}
               {...form.register("certificado_vigencia_hasta")}
               error={errors.certificado_vigencia_hasta?.message}
             />
-            {/* A register ref on a file input resets `value` on setValue and clears
-                the selection, so the field is tracked only through setValue (same
-                pattern as CertificadoFormPage). */}
-            <FormFileInput
-              label="Certificado PDF"
+            <DropzoneFileInput
+              label="Certificado PDF (opcional)"
               name="certificado_inhabilidades"
-              accept="application/pdf"
-              hint="PDF; máximo 5 MB."
-              onChange={(event) => {
-                const file = event.currentTarget.files?.[0];
+              accept={{ "application/pdf": [".pdf"] }}
+              maxSize={5 * 1024 * 1024}
+              file={certificateFile}
+              hint="PDF; máximo 5 MB. Debe incluir también la fecha de vigencia."
+              onFileChange={(file) => {
                 form.setValue("certificado_inhabilidades", file as never, {
                   shouldDirty: true,
                   shouldValidate: true,
@@ -220,17 +225,14 @@ export function AdultoAltaPage({ rolPrincipal }: { rolPrincipal: RolPrincipalAlt
             />
           </div>
         </fieldset>
-        <FormActions isSubmitting={mutation.isPending} submitLabel={submitLabel(rolPrincipal)} />
+        <FormActions isSubmitting={mutation.isPending} submitLabel="Crear guiadora / dirigente" />
       </form>
     </Page>
   );
 }
 
-function pageTitle(rolPrincipal: RolPrincipalAlta) {
-  return rolPrincipal === "DIRIGENTE" ? "Nuevo dirigente" : "Nueva guiadora";
-}
-function submitLabel(rolPrincipal: RolPrincipalAlta) {
-  return rolPrincipal === "DIRIGENTE" ? "Crear dirigente" : "Crear guiadora";
+function pageTitle() {
+  return "Nueva guiadora / dirigente";
 }
 
 function Page({ title, children }: { title: string; children: ReactNode }) {

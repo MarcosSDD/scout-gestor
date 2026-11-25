@@ -597,12 +597,16 @@ function BeneficiarioApoderadosManager({
             }
           />
           <div>
-            <button type="button" onClick={() => setUnlinking(null)}>
+            <button
+              type="button"
+              className="button button--secondary"
+              onClick={() => setUnlinking(null)}
+            >
               Cancelar
             </button>
             <button
               type="button"
-              className={styles.removeButton}
+              className="button button--danger"
               disabled={!motivo.trim() || deactivateRelation.isPending}
               onClick={async () => {
                 try {

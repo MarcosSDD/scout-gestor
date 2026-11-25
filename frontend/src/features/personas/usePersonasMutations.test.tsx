@@ -61,7 +61,6 @@ describe("useAdultoAltaMutation", () => {
       await result.current.mutateAsync({
         unidad: 12,
         rol_unidad: "ASISTENTE",
-        rol_principal: "DIRIGENTE",
         rut: "12.345.678-5",
         nombres: "Nueva",
         apellidos: "Dirigente",

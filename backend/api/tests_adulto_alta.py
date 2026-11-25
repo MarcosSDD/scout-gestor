@@ -3,7 +3,9 @@ from io import BytesIO
 from pathlib import Path
 from unittest.mock import patch
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.core.cache import cache
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import override_settings
 from django.utils import timezone
@@ -17,10 +19,20 @@ from personas.models import Adulto, Persona, RolAdulto, SexoPersona
 from unidades.models import AdultoUnidadRol, RolAdultoUnidad, Unidad
 
 
+@override_settings(
+    REST_FRAMEWORK={
+        **settings.REST_FRAMEWORK,
+        "DEFAULT_THROTTLE_RATES": {
+            **settings.REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"],
+            "file_upload": "1000/hour",
+        },
+    },
+)
 class AltaAdultoApiTests(APITestCase):
     """Contract tests for the composed VS-06 adult alta."""
 
     def setUp(self):
+        cache.clear()
         self.media = self.settings()
         self.zona = Zona.objects.create(nombre="Zona VS06")
         self.distrito = Distrito.objects.create(nombre="Distrito VS06", zona=self.zona)
@@ -89,7 +101,6 @@ class AltaAdultoApiTests(APITestCase):
         data = {
             "unidad": (unit or self.unidad).pk,
             "rol_unidad": RolAdultoUnidad.ASISTENTE,
-            "rol_principal": RolAdulto.DIRIGENTE,
             "rut": self.rut(20000000 + Persona.objects.count()),
             "nombres": "Nueva",
             "apellidos": "Dirigencia",
@@ -114,6 +125,101 @@ class AltaAdultoApiTests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
         self.assertTrue(response.data["success"])
         self.assertEqual(response.data["data"]["asignacion"]["unidad"], self.unidad_ajena.pk)
+
+    def test_staff_puede_crear_responsable_con_certificado_pendiente(self):
+        user = self.actor("staff-pendiente", staff=True)
+        payload = self.payload(rol_unidad=RolAdultoUnidad.RESPONSABLE)
+        payload.pop("certificado_inhabilidades")
+        payload.pop("certificado_vigencia_hasta")
+
+        response = self.post_as(user, payload)
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        adulto = Adulto.objects.get(pk=response.data["data"]["adulto"]["id"])
+        self.assertFalse(adulto.certificado_inhabilidades)
+        self.assertIsNone(adulto.certificado_vigencia_hasta)
+        self.assertFalse(adulto.certificado_vigente)
+        self.assertEqual(
+            AdultoUnidadRol.objects.get(pk=response.data["data"]["asignacion"]["id"]).rol,
+            RolAdultoUnidad.RESPONSABLE,
+        )
+
+    def test_certificado_pendiente_no_concede_alcance_operativo(self):
+        user = self.actor(
+            "pendiente-sin-scope",
+            unit=self.unidad,
+            role=RolAdultoUnidad.ASISTENTE,
+        )
+        Adulto.objects.filter(persona__usuario=user).update(
+            certificado_inhabilidades=None,
+            certificado_vigencia_hasta=None,
+        )
+
+        response = self.post_as(user, self.payload())
+
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_certificado_parcial_no_crea_registros(self):
+        user = self.actor("certificado-parcial", staff=True)
+        before = (Persona.objects.count(), Adulto.objects.count(), AdultoUnidadRol.objects.count())
+        payload = self.payload()
+        payload.pop("certificado_inhabilidades")
+
+        response = self.post_as(user, payload)
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(
+            (Persona.objects.count(), Adulto.objects.count(), AdultoUnidadRol.objects.count()),
+            before,
+        )
+
+    def test_sexo_masculino_deriva_dirigente_y_femenino_guiadora(self):
+        user = self.actor("sexo-derivacion", staff=True)
+
+        masculino = self.post_as(user, self.payload(sexo=SexoPersona.MASCULINO))
+        femenino = self.post_as(
+            user,
+            self.payload(sexo=SexoPersona.FEMENINO, rut=self.rut(20000099)),
+        )
+
+        self.assertEqual(masculino.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(femenino.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(
+            Adulto.objects.get(pk=masculino.data["data"]["adulto"]["id"]).rol_principal,
+            RolAdulto.DIRIGENTE,
+        )
+        self.assertEqual(
+            Adulto.objects.get(pk=femenino.data["data"]["adulto"]["id"]).rol_principal,
+            RolAdulto.GUIA,
+        )
+
+    def test_rol_principal_no_es_aceptado_y_no_crea_registros(self):
+        user = self.actor("rol-no-aceptado", staff=True)
+        before = (Persona.objects.count(), Adulto.objects.count(), AdultoUnidadRol.objects.count())
+
+        response = self.post_as(user, self.payload(rol_principal=RolAdulto.DIRIGENTE))
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(
+            (Persona.objects.count(), Adulto.objects.count(), AdultoUnidadRol.objects.count()),
+            before,
+        )
+
+    def test_sexo_nb_y_otro_son_rechazados_sin_efectos_parciales(self):
+        user = self.actor("sexo-restringido", staff=True)
+        before = (Persona.objects.count(), Adulto.objects.count(), AdultoUnidadRol.objects.count())
+
+        for index, sexo in enumerate((SexoPersona.NO_BINARIO, SexoPersona.OTRO)):
+            response = self.post_as(
+                user,
+                self.payload(sexo=sexo, rut=self.rut(20100000 + index)),
+            )
+            self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+        self.assertEqual(
+            (Persona.objects.count(), Adulto.objects.count(), AdultoUnidadRol.objects.count()),
+            before,
+        )
 
     def test_representante_tiene_scope_de_grupo_y_los_tres_cargos(self):
         user = self.actor("representante", representative=True)

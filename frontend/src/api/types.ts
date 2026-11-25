@@ -56,4 +56,11 @@ export type DetailMeta = {
    * because that contract is strictly boolean.
    */
   roles_editables?: string[];
+  catalogos?: {
+    roles_principales?: Array<{ value: string; label: string }>;
+    cargos_unidad?: Array<{
+      value: "RESPONSABLE" | "ASISTENTE" | "COLABORADOR";
+      label: string;
+    }>;
+  };
 };

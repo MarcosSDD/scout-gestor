@@ -4,7 +4,16 @@ from django.db.models import Q
 from django.utils import timezone
 
 from common.validators import normalizar_rut, validar_rut
-from personas.models import Adulto, Apoderado, ApoderadoBeneficiario, Beneficiario, EstadoPersona, Persona
+from personas.models import (
+    Adulto,
+    Apoderado,
+    ApoderadoBeneficiario,
+    Beneficiario,
+    EstadoPersona,
+    Persona,
+    RolAdulto,
+    SexoPersona,
+)
 from unidades.models import AdultoUnidadRol, RolAdultoUnidad, SubgrupoMiembro, Unidad
 from unidades.models import EstadoUnidad
 
@@ -36,8 +45,7 @@ def create_adulto_con_asignacion(*, user, data: dict) -> tuple[Adulto, AdultoUni
         raise PermissionDenied("No tiene permisos para crear adultos")
     if not full_access:
         if (not actor_persona or actor_persona.estado != EstadoPersona.ACTIVO or not actor_adulto
-                or not actor_adulto.certificado_inhabilidades
-                or actor_adulto.certificado_vigencia_hasta < timezone.localdate()):
+                or not actor_adulto.certificado_vigente):
             raise PermissionDenied("No tiene permisos para crear adultos")
         eligible = {c.grupo_id for c in consejos}
         eligible_units = {a.unidad_id for a in actor_assignments if a.rol in (RolAdultoUnidad.RESPONSABLE, RolAdultoUnidad.ASISTENTE)}
@@ -79,9 +87,13 @@ def create_adulto_con_asignacion(*, user, data: dict) -> tuple[Adulto, AdultoUni
     adulto = None
     try:
         adulto = Adulto(
-            persona=persona, rol_principal=data["rol_principal"],
-            certificado_inhabilidades=data["certificado_inhabilidades"],
-            certificado_vigencia_hasta=data["certificado_vigencia_hasta"],
+            persona=persona,
+            rol_principal=(
+                RolAdulto.DIRIGENTE if data["sexo"] == SexoPersona.MASCULINO
+                else RolAdulto.GUIA
+            ),
+            certificado_inhabilidades=data.get("certificado_inhabilidades"),
+            certificado_vigencia_hasta=data.get("certificado_vigencia_hasta"),
         )
         adulto.full_clean()
         adulto._history_user = locked_user
@@ -245,7 +257,7 @@ def edit_apoderado_compuesto(*, user, apoderado_id, data: dict):
                 or (
                     actor_adulto
                     and actor_adulto.certificado_inhabilidades
-                    and actor_adulto.certificado_vigencia_hasta >= timezone.localdate()
+                    and actor_adulto.certificado_vigente
                 )
             )
         )
@@ -468,8 +480,7 @@ def create_beneficiario_con_apoderado(*, user, data: dict) -> tuple[Beneficiario
         actor_persona is None
         or actor_persona.estado != EstadoPersona.ACTIVO
         or actor_adulto is None
-        or not actor_adulto.certificado_inhabilidades
-        or actor_adulto.certificado_vigencia_hasta < timezone.localdate()
+        or not actor_adulto.certificado_vigente
     ):
         eligible_unit_ids = set()
     else:
@@ -612,8 +623,7 @@ def create_beneficiario_con_apoderado_existente(*, user, data: dict):
             actor_persona is None
             or actor_adulto is None
             or actor_persona.estado != EstadoPersona.ACTIVO
-            or not actor_adulto.certificado_inhabilidades
-            or actor_adulto.certificado_vigencia_hasta < timezone.localdate()
+            or not actor_adulto.certificado_vigente
         ):
             raise ValidationError({"unidad": "No tiene permisos para crear beneficiarios en esta unidad"})
         scope_group_ids = set(consejos.values_list("grupo_id", flat=True))
@@ -739,8 +749,7 @@ def create_apoderado_con_beneficiarios(*, user, data: dict):
     else:
         if (
             not actor_persona or actor_persona.estado != EstadoPersona.ACTIVO
-            or not actor_adulto or not actor_adulto.certificado_inhabilidades
-            or actor_adulto.certificado_vigencia_hasta < timezone.localdate()
+            or not actor_adulto or not actor_adulto.certificado_vigente
         ):
             raise ValidationError({"relaciones": "No tiene permisos para crear este apoderado"})
         group_ids = {consejo.grupo_id for consejo in locked_consejos}
@@ -831,6 +840,155 @@ def update_adulto_profile(*, user, adulto: Adulto, data: dict) -> Adulto:
     adulto._history_user = user
     adulto.save()
     return adulto
+
+
+@transaction.atomic
+def edit_adulto_compuesto(*, user, adulto: Adulto, data: dict) -> Adulto:
+    """Apply profile data, a new unit role and existing assignment cargos atomically."""
+    from api.v1.access import (
+        can_edit_persona_contact,
+        can_edit_persona_identity,
+        can_manage_adult_assignments,
+        can_manage_adulto_team,
+        can_manage_group_data,
+        get_editable_principal_roles,
+        get_editable_unidad_ids,
+        is_full_access,
+    )
+    from organizacion.models import ConsejoGrupo, GrupoScout
+
+    locked_user = user.__class__.objects.select_for_update().get(pk=user.pk)
+    target = Adulto.objects.select_for_update().get(pk=adulto.pk)
+    target_persona = Persona.objects.select_for_update().get(pk=target.persona_id)
+    target_assignments = list(
+        AdultoUnidadRol.objects.select_for_update().filter(adulto_id=target.pk).order_by("pk")
+    )
+    list(ConsejoGrupo.objects.select_for_update().filter(responsable_grupo_id=target.pk))
+    actor_persona = Persona.objects.select_for_update().filter(usuario_id=locked_user.pk).first()
+    actor_adulto = Adulto.objects.select_for_update().filter(persona_id=getattr(actor_persona, "pk", None)).first()
+    if actor_adulto:
+        list(AdultoUnidadRol.objects.select_for_update().filter(adulto_id=actor_adulto.pk))
+        list(ConsejoGrupo.objects.select_for_update().filter(responsable_grupo_id=actor_adulto.pk))
+
+    persona_data = data.get("persona", {})
+    adult_data = data.get("adulto", {})
+    assignment_data = data.get("asignacion")
+    existing_assignment_data = data.get("asignaciones", [])
+    identity_fields = {"rut", "nombres", "apellidos", "fecha_nacimiento", "sexo"}
+    contact_fields = {"direccion", "telefono", "email", "foto"}
+    if persona_data.keys() & identity_fields and not can_edit_persona_identity(locked_user, target_persona):
+        raise PermissionDenied("No tiene permisos para editar la identidad de esta persona")
+    if persona_data.keys() & contact_fields and not can_edit_persona_contact(locked_user, target_persona):
+        raise PermissionDenied("No tiene permisos para editar el contacto de esta persona")
+    if adult_data and not can_manage_adulto_team(locked_user, target):
+        raise PermissionDenied("No tiene permisos para editar adultos")
+    if adult_data.get("rol_principal") not in (None, *get_editable_principal_roles(locked_user, target)):
+        raise PermissionDenied("No tiene permisos para asignar este perfil")
+    if existing_assignment_data:
+        assignments_by_id = {assignment.pk: assignment for assignment in target_assignments}
+        editable_unit_ids = set(get_editable_unidad_ids(locked_user))
+        for requested in existing_assignment_data:
+            if not can_manage_adult_assignments(locked_user, target):
+                raise PermissionDenied("No tiene permisos para editar cargos de adultos")
+            assignment = assignments_by_id.get(requested["id"])
+            if assignment is None:
+                raise ValidationError({"asignaciones": "La asignación no pertenece al adulto."})
+        requested_unit_ids = {assignments_by_id[item["id"]].unidad_id for item in existing_assignment_data}
+        if assignment_data:
+            requested_unit_ids.add(assignment_data["unidad"].pk)
+        locked_units = {
+            unit.pk: unit
+            for unit in Unidad.objects.select_for_update().select_related("grupo", "rama").filter(
+                pk__in=requested_unit_ids
+            ).order_by("pk")
+        }
+        for requested in existing_assignment_data:
+            assignment = assignments_by_id[requested["id"]]
+            assignment_unit = locked_units[assignment.unidad_id]
+            if assignment_unit.estado != EstadoUnidad.ACTIVA:
+                raise PermissionDenied("No tiene permisos para editar una asignación inactiva")
+            if (
+                not is_full_access(locked_user)
+                and assignment_unit.pk not in editable_unit_ids
+                and not can_manage_group_data(locked_user, assignment_unit.grupo_id)
+            ):
+                raise PermissionDenied("No tiene permisos para editar esta asignación")
+            if not can_manage_group_data(locked_user, assignment_unit.grupo_id):
+                raise PermissionDenied("No tiene permisos para editar esta asignación")
+    elif assignment_data:
+        locked_units = {
+            unit.pk: unit
+            for unit in Unidad.objects.select_for_update().select_related("grupo", "rama").filter(
+                pk=assignment_data["unidad"].pk
+            ).order_by("pk")
+        }
+    else:
+        locked_units = {}
+
+    new_file = None
+    old_file = target_persona.foto
+    old_name = old_file.name if old_file else None
+    try:
+        for field, value in persona_data.items():
+            setattr(target_persona, field, value)
+        if persona_data:
+            target_persona.full_clean()
+            target_persona._history_user = locked_user
+            target_persona.save()
+            new_file = target_persona.foto
+        target.persona = target_persona
+
+        for field, value in adult_data.items():
+            setattr(target, field, value)
+        if adult_data:
+            target.full_clean()
+            target._history_user = locked_user
+            target.save()
+
+        if assignment_data:
+            unidad = locked_units[assignment_data["unidad"].pk]
+            grupo = GrupoScout.objects.select_for_update().get(pk=unidad.grupo_id)
+            existing = list(AdultoUnidadRol.objects.select_for_update().filter(unidad_id=unidad.pk))
+            if not can_manage_group_data(locked_user, unidad.grupo_id):
+                raise PermissionDenied("No tiene permisos para asignar adultos en esta unidad")
+            if not is_full_access(locked_user) and not AdultoUnidadRol.objects.filter(
+                adulto_id=target.pk, unidad__grupo_id=unidad.grupo_id
+            ).exists():
+                raise PermissionDenied("El adulto debe estar vinculado de forma segura al grupo.")
+            if any(row.adulto_id == target.pk for row in existing):
+                raise ValidationError({"asignacion": "El adulto ya tiene una asignacion en esta unidad."})
+            asignacion = AdultoUnidadRol(unidad=unidad, adulto=target, rol=assignment_data["rol"])
+            asignacion.full_clean()
+            asignacion._history_user = locked_user
+            try:
+                asignacion.save()
+            except IntegrityError as exc:
+                raise ValidationError({"asignacion": "No fue posible crear la asignacion."}) from exc
+            grupo.recalcular_minimo_miembros()
+
+        if existing_assignment_data:
+            assignments_by_id = {assignment.pk: assignment for assignment in target_assignments}
+            touched_groups = set()
+            for requested in existing_assignment_data:
+                assignment = assignments_by_id[requested["id"]]
+                assignment.rol = requested["rol"]
+                assignment.adulto = target
+                assignment.unidad = locked_units[assignment.unidad_id]
+                assignment.full_clean()
+                assignment._history_user = locked_user
+                assignment.save()
+                touched_groups.add(assignment.unidad.grupo_id)
+            for group_id in touched_groups:
+                GrupoScout.objects.get(pk=group_id).recalcular_minimo_miembros()
+
+        if new_file and new_file.name != old_name and old_name:
+            transaction.on_commit(lambda: old_file.storage.delete(old_name))
+    except Exception:
+        rollback_file = target_persona.foto
+        if rollback_file and rollback_file.name != old_name and rollback_file.name:
+            rollback_file.storage.delete(rollback_file.name)
+        raise
+    return Adulto.objects.select_related("persona").get(pk=target.pk)
 
 
 @transaction.atomic

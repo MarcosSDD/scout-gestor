@@ -1,3 +1,5 @@
+import json
+
 from django.core.exceptions import PermissionDenied as DjangoPermissionDenied
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db.models import Q
@@ -41,6 +43,7 @@ from api.v1.personas.serializers import (
     AltaAdultoSerializer,
     ApoderadoAltaOptionSerializer,
     ApoderadoEdicionSerializer,
+    AdultoEdicionSerializer,
 )
 from api.v1.access import (
     can_download_adulto_certificate,
@@ -53,8 +56,14 @@ from api.v1.access import (
     can_edit_persona,
     can_edit_persona_contact,
     can_edit_persona_identity,
+    can_replace_persona_photo,
+    can_view_expanded_persona_pii,
+    can_view_operational_persona_pii,
     can_edit_progresion,
     can_manage_group_data,
+    get_editable_unidad_ids,
+    get_responsable_grupo_ids,
+    is_full_access,
     can_view_persona_photo,
     get_accessible_adultos_qs,
     get_accessible_apoderados_qs,
@@ -87,6 +96,7 @@ from api.v1.personas.services import (
     assert_generic_persona_patch_allowed,
     create_adulto_con_asignacion,
     create_apoderado_beneficiario, deactivate_apoderado_beneficiario,
+    edit_adulto_compuesto,
 )
 from api.v1.personas.permissions import CanEditAdultoProfile
 from api.v1.personas.card_meta import card_meta_for_page
@@ -99,7 +109,7 @@ from personas.models import (
     Persona,
     RegistroProgresionScout,
 )
-from unidades.models import EstadoUnidad
+from unidades.models import AdultoUnidadRol, EstadoUnidad, RolAdultoUnidad
 
 
 class AltaConflict(APIException):
@@ -299,8 +309,16 @@ class AdultoListCreateView(_FileWriteThrottleMixin, _ListResponseMixin, GenericA
             queryset = queryset.filter(rol_principal=rol_principal)
         certificado_vigente = _boolean_query_param(self.request, "certificado_vigente")
         if certificado_vigente is not None:
-            comparison = "certificado_vigencia_hasta__gte" if certificado_vigente else "certificado_vigencia_hasta__lt"
-            queryset = queryset.filter(**{comparison: timezone.localdate()})
+            if certificado_vigente:
+                queryset = queryset.filter(
+                    certificado_inhabilidades__isnull=False,
+                    certificado_vigencia_hasta__gte=timezone.localdate(),
+                ).exclude(certificado_inhabilidades="")
+            else:
+                queryset = queryset.filter(
+                    Q(certificado_vigencia_hasta__lt=timezone.localdate())
+                    | Q(certificado_vigencia_hasta__isnull=True)
+                )
         unidad_id = _integer_query_param(self.request, "unidad_id")
         if unidad_id:
             queryset = queryset.filter(asignaciones_unidad__unidad_id=unidad_id)
@@ -402,6 +420,127 @@ class AdultoRetrieveUpdateView(_FileWriteThrottleMixin, GenericAPIView):
             raise ValidationError(details) from exc
         payload = _detail(AdultoDetailSerializer, instance, request)
         return success_response(data=payload, message="Adulto actualizado")
+
+
+class AdultoEdicionView(_FileWriteThrottleMixin, GenericAPIView):
+    """Unified, atomic adult profile editor."""
+
+    permission_classes = [IsAuthenticated]
+    parser_classes = [JSONParser, MultiPartParser, FormParser]
+
+    def get_queryset(self):
+        return get_accessible_adultos_qs(self.request.user).select_related("persona")
+
+    def _get(self, pk):
+        return get_object_or_404(self.get_queryset(), pk=pk)
+
+    def get(self, request, pk):
+        adulto = self._get(pk)
+        permissions = get_adulto_detail_permissions(request.user, adulto)
+        can_identity = can_edit_persona_identity(request.user, adulto.persona)
+        can_contact = can_edit_persona_contact(request.user, adulto.persona)
+        can_photo = can_replace_persona_photo(request.user, adulto.persona)
+        can_operational_pii = can_view_operational_persona_pii(request.user, adulto.persona)
+        can_expanded_pii = can_view_expanded_persona_pii(request.user, adulto.persona)
+        role_allowed = bool(permissions["can_edit"] and get_editable_principal_roles(request.user, adulto))
+        can_edit = bool(can_identity or can_contact or can_photo or role_allowed or permissions["can_manage_adult_assignments"])
+        persona = adulto.persona
+        persona_data = {}
+        if can_identity or can_contact:
+            if can_identity:
+                persona_data.update({field: getattr(persona, field) for field in ("rut", "nombres", "apellidos", "fecha_nacimiento", "sexo")})
+            if can_contact:
+                if can_operational_pii:
+                    persona_data.update({field: getattr(persona, field) for field in ("telefono", "email")})
+                if can_expanded_pii:
+                    persona_data["direccion"] = persona.direccion
+                persona_data["foto_disponible"] = bool(persona.foto and can_view_persona_photo(request.user, persona))
+        data = {"persona": persona_data, "adulto": {}, "asignacion": {}}
+        if role_allowed:
+            data["adulto"]["rol_principal"] = adulto.rol_principal
+
+        catalogos = {}
+        if permissions["can_manage_adult_assignments"]:
+            from api.v1.access import is_full_access
+            from unidades.models import AdultoUnidadRol, RolAdultoUnidad
+            assignments = adulto.asignaciones_unidad.filter(
+                unidad__estado=EstadoUnidad.ACTIVA,
+            ).select_related("unidad").order_by("pk")
+            if not is_full_access(request.user):
+                responsible_group_ids = set(get_responsable_grupo_ids(request.user))
+                editable_unit_ids = set(get_editable_unidad_ids(request.user))
+                assignments = [
+                    assignment for assignment in assignments
+                    if assignment.unidad.grupo_id in responsible_group_ids
+                    or assignment.unidad_id in editable_unit_ids
+                ]
+            data["asignaciones"] = [
+                {
+                    "id": assignment.pk,
+                    "unidad": assignment.unidad_id,
+                    "unidad_nombre": assignment.unidad.nombre,
+                    "rol": assignment.rol,
+                }
+                for assignment in assignments
+            ]
+            catalogos["cargos_unidad"] = [
+                {"value": value, "label": label}
+                for value, label in RolAdultoUnidad.choices
+            ]
+            data["asignacion"] = {"unidad": None, "rol": None}
+        if role_allowed:
+            catalogos["roles_principales"] = [
+                {"value": value, "label": dict(Adulto._meta.get_field("rol_principal").choices)[value]}
+                for value in get_editable_principal_roles(request.user, adulto)
+            ]
+        return success_response(
+            data=data,
+            meta={"permissions": {
+                "can_edit": can_edit,
+                "can_edit_identity": can_identity,
+                "can_edit_contact": can_contact,
+                "can_replace_photo": can_photo,
+                "can_edit_role": role_allowed,
+                "can_manage_adult_assignments": permissions["can_manage_adult_assignments"],
+            }, "catalogos": catalogos},
+        )
+
+    def patch(self, request, pk):
+        adulto = self._get(pk)
+        data = request.data
+        # Multipart cannot represent nested objects. The client sends the
+        # JSON sections as individual parts and the private image separately;
+        # normalize that representation before strict serializer validation.
+        if request.content_type and request.content_type.startswith("multipart/"):
+            data = {}
+            for field in ("persona", "adulto", "asignacion", "asignaciones"):
+                raw = request.data.get(field)
+                if raw is None:
+                    continue
+                try:
+                    value = json.loads(raw)
+                except (TypeError, json.JSONDecodeError) as exc:
+                    raise ValidationError({field: "Debe contener un objeto JSON valido"}) from exc
+                if field == "asignaciones":
+                    if not isinstance(value, list):
+                        raise ValidationError({field: "Debe contener un array JSON"})
+                elif not isinstance(value, dict):
+                    raise ValidationError({field: "Debe contener un objeto JSON"})
+                data[field] = value
+            photo = request.FILES.get("foto")
+            if photo is not None:
+                persona = data.setdefault("persona", {})
+                persona["foto"] = photo
+        serializer = AdultoEdicionSerializer(data=data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            updated = edit_adulto_compuesto(user=request.user, adulto=adulto, data=serializer.validated_data)
+        except DjangoPermissionDenied as exc:
+            raise PermissionDenied(str(exc)) from exc
+        except DjangoValidationError as exc:
+            details = exc.message_dict if hasattr(exc, "message_dict") else {"non_field_errors": exc.messages}
+            raise ValidationError(details) from exc
+        return success_response(data=_detail(AdultoDetailSerializer, updated, request), message="Adulto actualizado")
 
 
 class BeneficiarioListCreateView(_ListResponseMixin, GenericAPIView):

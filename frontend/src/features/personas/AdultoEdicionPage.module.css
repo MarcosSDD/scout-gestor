@@ -1,0 +1,41 @@
+.assignments {
+  margin: 1.5rem 0;
+  border: 1px solid var(--ui-border, var(--color-border, #dbe4d5));
+  border-radius: 12px;
+  background: var(--ui-surface, #fff);
+}
+
+.assignments summary {
+  padding: 1rem 1.25rem;
+  cursor: pointer;
+  color: var(--color-primary, #285430);
+  font-weight: 700;
+}
+
+.assignmentsContent,
+.existingAssignments,
+.assignment,
+.newAssignment {
+  display: grid;
+  gap: 1rem;
+}
+
+.assignmentsContent {
+  padding: 0 1.25rem 1.25rem;
+}
+
+.assignment,
+.newAssignment {
+  padding: 1rem;
+  border-radius: 8px;
+  background: var(--color-soft-bg, #edf5e9);
+}
+
+.unitName,
+.newAssignment h2 {
+  margin: 0;
+}
+
+.unitName {
+  font-weight: 700;
+}

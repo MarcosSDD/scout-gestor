@@ -556,8 +556,14 @@ export function MiembroFormPage() {
         {confirming ? (
           <div className="confirm-dialog__inline" role="alert">
             <p>Confirma la reasignación entre la unidad de origen y destino.</p>
-            <button type="submit">Confirmar reasignación</button>
-            <button type="button" onClick={() => setConfirming(false)}>
+            <button type="submit" className="button button--primary">
+              Confirmar reasignación
+            </button>
+            <button
+              type="button"
+              className="button button--secondary"
+              onClick={() => setConfirming(false)}
+            >
               Cancelar
             </button>
           </div>

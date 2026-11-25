@@ -5,11 +5,9 @@ describe("httpClient", () => {
     expect(httpClient.defaults.baseURL).toBe("/api/v1");
   });
 
-  it("sets json headers and timeout", () => {
+  it("sets the accept header and lets Axios select content type from the body", () => {
     expect(httpClient.defaults.timeout).toBe(15000);
     expect(httpClient.defaults.headers.Accept).toBe("application/json");
-
-    const contentType = httpClient.defaults.headers["Content-Type"] as string;
-    expect(contentType).toBe("application/json");
+    expect(httpClient.defaults.headers["Content-Type"]).toBeUndefined();
   });
 });

@@ -113,7 +113,7 @@ export function AdultosPage() {
       type: "select",
       options: [
         { value: "true", label: "Vigente" },
-        { value: "false", label: "Vencido" },
+        { value: "false", label: "No vigente" },
       ],
     },
   ];
@@ -129,10 +129,10 @@ export function AdultosPage() {
       listClassName={styles.cards}
       heroAction={
         query.data?.meta?.permissions?.can_create ? (
-          <>
-            <CircularActionLink to="/app/personas/adultos/nuevo-dirigente" label="Nuevo dirigente" />
-            <CircularActionLink to="/app/personas/adultos/nuevo-guiadora" label="Nueva guiadora" />
-          </>
+          <CircularActionLink
+            to="/app/personas/adultos/nuevo"
+            label="Nueva guiadora / dirigente"
+          />
         ) : undefined
       }
       renderItem={(item) => <PersonaListCard personaId={item.persona}

@@ -115,7 +115,7 @@
     gap: 6px;
     min-height: 36px;
     border: 1px solid var(--color-border, #dbe4d5);
-    border-radius: 10px;
+    border-radius: var(--radius-button, 16px);
     padding: 6px 10px;
     color: #8f1d1d;
     background: #fff;

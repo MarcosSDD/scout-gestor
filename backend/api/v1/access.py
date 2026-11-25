@@ -25,14 +25,22 @@ def get_responsable_grupo_ids(user):
     persona = get_user_persona(user)
     if not persona or not hasattr(persona, "adulto"):
         return []
-    return list(persona.adulto.consejos_de_grupo.values_list("grupo_id", flat=True))
+    adulto = persona.adulto
+    if persona.estado != EstadoPersona.ACTIVO or not adulto.certificado_vigente:
+        return []
+    return list(adulto.consejos_de_grupo.values_list("grupo_id", flat=True))
 
 
 def get_unidad_roles(user):
     persona = get_user_persona(user)
     if not persona or not hasattr(persona, "adulto"):
         return AdultoUnidadRol.objects.none()
-    return AdultoUnidadRol.objects.filter(adulto=persona.adulto)
+    return AdultoUnidadRol.objects.filter(
+        adulto=persona.adulto,
+        adulto__persona__estado=EstadoPersona.ACTIVO,
+        adulto__certificado_inhabilidades__isnull=False,
+        adulto__certificado_vigencia_hasta__gte=timezone.localdate(),
+    ).exclude(adulto__certificado_inhabilidades="")
 
 
 def get_unidad_ids(user):
@@ -110,8 +118,7 @@ def _get_alta_unidades_qs(user):
         not persona
         or persona.estado != EstadoPersona.ACTIVO
         or not adulto
-        or not adulto.certificado_inhabilidades
-        or adulto.certificado_vigencia_hasta < timezone.localdate()
+        or not adulto.certificado_vigente
     ):
         return Unidad.objects.none()
 
@@ -178,8 +185,7 @@ def get_alta_apoderado_beneficiarios_qs(user):
         not persona
         or persona.estado != EstadoPersona.ACTIVO
         or not adulto
-        or not adulto.certificado_inhabilidades
-        or adulto.certificado_vigencia_hasta < timezone.localdate()
+        or not adulto.certificado_vigente
     ):
         return Beneficiario.objects.none()
     groups = adulto.consejos_de_grupo.values("grupo_id")
@@ -315,8 +321,7 @@ def can_manage_apoderado_beneficiario(user, beneficiario: Beneficiario) -> bool:
     adulto = getattr(persona, "adulto", None) if persona else None
     unit = getattr(beneficiario, "unidad", None)
     if (not persona or persona.estado != EstadoPersona.ACTIVO or not adulto
-            or not adulto.certificado_inhabilidades
-            or adulto.certificado_vigencia_hasta < timezone.localdate()
+            or not adulto.certificado_vigente
             or not unit or unit.estado != EstadoUnidad.ACTIVA
             or beneficiario.persona.estado != EstadoPersona.ACTIVO):
         return False
@@ -346,8 +351,7 @@ def can_manage_apoderado_relation(
         not persona
         or persona.estado != EstadoPersona.ACTIVO
         or not adulto
-        or not adulto.certificado_inhabilidades
-        or adulto.certificado_vigencia_hasta < timezone.localdate()
+        or not adulto.certificado_vigente
         or not unit
         or unit.estado != EstadoUnidad.ACTIVA
         or beneficiary.persona.estado != EstadoPersona.ACTIVO

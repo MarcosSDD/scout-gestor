@@ -50,6 +50,7 @@ export function ApoderadoBeneficiariosList({
         <nav className="assignment-pagination" aria-label="Paginación de beneficiarios">
           <button
             type="button"
+            className="button button--secondary"
             disabled={!meta.previous}
             onClick={() => setPage((current) => Math.max(1, current - 1))}
           >
@@ -58,6 +59,7 @@ export function ApoderadoBeneficiariosList({
           <span>Página {page}</span>
           <button
             type="button"
+            className="button button--secondary"
             disabled={!meta.next}
             onClick={() => setPage((current) => current + 1)}
           >
