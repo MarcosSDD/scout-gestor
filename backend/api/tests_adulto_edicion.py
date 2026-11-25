@@ -58,21 +58,73 @@ class AdultoEdicionApiTests(TestCase):
         assignment.refresh_from_db()
         self.assertEqual(assignment.rol, RolAdultoUnidad.COLABORADOR)
 
-    def test_patch_compuesto_permite_adulto_en_unidad_de_composicion_restringida(self):
+    def test_patch_compuesto_mueve_la_unica_asignacion_a_unidad_restringida(self):
         unit_mujeres = Unidad.objects.create(
             grupo=self.unidad.grupo, rama=self.unidad.rama, nombre="Unidad Mujeres", tipo_composicion=ComposicionPermitida.SOLO_MUJERES,
         )
+        assignment = self.adulto.asignaciones_unidad.get()
         response = self.client.patch(
             f"/api/v1/personas/adultos/{self.adulto.pk}/edicion/",
             {"asignacion": {"unidad": unit_mujeres.pk, "rol": RolAdultoUnidad.ASISTENTE}},
             format="json",
         )
         self.assertEqual(response.status_code, 200)
-        self.assertTrue(
+        assignment.refresh_from_db()
+        self.assertEqual(assignment.unidad_id, unit_mujeres.id)
+        self.assertEqual(assignment.rol, RolAdultoUnidad.ASISTENTE)
+        self.assertEqual(AdultoUnidadRol.objects.filter(adulto=self.adulto).count(), 1)
+
+    def test_patch_compuesto_permite_mover_al_unico_responsable(self):
+        destination = Unidad.objects.create(
+            grupo=self.unidad.grupo,
+            rama=self.unidad.rama,
+            nombre="Unidad destino responsable",
+        )
+        assignment = self.adulto.asignaciones_unidad.get()
+        assignment.rol = RolAdultoUnidad.RESPONSABLE
+        assignment.save()
+
+        response = self.client.patch(
+            f"/api/v1/personas/adultos/{self.adulto.pk}/edicion/",
+            {"asignacion": {"unidad": destination.pk, "rol": RolAdultoUnidad.RESPONSABLE}},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(
             AdultoUnidadRol.objects.filter(
-                adulto=self.adulto, unidad=unit_mujeres, rol=RolAdultoUnidad.ASISTENTE,
+                unidad=self.unidad,
+                rol=RolAdultoUnidad.RESPONSABLE,
             ).exists(),
         )
+        self.assertTrue(
+            AdultoUnidadRol.objects.filter(
+                adulto=self.adulto,
+                unidad=destination,
+                rol=RolAdultoUnidad.RESPONSABLE,
+            ).exists(),
+        )
+
+    def test_patch_compuesto_rechaza_mezclar_movimiento_y_edicion_de_cargo(self):
+        assignment = self.adulto.asignaciones_unidad.get()
+        destination = Unidad.objects.create(
+            grupo=self.unidad.grupo,
+            rama=self.unidad.rama,
+            nombre="Unidad destino combinada",
+        )
+
+        response = self.client.patch(
+            f"/api/v1/personas/adultos/{self.adulto.pk}/edicion/",
+            {
+                "asignacion": {"unidad": destination.pk, "rol": RolAdultoUnidad.ASISTENTE},
+                "asignaciones": [{"id": assignment.pk, "rol": RolAdultoUnidad.COLABORADOR}],
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 400)
+        assignment.refresh_from_db()
+        self.assertEqual(assignment.unidad_id, self.unidad.id)
 
     def test_patch_rechaza_id_de_asignacion_de_otro_adulto(self):
         other_persona = Persona.objects.create(

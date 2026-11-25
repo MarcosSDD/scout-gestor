@@ -82,7 +82,7 @@ describe("AdultoEdicionPage", () => {
     expect(useAdultoAsignacionOpcionesQuery).toHaveBeenCalledWith(7, true);
   });
 
-  it("envía todos los cambios autorizados en una única mutación compuesta", async () => {
+  it("envía el cambio de unidad junto con los demás cambios autorizados", async () => {
     const user = userEvent.setup();
     renderPage();
     await user.clear(screen.getByLabelText("Teléfono"));
@@ -90,16 +90,28 @@ describe("AdultoEdicionPage", () => {
     await user.selectOptions(screen.getByLabelText("Rol principal"), "DIRIGENTE");
     await user.click(screen.getByText("Asignaciones de unidad"));
     expect(screen.getByText("Manada Lince")).toBeInTheDocument();
-    await user.selectOptions(screen.getAllByLabelText("Cargo en la unidad")[0], "ASISTENTE");
-    await user.click(screen.getByLabelText("Crear una nueva asignación de unidad"));
+    await user.click(screen.getByLabelText("Cambiar la unidad actual"));
+    expect(screen.getAllByLabelText("Cargo en la unidad")[0]).toBeDisabled();
     await user.selectOptions(screen.getByLabelText("Unidad autorizada"), "12");
     await user.click(screen.getByRole("button", { name: "Guardar cambios" }));
 
     await vi.waitFor(() => expect(mutation.mutateAsync).toHaveBeenCalledWith({
       persona: { telefono: "222" },
       adulto: { rol_principal: "DIRIGENTE" },
-      asignaciones: [{ id: 8, rol: "ASISTENTE" }],
       asignacion: { unidad: 12, rol: "ASISTENTE" },
+    }));
+  });
+
+  it("envía el cambio de cargo sin crear ni mover otra asignación", async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.click(screen.getByText("Asignaciones de unidad"));
+    await user.selectOptions(screen.getByLabelText("Cargo en la unidad"), "ASISTENTE");
+    await user.click(screen.getByRole("button", { name: "Guardar cambios" }));
+
+    await waitFor(() => expect(mutation.mutateAsync).toHaveBeenCalledWith({
+      asignaciones: [{ id: 8, rol: "ASISTENTE" }],
     }));
   });
 
@@ -125,12 +137,12 @@ describe("AdultoEdicionPage", () => {
     await waitFor(() => expect(mutation.mutateAsync).toHaveBeenCalledWith({ foto: photo }));
   });
 
-  it("preselecciona la primera unidad autorizada y uno de sus cargos al agregar una asignación", async () => {
+  it("preselecciona la primera unidad autorizada y un cargo permitido al cambiar unidad", async () => {
     const user = userEvent.setup();
     renderPage();
 
     await user.click(screen.getByText("Asignaciones de unidad"));
-    await user.click(screen.getByLabelText("Crear una nueva asignación de unidad"));
+    await user.click(screen.getByLabelText("Cambiar la unidad actual"));
 
     await waitFor(() => {
       expect(screen.getByLabelText("Unidad autorizada")).toHaveValue("12");
@@ -146,6 +158,22 @@ describe("AdultoEdicionPage", () => {
     renderPage();
     expect(screen.queryByText("Asignaciones de unidad")).not.toBeInTheDocument();
     expect(useAdultoAsignacionOpcionesQuery).toHaveBeenCalledWith(7, false);
+  });
+
+  it("ofrece asignar una unidad cuando el adulto aún no tiene asignación", async () => {
+    const user = userEvent.setup();
+    vi.mocked(useAdultoEdicionQuery).mockReturnValue({
+      ...edition,
+      data: {
+        ...edition.data,
+        data: { ...edition.data.data, asignaciones: [] },
+      },
+    } as never);
+    renderPage();
+
+    await user.click(screen.getByText("Asignaciones de unidad"));
+    expect(screen.getByRole("heading", { name: "Asignar unidad" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Asignar una unidad")).toBeInTheDocument();
   });
 
   it("muestra el error anidado de una asignación existente", async () => {

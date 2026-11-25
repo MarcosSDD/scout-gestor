@@ -650,20 +650,26 @@ export function AdultoRolFormPage() {
               Adulto: {detail.data?.data.adulto_persona_nombre}
             </ContextNote>
           ) : (
-            <AsyncOptionSelect
-              name="adulto"
-              label="Adulto"
-              value={adult || null}
-              onChange={(value) =>
-                form.setValue("adulto", value, {
-                  shouldDirty: true,
-                  shouldValidate: true,
-                })
-              }
-              loadPage={adultOptionsLoader}
-              cacheKey={asId(unidadId)}
-              error={form.formState.errors.adulto?.message}
-            />
+            <>
+              <AsyncOptionSelect
+                name="adulto"
+                label="Adulto"
+                value={adult || null}
+                onChange={(value) =>
+                  form.setValue("adulto", value, {
+                    shouldDirty: true,
+                    shouldValidate: true,
+                  })
+                }
+                loadPage={adultOptionsLoader}
+                cacheKey={asId(unidadId)}
+                error={form.formState.errors.adulto?.message}
+              />
+              <ContextNote icon={<FiInfo />}>
+                Solo se muestran adultos sin unidad asignada. Para cambiar la
+                unidad de un adulto existente, edita su ficha.
+              </ContextNote>
+            </>
           )}
           <FormSelect
             label="Rol"

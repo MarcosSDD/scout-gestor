@@ -125,6 +125,9 @@ def create_adulto_unidad_rol(*, user, data):
 
     unidad = Unidad.objects.select_for_update().get(pk=data["unidad"].pk)
     adulto = Adulto.objects.select_for_update().select_related("persona").get(pk=data["adulto"].pk)
+    existing_adult_assignments = list(
+        AdultoUnidadRol.objects.select_for_update().filter(adulto_id=adulto.pk)
+    )
     asignaciones = list(AdultoUnidadRol.objects.select_for_update().filter(unidad=unidad))
     # Revalidate authority under the row locks so a concurrent scope change
     # cannot keep a capability granted when the request entered the view.
@@ -136,6 +139,8 @@ def create_adulto_unidad_rol(*, user, data):
         raise PermissionDenied("El adulto debe estar vinculado de forma segura al grupo.")
     if any(asignacion.adulto_id == adulto.pk for asignacion in asignaciones):
         raise ValidationError({"adulto": "El adulto ya tiene una asignacion en esta unidad."})
+    if existing_adult_assignments:
+        raise ValidationError({"adulto": "El adulto ya esta asignado a una unidad."})
     if data["rol"] == RolAdultoUnidad.RESPONSABLE and any(
         asignacion.rol == RolAdultoUnidad.RESPONSABLE for asignacion in asignaciones
     ):

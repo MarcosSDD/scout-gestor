@@ -617,6 +617,10 @@ class AdultoEdicionSerializer(serializers.Serializer):
             raise serializers.ValidationError({"asignacion": "Debe incluir unidad y rol"})
         if "asignaciones" in attrs and not attrs["asignaciones"]:
             raise serializers.ValidationError({"asignaciones": "Debe incluir al menos una asignación"})
+        if "asignacion" in attrs and "asignaciones" in attrs:
+            raise serializers.ValidationError({
+                "asignacion": "No combine asignacion con asignaciones en la misma solicitud"
+            })
         asignaciones = attrs.get("asignaciones", [])
         ids = [item["id"] for item in asignaciones]
         if len(ids) != len(set(ids)):

@@ -127,13 +127,13 @@ class AdultoUnidadRol(TimeStampedModel):
     class Meta:
         constraints = [
             models.UniqueConstraint(
-                fields=["unidad", "adulto"],
-                name="uq_adulto_por_unidad",
-            ),
-            models.UniqueConstraint(
                 fields=["unidad", "rol"],
                 condition=models.Q(rol=RolAdultoUnidad.RESPONSABLE),
                 name="uq_responsable_por_unidad",
+            ),
+            models.UniqueConstraint(
+                fields=["adulto"],
+                name="uq_adulto_una_asignacion",
             ),
         ]
         verbose_name = "Rol adulto en unidad"
@@ -153,5 +153,7 @@ class AdultoUnidadRol(TimeStampedModel):
             and self.adulto.certificado_vigencia_hasta < timezone.localdate()
         ):
             raise ValidationError("No se puede asignar un adulto con certificado vencido")
+        if self.adulto_id and AdultoUnidadRol.objects.filter(adulto_id=self.adulto_id).exclude(pk=self.pk).exists():
+            raise ValidationError({"adulto": "El adulto ya tiene una asignación en otra unidad."})
 
 # Create your models here.

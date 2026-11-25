@@ -16,7 +16,7 @@ from organizacion.models import ConsejoGrupo, GrupoScout, TipoGrupo
 from personas.models import Adulto, Beneficiario, EstadoPersona, Persona, RolAdulto, SexoPersona
 import unidades.services as unidades_services
 from unidades.models import AdultoUnidadRol, RolAdultoUnidad, Subgrupo, SubgrupoMiembro, Unidad
-from unidades.selectors import duplicate_adult_unit_role_pairs, unidad_detail_summary
+from unidades.selectors import duplicate_adult_assignments, duplicate_adult_unit_role_pairs, unidad_detail_summary
 from unidades.services import (
     create_adulto_unidad_rol, create_subgrupo_miembro, reassign_subgrupo_miembro,
     update_adulto_unidad_rol, update_unidad,
@@ -84,7 +84,7 @@ class StructuralServiceTests(StructuralFixtureMixin, TestCase):
     def test_role_is_unique_and_sole_responsible_cannot_be_demoted(self):
         adulto = self.make_adulto("44444444-4", SexoPersona.MASCULINO)
         asignacion = AdultoUnidadRol.objects.create(unidad=self.unidad, adulto=adulto, rol=RolAdultoUnidad.RESPONSABLE)
-        duplicate = AdultoUnidadRol(unidad=self.unidad, adulto=adulto, rol=RolAdultoUnidad.ASISTENTE)
+        duplicate = AdultoUnidadRol(unidad=self.destino, adulto=adulto, rol=RolAdultoUnidad.ASISTENTE)
         with self.assertRaises(ValidationError):
             duplicate.full_clean()
         with self.assertRaises(ValidationError):
@@ -181,7 +181,9 @@ class StructuralServiceTests(StructuralFixtureMixin, TestCase):
 
     def test_duplicate_role_report_is_empty_for_valid_data(self):
         self.assertEqual(list(duplicate_adult_unit_role_pairs()), [])
+        self.assertEqual(list(duplicate_adult_assignments()), [])
         call_command("verificar_roles_adulto_unidad")
+        call_command("verificar_asignaciones_adulto")
 
     def test_nullable_unit_joins_lock_only_beneficiario_on_postgresql(self):
         if connection.vendor != "postgresql":
@@ -289,7 +291,6 @@ class StructuralAuthorizationTests(StructuralFixtureMixin, APITestCase):
         ConsejoGrupo.objects.create(grupo=self.grupo, responsable_grupo=self.manager.persona.adulto)
         self.asistente = self._user_with_adult("asistente", "10101010-1")
         AdultoUnidadRol.objects.create(unidad=self.unidad, adulto=self.asistente.persona.adulto, rol=RolAdultoUnidad.ASISTENTE)
-        AdultoUnidadRol.objects.create(unidad=self.destino_unidad, adulto=self.asistente.persona.adulto, rol=RolAdultoUnidad.ASISTENTE)
         self.colaborador = self._user_with_adult("colaborador", "12121212-1")
         AdultoUnidadRol.objects.create(unidad=self.unidad, adulto=self.colaborador.persona.adulto, rol=RolAdultoUnidad.COLABORADOR)
         self.prelinked = self.make_adulto("13131313-1", SexoPersona.MASCULINO)
@@ -310,7 +311,7 @@ class StructuralAuthorizationTests(StructuralFixtureMixin, APITestCase):
         self._auth(self.asistente)
         self.assertEqual(self.client.patch(reverse("v1:unidades-detail", args=[self.unidad.id]), {"nombre": "No"}, format="json").status_code, status.HTTP_403_FORBIDDEN)
         self.assertEqual(self.client.post(reverse("v1:subgrupos-list"), {"nombre": "No", "unidad": self.unidad.id}, format="json").status_code, status.HTTP_403_FORBIDDEN)
-        self.assertEqual(self.client.post(reverse("v1:unidades-adultos-roles-list"), {"unidad": self.unidad.id, "adulto": self.prelinked.id, "rol": RolAdultoUnidad.COLABORADOR}, format="json").status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(self.client.post(reverse("v1:unidades-adultos-roles-list"), {"unidad": self.unidad.id, "adulto": self.prelinked.id, "rol": RolAdultoUnidad.COLABORADOR}, format="json").status_code, status.HTTP_400_BAD_REQUEST)
         self.assertEqual(self.client.post(reverse("v1:subgrupos-miembros-list"), {"subgrupo": self.subgrupo.id, "beneficiario": self.disponible.id}, format="json").status_code, status.HTTP_201_CREATED)
 
         self._auth(self.colaborador)
@@ -331,7 +332,7 @@ class StructuralAuthorizationTests(StructuralFixtureMixin, APITestCase):
         self.assertEqual({item["id"] for item in leader_options.data["data"]}, {self.miembro.beneficiario_id})
         adult_options = self.client.get(reverse("v1:unidades-opciones-adultos"), {"unidad_id": self.unidad.id})
         adult_ids = {item["id"] for item in adult_options.data["data"]}
-        self.assertIn(self.prelinked.id, adult_ids)
+        self.assertNotIn(self.prelinked.id, adult_ids)
         self.assertNotIn(self.unlinked.id, adult_ids)
         destinations = self.client.get(reverse("v1:unidades-opciones-destinos-membresia"), {"miembro_id": self.miembro.id})
         self.assertTrue(destinations.data["data"])
@@ -480,34 +481,15 @@ class StructuralAuthorizationTests(StructuralFixtureMixin, APITestCase):
         denied = self.client.get(reverse("v1:adultos-detail", args=[external_target.id]))
         self.assertEqual(denied.status_code, status.HTTP_404_NOT_FOUND)
 
-    def test_adulto_multi_group_requires_representative_of_every_active_group(self):
+    def test_adulto_no_puede_tener_asignaciones_en_multiples_unidades(self):
         target = self._adult_detail_fixture()
-        other_group = GrupoScout.objects.create(
-            nombre_oficial="Segundo grupo adulto",
-            zona=self.grupo.zona,
-            distrito=self.grupo.distrito,
-            tipo_grupo=TipoGrupo.PLURICONFESIONAL,
-            direccion="Direccion",
-            comuna="Comuna",
-        )
-        other_unit = Unidad.objects.create(
-            grupo=other_group, rama=self.unidad.rama, nombre="Unidad segundo grupo"
-        )
-        AdultoUnidadRol.objects.create(
-            unidad=other_unit, adulto=target, rol=RolAdultoUnidad.COLABORADOR
-        )
         self._auth(self.manager)
-        detail = self.client.get(reverse("v1:adultos-detail", args=[target.id]))
-        self.assertEqual(detail.status_code, status.HTTP_200_OK)
-        self.assertFalse(detail.data["meta"]["permissions"]["can_edit"])
-        self.assertEqual(
-            self.client.patch(
-                reverse("v1:adultos-detail", args=[target.id]),
-                {"rol_principal": RolAdulto.DIRIGENTE},
-                format="json",
-            ).status_code,
-            status.HTTP_403_FORBIDDEN,
+        response = self.client.post(
+            reverse("v1:unidades-adultos-roles-list"),
+            {"unidad": self.destino_unidad.id, "adulto": target.id, "rol": RolAdultoUnidad.COLABORADOR},
+            format="json",
         )
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
 
     def test_unit_responsible_and_assistant_cannot_patch_adult_profile(self):
         target = self._adult_detail_fixture()
@@ -717,7 +699,7 @@ class StructuralAuthorizationTests(StructuralFixtureMixin, APITestCase):
         self._auth(self.asistente)
         self.assertEqual(
             self.client.get(url, {"adulto_id": target.id}).status_code,
-            status.HTTP_403_FORBIDDEN,
+            status.HTTP_404_NOT_FOUND,
         )
 
         staff = get_user_model().objects.create_user(
@@ -737,7 +719,7 @@ class StructuralAuthorizationTests(StructuralFixtureMixin, APITestCase):
             {"unidad": self.destino_unidad.id, "adulto": target.id, "rol": RolAdultoUnidad.ASISTENTE},
             format="json",
         )
-        self.assertEqual(created.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(created.status_code, status.HTTP_400_BAD_REQUEST)
 
         self.assertEqual(
             self.client.post(
@@ -765,7 +747,7 @@ class StructuralAuthorizationTests(StructuralFixtureMixin, APITestCase):
                 {"unidad": external_unit.id, "adulto": target.id, "rol": RolAdultoUnidad.ASISTENTE},
                 format="json",
             ).status_code,
-            status.HTTP_403_FORBIDDEN,
+            status.HTTP_400_BAD_REQUEST,
         )
 
     def test_adult_assignment_list_filters_by_adulto(self):

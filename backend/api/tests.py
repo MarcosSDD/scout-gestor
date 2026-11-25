@@ -2455,79 +2455,36 @@ class RbacApiTests(APITestCase):
         self.user_apo.persona.refresh_from_db()
         self.assertEqual(self.user_apo.persona.nombres, "Apo")
 
-    def test_persona_compartida_exige_todos_los_grupos_para_identidad_y_contacto(self):
-        """A representative of only one affected group cannot edit a shared identity."""
-        shared_persona = Persona.objects.create(
-            rut="20.000.020-k",
-            nombres="Compartida",
-            apellidos="Dos Grupos",
-            fecha_nacimiento="1980-01-01",
-            sexo=SexoPersona.FEMENINO,
-            direccion="Original",
-            telefono="20",
+    def test_responsable_grupo_edita_persona_de_adulto_en_su_unica_unidad(self):
+        persona = Persona.objects.create(
+            rut="20.000.020-k", nombres="Adulto", apellidos="Una Unidad",
+            fecha_nacimiento="1980-01-01", sexo=SexoPersona.FEMENINO,
+            direccion="Original", telefono="20",
         )
-        shared_adulto = Adulto.objects.create(
-            persona=shared_persona,
+        adult = Adulto.objects.create(
+            persona=persona,
             rol_principal=RolAdulto.DIRIGENTE,
             certificado_inhabilidades="certificados/test.pdf",
             certificado_vigencia_hasta=timezone.localdate() + timezone.timedelta(days=30),
         )
-        AdultoUnidadRol.objects.create(unidad=self.unidad, adulto=shared_adulto, rol=RolAdultoUnidad.ASISTENTE)
-        AdultoUnidadRol.objects.create(unidad=self.unidad_otra, adulto=shared_adulto, rol=RolAdultoUnidad.ASISTENTE)
-
-        # The council assignments are switched below so the same target can be
-        # tested first with a representative of one group and then with one of
-        # both groups (the relation is one-to-one per group).
-        all_user = get_user_model().objects.create_user("allgroups", email="allgroups@example.test", password="testpass123")
-        all_persona = Persona.objects.create(
-            usuario=all_user, rut="20.000.021-8", nombres="Todos", apellidos="Grupos",
-            fecha_nacimiento="1980-01-01", sexo=SexoPersona.MASCULINO,
-            direccion="Dir", telefono="21", email="allgroups@example.test",
+        AdultoUnidadRol.objects.create(
+            unidad=self.unidad,
+            adulto=adult,
+            rol=RolAdultoUnidad.ASISTENTE,
         )
-        all_adulto = Adulto.objects.create(
-            persona=all_persona, rol_principal=RolAdulto.RESP_GRUPO,
-            certificado_inhabilidades="certificados/test.pdf",
-            certificado_vigencia_hasta=timezone.localdate() + timezone.timedelta(days=30),
+        target_url = reverse("v1:personas-detail", kwargs={"pk": persona.pk})
+        self._auth("resp")
+
+        self.assertEqual(
+            self.client.patch(target_url, {"nombres": "Actualizada"}, format="json").status_code,
+            status.HTTP_200_OK,
+        )
+        self.assertEqual(
+            self.client.patch(target_url, {"telefono": "777"}, format="json").status_code,
+            status.HTTP_200_OK,
         )
 
-        one_user = get_user_model().objects.create_user("onegroup", email="onegroup@example.test", password="testpass123")
-        one_persona = Persona.objects.create(
-            usuario=one_user, rut="20.000.022-6", nombres="Un", apellidos="Grupo",
-            fecha_nacimiento="1980-01-01", sexo=SexoPersona.MASCULINO,
-            direccion="Dir", telefono="22", email="onegroup@example.test",
-        )
-        one_adulto = Adulto.objects.create(
-            persona=one_persona, rol_principal=RolAdulto.RESP_GRUPO,
-            certificado_inhabilidades="certificados/test.pdf",
-            certificado_vigencia_hasta=timezone.localdate() + timezone.timedelta(days=30),
-        )
-        self.grupo.consejo.responsable_grupo = one_adulto
-        self.grupo.consejo.save(update_fields=["responsable_grupo"])
-
-        target_url = reverse("v1:personas-detail", kwargs={"pk": shared_persona.pk})
-        self._auth("onegroup")
-        denied_identity = self.client.patch(target_url, {"nombres": "No"}, format="json")
-        denied_contact = self.client.patch(target_url, {"telefono": "999"}, format="json")
-        meta_partial = self.client.get(target_url)
-        self.assertEqual(denied_identity.status_code, status.HTTP_403_FORBIDDEN)
-        self.assertEqual(denied_contact.status_code, status.HTTP_403_FORBIDDEN)
-        self.assertFalse(meta_partial.data["meta"]["permissions"]["can_edit_identity"])
-        self.assertFalse(meta_partial.data["meta"]["permissions"]["can_edit_contact"])
-
-        self.grupo.consejo.responsable_grupo = all_adulto
-        self.grupo.consejo.save(update_fields=["responsable_grupo"])
-        ConsejoGrupo.objects.create(grupo=self.grupo_otro, responsable_grupo=all_adulto)
-        self._auth("allgroups")
-        allowed_identity = self.client.patch(target_url, {"nombres": "Actualizada"}, format="json")
-        allowed_contact = self.client.patch(target_url, {"telefono": "777"}, format="json")
-        meta_all = self.client.get(target_url)
-        self.assertEqual(allowed_identity.status_code, status.HTTP_200_OK)
-        self.assertEqual(allowed_contact.status_code, status.HTTP_200_OK)
-        self.assertTrue(meta_all.data["meta"]["permissions"]["can_edit"])
-        self.assertTrue(meta_all.data["meta"]["permissions"]["can_edit_identity"])
-        self.assertTrue(meta_all.data["meta"]["permissions"]["can_edit_contact"])
-
-    def test_responsable_de_unidad_debe_cubrir_todas_las_unidades_y_no_identidad(self):
+    def test_responsable_de_unidad_no_edita_perfil_con_alcance_adicional_y_no_identidad(self):
         shared_persona = Persona.objects.create(
             rut="20.000.023-4", nombres="Adulto", apellidos="Dos Unidades",
             fecha_nacimiento="1980-01-01", sexo=SexoPersona.FEMENINO,
@@ -2539,7 +2496,22 @@ class RbacApiTests(APITestCase):
             certificado_vigencia_hasta=timezone.localdate() + timezone.timedelta(days=30),
         )
         AdultoUnidadRol.objects.create(unidad=self.unidad, adulto=shared_adulto, rol=RolAdultoUnidad.ASISTENTE)
-        AdultoUnidadRol.objects.create(unidad=self.unidad_misma_grupo, adulto=shared_adulto, rol=RolAdultoUnidad.ASISTENTE)
+        shared_guardian = Apoderado.objects.create(persona=shared_persona)
+        scoped_beneficiary = Beneficiario.objects.create(
+            persona=Persona.objects.create(
+                rut="20.000.025-0", nombres="Beneficiario", apellidos="Misma Unidad",
+                fecha_nacimiento="2013-01-01", sexo=SexoPersona.MASCULINO,
+                direccion="Dir", telefono="25",
+            ),
+            rama_actual=self.rama,
+            unidad=self.unidad_misma_grupo,
+            fecha_ingreso=timezone.localdate(),
+        )
+        ApoderadoBeneficiario.objects.create(
+            apoderado=shared_guardian,
+            beneficiario=scoped_beneficiary,
+            parentesco=Parentesco.MADRE,
+        )
         target_url = reverse("v1:personas-detail", kwargs={"pk": shared_persona.pk})
 
         self._auth("asis")
@@ -2547,14 +2519,6 @@ class RbacApiTests(APITestCase):
         self.assertEqual(self.client.patch(target_url, {"nombres": "No"}, format="json").status_code, status.HTTP_403_FORBIDDEN)
         self.assertFalse(self.client.get(target_url).data["meta"]["permissions"]["can_edit"])
 
-        AdultoUnidadRol.objects.create(
-            unidad=self.unidad_misma_grupo,
-            adulto=self.user_asistente.persona.adulto,
-            rol=RolAdultoUnidad.ASISTENTE,
-        )
-        contact_allowed = self.client.patch(target_url, {"telefono": "32"}, format="json")
-        self.assertEqual(contact_allowed.status_code, status.HTTP_200_OK, contact_allowed.data)
-        self.assertEqual(self.client.patch(target_url, {"nombres": "No"}, format="json").status_code, status.HTTP_403_FORBIDDEN)
 
     def test_apoderado_hibrido_solo_edita_contacto_propio(self):
         # Add a unit-management scope to the guardian to exercise the hybrid case.
@@ -2664,20 +2628,15 @@ class RbacApiTests(APITestCase):
 
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
 
-    def test_asistente_puede_reasignar_entre_sus_unidades_y_no_fuera_de_ellas(self):
-        AdultoUnidadRol.objects.create(
-            unidad=self.unidad_misma_grupo,
-            adulto=self.user_asistente.persona.adulto,
-            rol=RolAdultoUnidad.RESPONSABLE,
-        )
+    def test_asistente_no_puede_reasignar_fuera_de_su_unica_unidad(self):
         self._auth("asis")
 
-        allowed = self.client.patch(
+        same_group = self.client.patch(
             reverse("v1:beneficiarios-asignacion", kwargs={"pk": self.beneficiario.id}),
             {"rama_actual": self.rama.id, "unidad": self.unidad_misma_grupo.id},
             format="json",
         )
-        self.assertEqual(allowed.status_code, status.HTTP_200_OK)
+        self.assertEqual(same_group.status_code, status.HTTP_403_FORBIDDEN)
 
         denied = self.client.patch(
             reverse("v1:beneficiarios-asignacion", kwargs={"pk": self.beneficiario.id}),

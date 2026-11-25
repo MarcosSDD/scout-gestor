@@ -386,7 +386,7 @@ class OpcionesAdultosView(_ListResponseMixin, GenericAPIView):
         queryset = get_accessible_adultos_qs(request.user).select_related("persona").filter(persona__estado=EstadoPersona.ACTIVO)
         if not is_full_access(request.user):
             queryset = queryset.filter(asignaciones_unidad__unidad__grupo_id=unidad.grupo_id)
-        queryset = queryset.exclude(asignaciones_unidad__unidad=unidad).distinct().order_by("persona__apellidos", "persona__nombres")
+        queryset = queryset.exclude(asignaciones_unidad__isnull=False).distinct().order_by("persona__apellidos", "persona__nombres")
         if request.query_params.get("search"):
             search = request.query_params["search"].strip()
             queryset = queryset.filter(Q(persona__nombres__icontains=search) | Q(persona__apellidos__icontains=search))

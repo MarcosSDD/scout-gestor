@@ -200,7 +200,7 @@ export function AdultoAltaPage() {
         <fieldset>
           <legend>Certificado de inhabilidades (opcional)</legend>
           <p>Puedes dejar ambos campos pendientes. Si informas uno, debes informar también el otro.</p>
-          <div className="form-grid">
+          <div className="form-columns">
             <FormField
               label="Vigente hasta (opcional)"
               type="date"

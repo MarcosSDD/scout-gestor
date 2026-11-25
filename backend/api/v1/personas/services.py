@@ -884,6 +884,8 @@ def edit_adulto_compuesto(*, user, adulto: Adulto, data: dict) -> Adulto:
         raise PermissionDenied("No tiene permisos para editar adultos")
     if adult_data.get("rol_principal") not in (None, *get_editable_principal_roles(locked_user, target)):
         raise PermissionDenied("No tiene permisos para asignar este perfil")
+    if assignment_data and existing_assignment_data:
+        raise ValidationError({"asignacion": "No combine asignacion con asignaciones."})
     if existing_assignment_data:
         assignments_by_id = {assignment.pk: assignment for assignment in target_assignments}
         editable_unit_ids = set(get_editable_unidad_ids(locked_user))
@@ -916,12 +918,18 @@ def edit_adulto_compuesto(*, user, adulto: Adulto, data: dict) -> Adulto:
             if not can_manage_group_data(locked_user, assignment_unit.grupo_id):
                 raise PermissionDenied("No tiene permisos para editar esta asignación")
     elif assignment_data:
+        requested_unit_ids = {row.unidad_id for row in target_assignments}
+        requested_unit_ids.add(assignment_data["unidad"].pk)
         locked_units = {
             unit.pk: unit
             for unit in Unidad.objects.select_for_update().select_related("grupo", "rama").filter(
-                pk=assignment_data["unidad"].pk
+                pk__in=requested_unit_ids
             ).order_by("pk")
         }
+        for source_assignment in target_assignments:
+            source_unit = locked_units[source_assignment.unidad_id]
+            if not can_manage_group_data(locked_user, source_unit.grupo_id):
+                raise PermissionDenied("No tiene permisos sobre la unidad de origen")
     else:
         locked_units = {}
 
@@ -949,22 +957,42 @@ def edit_adulto_compuesto(*, user, adulto: Adulto, data: dict) -> Adulto:
             unidad = locked_units[assignment_data["unidad"].pk]
             grupo = GrupoScout.objects.select_for_update().get(pk=unidad.grupo_id)
             existing = list(AdultoUnidadRol.objects.select_for_update().filter(unidad_id=unidad.pk))
+            existing_assignment = target_assignments[0] if target_assignments else None
+            source_group_ids = {
+                locked_units[row.unidad_id].grupo_id
+                for row in target_assignments
+            }
+            if unidad.estado != EstadoUnidad.ACTIVA:
+                raise PermissionDenied("No tiene permisos para asignar adultos en una unidad inactiva")
             if not can_manage_group_data(locked_user, unidad.grupo_id):
                 raise PermissionDenied("No tiene permisos para asignar adultos en esta unidad")
             if not is_full_access(locked_user) and not AdultoUnidadRol.objects.filter(
                 adulto_id=target.pk, unidad__grupo_id=unidad.grupo_id
-            ).exists():
+            ).exists() and existing_assignment is None:
                 raise PermissionDenied("El adulto debe estar vinculado de forma segura al grupo.")
-            if any(row.adulto_id == target.pk for row in existing):
-                raise ValidationError({"asignacion": "El adulto ya tiene una asignacion en esta unidad."})
-            asignacion = AdultoUnidadRol(unidad=unidad, adulto=target, rol=assignment_data["rol"])
+            if existing_assignment is None:
+                if any(row.adulto_id == target.pk for row in existing):
+                    raise ValidationError({"asignacion": "El adulto ya tiene una asignacion en esta unidad."})
+                asignacion = AdultoUnidadRol(unidad=unidad, adulto=target, rol=assignment_data["rol"])
+            else:
+                if any(row.pk != existing_assignment.pk and row.adulto_id == target.pk for row in existing):
+                    raise ValidationError({"asignacion": "El adulto tiene asignaciones duplicadas; corrija los datos."})
+                if assignment_data["rol"] == RolAdultoUnidad.RESPONSABLE and any(
+                    row.pk != existing_assignment.pk and row.rol == RolAdultoUnidad.RESPONSABLE
+                    for row in existing
+                ):
+                    raise ValidationError({"asignacion": "La unidad ya tiene una persona responsable."})
+                asignacion = existing_assignment
+                asignacion.unidad = unidad
+                asignacion.rol = assignment_data["rol"]
             asignacion.full_clean()
             asignacion._history_user = locked_user
             try:
                 asignacion.save()
             except IntegrityError as exc:
                 raise ValidationError({"asignacion": "No fue posible crear la asignacion."}) from exc
-            grupo.recalcular_minimo_miembros()
+            for group_id in {grupo.pk, *source_group_ids}:
+                GrupoScout.objects.get(pk=group_id).recalcular_minimo_miembros()
 
         if existing_assignment_data:
             assignments_by_id = {assignment.pk: assignment for assignment in target_assignments}

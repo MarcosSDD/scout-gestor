@@ -235,14 +235,14 @@ export const adultoEdicionCompuestaSchema = z
           .optional(),
       })
       .strict(),
-    crear_asignacion: z.boolean(),
+    cambiar_unidad: z.boolean(),
     asignacion: asignacionAdultoSchema.optional(),
     asignaciones: z.array(asignacionExistenteAdultoSchema),
     foto: fotoSchema.optional(),
   })
   .strict()
   .superRefine((values, context) => {
-    if (values.crear_asignacion && !values.asignacion)
+    if (values.cambiar_unidad && !values.asignacion)
       context.addIssue({
         code: "custom",
         path: ["asignacion"],

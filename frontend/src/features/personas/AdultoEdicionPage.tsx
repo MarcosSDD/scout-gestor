@@ -128,15 +128,15 @@ export function AdultoEdicionPage() {
     defaultValues: {
       persona: {},
       adulto: {},
-      crear_asignacion: false,
+      cambiar_unidad: false,
       asignacion: undefined,
       asignaciones: [],
       foto: undefined,
     },
   });
-  const creatingAssignment = useWatch({
+  const changingUnit = useWatch({
     control: form.control,
-    name: "crear_asignacion",
+    name: "cambiar_unidad",
   });
   const selectedUnitId = useWatch({
     control: form.control,
@@ -152,7 +152,8 @@ export function AdultoEdicionPage() {
   );
   const selectedUnit =
     assignmentOptions.find((unit) => unit.id === Number(selectedUnitId)) ??
-    (creatingAssignment ? assignmentOptions[0] : undefined);
+    (changingUnit ? assignmentOptions[0] : undefined);
+  const currentAssignment = query.data?.data.asignaciones?.[0];
   const editableRoles =
     query.data?.meta?.catalogos?.roles_principales ??
     (query.data?.meta?.roles_editables ?? []).map((value) => ({
@@ -195,7 +196,7 @@ export function AdultoEdicionPage() {
               ?.rol_principal as AdultoEdicionCompuestaFormValues["adulto"]["rol_principal"],
           }
         : {},
-      crear_asignacion: false,
+      cambiar_unidad: false,
       asignacion: undefined,
       asignaciones: (data.asignaciones ?? []).map(({ id, rol }) => ({ id, rol })),
       foto: undefined,
@@ -208,20 +209,22 @@ export function AdultoEdicionPage() {
     [preview],
   );
   useEffect(() => {
-    if (!creatingAssignment) return;
+    if (!changingUnit) return;
     const unit = selectedUnit;
     if (!unit) return;
     const current = form.getValues("asignacion.rol");
     const role =
       current && unit.roles_permitidos.includes(current as RolUnidad)
         ? (current as RolUnidad)
-        : unit.roles_permitidos[0]!;
+        : currentAssignment && unit.roles_permitidos.includes(currentAssignment.rol)
+          ? currentAssignment.rol
+          : unit.roles_permitidos[0]!;
     if (unit.id !== Number(selectedUnitId) || current !== role)
       form.setValue("asignacion", { unidad: unit.id, rol: role }, {
         shouldDirty: true,
         shouldValidate: true,
       });
-  }, [assignmentOptions, creatingAssignment, form, selectedUnit, selectedUnitId]);
+  }, [assignmentOptions, changingUnit, currentAssignment, form, selectedUnit, selectedUnitId]);
 
   const unsavedChangesDialog = useUnsavedChanges(form.formState.isDirty);
   if (query.isLoading)
@@ -276,7 +279,7 @@ export function AdultoEdicionPage() {
         ? { email: values.persona.email }
         : {}),
     };
-    const asignaciones = canCreateAssignment
+    const asignaciones = canCreateAssignment && !values.cambiar_unidad
       ? values.asignaciones.filter(
           (_, index) => Boolean(dirty.asignaciones?.[index]?.rol),
         )
@@ -286,7 +289,7 @@ export function AdultoEdicionPage() {
       ...(canRole && dirty.adulto?.rol_principal
         ? { adulto: values.adulto }
         : {}),
-      ...(canCreateAssignment && values.crear_asignacion && values.asignacion
+      ...(canCreateAssignment && values.cambiar_unidad && values.asignacion
         ? { asignacion: values.asignacion }
         : {}),
       ...(asignaciones.length ? { asignaciones } : {}),
@@ -444,6 +447,7 @@ export function AdultoEdicionPage() {
                         label="Cargo en la unidad"
                         options={unitRoleOptions}
                         {...form.register(`asignaciones.${index}.rol`)}
+                        disabled={changingUnit}
                         error={errors.asignaciones?.[index]?.rol?.message}
                       />
                     </div>
@@ -456,25 +460,30 @@ export function AdultoEdicionPage() {
                 className={styles.newAssignment}
                 aria-labelledby="nueva-asignacion-title"
               >
-                <h2 id="nueva-asignacion-title">Agregar unidad</h2>
+                <h2 id="nueva-asignacion-title">
+                  {currentAssignment ? "Cambiar unidad" : "Asignar unidad"}
+                </h2>
                 {destinations.isLoading ? (
                   <p role="status">Cargando unidades autorizadas…</p>
                 ) : null}
                 {destinations.isError || !assignmentOptions.length ? (
                   <p>
-                    No hay unidades autorizadas disponibles para una nueva
-                    asignación.
+                    {currentAssignment
+                      ? "No hay otras unidades autorizadas disponibles para cambiar la unidad."
+                      : "No hay unidades autorizadas disponibles para asignar."}
                   </p>
                 ) : (
                   <>
                     <label className="form-checkbox">
                       <input
                         type="checkbox"
-                        {...form.register("crear_asignacion")}
+                        {...form.register("cambiar_unidad")}
                       />{" "}
-                      Crear una nueva asignación de unidad
+                      {currentAssignment
+                        ? "Cambiar la unidad actual"
+                        : "Asignar una unidad"}
                     </label>
-                    {creatingAssignment ? (
+                    {changingUnit ? (
                       <div className="form-grid">
                         <FormSelect
                           label="Unidad autorizada"

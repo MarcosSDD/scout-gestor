@@ -15,6 +15,16 @@ def duplicate_adult_unit_role_pairs():
     )
 
 
+def duplicate_adult_assignments():
+    """Return adults assigned to more than one unit, before enforcing the invariant."""
+    return (
+        AdultoUnidadRol.objects.values("adulto_id")
+        .annotate(total=Count("id"), unidades=Count("unidad_id", distinct=True))
+        .filter(unidades__gt=1)
+        .order_by("adulto_id")
+    )
+
+
 def unidad_detail_summary(unidad_id: int) -> dict[str, int]:
     """Return one unit's structural counters using a single SQL query."""
     active_beneficiarios = (
