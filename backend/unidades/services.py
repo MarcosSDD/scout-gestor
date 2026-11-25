@@ -27,11 +27,6 @@ def _validate_unit_population(unidad):
     sexo_esperado = SexoPersona.MASCULINO if composicion == ComposicionPermitida.SOLO_HOMBRES else SexoPersona.FEMENINO
     if activos.exclude(persona__sexo=sexo_esperado).exists():
         raise ValidationError({"tipo_composicion": "La composicion no admite a los beneficiarios activos actuales."})
-    adultos = AdultoUnidadRol.objects.select_for_update().select_related("adulto__persona").filter(
-        unidad=unidad, adulto__persona__estado=EstadoPersona.ACTIVO
-    )
-    if adultos.exclude(adulto__persona__sexo=sexo_esperado).exists():
-        raise ValidationError({"tipo_composicion": "La composicion no admite al equipo adulto actual."})
     if Subgrupo.objects.filter(unidad=unidad, lider_juvenil__persona__sexo__isnull=False).exclude(
         lider_juvenil__persona__sexo=sexo_esperado
     ).exists():

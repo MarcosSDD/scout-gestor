@@ -8,7 +8,7 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 from PIL import Image
 
-from catalogos.models import Distrito, Rama, Zona
+from catalogos.models import ComposicionPermitida, Distrito, Rama, Zona
 from organizacion.models import GrupoScout, TipoGrupo
 from personas.models import Adulto, Persona, RolAdulto, SexoPersona
 from unidades.models import AdultoUnidadRol, RolAdultoUnidad, Unidad
@@ -57,6 +57,22 @@ class AdultoEdicionApiTests(TestCase):
         self.assertEqual(response.status_code, 200)
         assignment.refresh_from_db()
         self.assertEqual(assignment.rol, RolAdultoUnidad.COLABORADOR)
+
+    def test_patch_compuesto_permite_adulto_en_unidad_de_composicion_restringida(self):
+        unit_mujeres = Unidad.objects.create(
+            grupo=self.unidad.grupo, rama=self.unidad.rama, nombre="Unidad Mujeres", tipo_composicion=ComposicionPermitida.SOLO_MUJERES,
+        )
+        response = self.client.patch(
+            f"/api/v1/personas/adultos/{self.adulto.pk}/edicion/",
+            {"asignacion": {"unidad": unit_mujeres.pk, "rol": RolAdultoUnidad.ASISTENTE}},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(
+            AdultoUnidadRol.objects.filter(
+                adulto=self.adulto, unidad=unit_mujeres, rol=RolAdultoUnidad.ASISTENTE,
+            ).exists(),
+        )
 
     def test_patch_rechaza_id_de_asignacion_de_otro_adulto(self):
         other_persona = Persona.objects.create(

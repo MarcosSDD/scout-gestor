@@ -1,4 +1,5 @@
 import { getApiErrorKind, toApiError } from './errors'
+import type { ApiError } from './types'
 
 describe('toApiError', () => {
   it('returns backend envelope when response already matches ApiError', () => {
@@ -21,6 +22,22 @@ describe('toApiError', () => {
     }
 
     expect(toApiError(axiosError)).toEqual({ ...backendError, error: { ...backendError.error, status: 403 } })
+  })
+
+  it('returns an already normalized ApiError without wrapping it again', () => {
+    const apiError: ApiError = {
+      success: false,
+      error: {
+        code: 'invalid',
+        message: 'Request error',
+        details: { non_field_errors: ['La unidad permite solo adultas mujeres'] },
+        status: 400,
+      },
+    }
+
+    const normalized = toApiError(apiError)
+
+    expect(normalized).toEqual(apiError)
   })
 
   it('normalizes axios network/unknown response errors', () => {

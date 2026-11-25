@@ -13,7 +13,7 @@ from rest_framework import status
 from rest_framework.test import APITestCase
 from pypdf import PdfWriter
 
-from catalogos.models import Distrito, Rama, Zona
+from catalogos.models import ComposicionPermitida, Distrito, Rama, Zona
 from organizacion.models import ConsejoGrupo, GrupoScout, TipoGrupo
 from personas.models import Adulto, Persona, RolAdulto, SexoPersona
 from unidades.models import AdultoUnidadRol, RolAdultoUnidad, Unidad
@@ -125,6 +125,16 @@ class AltaAdultoApiTests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
         self.assertTrue(response.data["success"])
         self.assertEqual(response.data["data"]["asignacion"]["unidad"], self.unidad_ajena.pk)
+
+    def test_alta_adulto_de_cualquier_sexo_en_unidad_restringida(self):
+        user = self.actor("staff-segregada", staff=True)
+        unidad_mujeres = Unidad.objects.create(
+            grupo=self.grupo, rama=self.rama, nombre="Unidad Mujeres", tipo_composicion=ComposicionPermitida.SOLO_MUJERES,
+        )
+        response = self.post_as(user, self.payload(unit=unidad_mujeres, sexo=SexoPersona.MASCULINO))
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(response.data["data"]["asignacion"]["unidad"], unidad_mujeres.pk)
 
     def test_staff_puede_crear_responsable_con_certificado_pendiente(self):
         user = self.actor("staff-pendiente", staff=True)

@@ -12,28 +12,34 @@ const DEFAULT_API_ERROR: ApiError = {
   },
 };
 
-function isApiErrorEnvelope(payload: unknown): payload is ApiError {
-  if (!payload || typeof payload !== "object") {
+function isApiErrorPayload(value: unknown): value is ApiError {
+  if (!value || typeof value !== "object") {
     return false;
   }
 
-  const asRecord = payload as Record<string, unknown>;
-  const error = asRecord.error as Record<string, unknown> | undefined;
+  const candidate = value as Partial<ApiError> & { error?: unknown };
+  const error = candidate.error as Partial<ApiError["error"]> | undefined;
 
   return (
-    asRecord.success === false &&
+    candidate.success === false &&
     !!error &&
     typeof error.code === "string" &&
-    typeof error.message === "string" &&
-    "details" in error
+    typeof error.message === "string"
   );
+}
+
+function normalizeApiError(error: ApiError): ApiError {
+  return {
+    ...error,
+    error: { ...error.error, status: error.error.status ?? null },
+  };
 }
 
 export function toApiError(error: unknown): ApiError {
   if (axios.isAxiosError(error)) {
     const payload = error.response?.data;
 
-    if (isApiErrorEnvelope(payload)) {
+    if (isApiErrorPayload(payload)) {
       return {
         ...payload,
         error: { ...payload.error, status: error.response?.status ?? null },
@@ -51,6 +57,10 @@ export function toApiError(error: unknown): ApiError {
         },
       },
     };
+  }
+
+  if (isApiErrorPayload(error)) {
+    return normalizeApiError(error);
   }
 
   return {

@@ -931,7 +931,7 @@ class PersonasUnidadesApiTests(APITestCase):
         self.assertEqual(fecha_futura_response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertIn("fecha", str(fecha_futura_response.data["error"]["details"]))
 
-    def test_unidades_adulto_rol_respeta_regla_composicion(self):
+    def test_unidades_adulto_rol_no_se_restringe_por_sexo(self):
         self._authenticate()
 
         persona_id = self._create_persona_fixture(
@@ -960,8 +960,8 @@ class PersonasUnidadesApiTests(APITestCase):
             format="json",
         )
 
-        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertFalse(response.data["success"])
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertTrue(response.data["success"])
 
     def test_subgrupo_y_miembro_crud_base(self):
         self._authenticate()

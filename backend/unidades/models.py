@@ -146,8 +146,6 @@ class AdultoUnidadRol(TimeStampedModel):
         from django.core.exceptions import ValidationError
         from django.utils import timezone
 
-        from personas.models import SexoPersona
-
         if self.unidad.estado != EstadoUnidad.ACTIVA:
             raise ValidationError({"unidad": "Solo se pueden asignar adultos a unidades activas."})
         if (
@@ -155,12 +153,5 @@ class AdultoUnidadRol(TimeStampedModel):
             and self.adulto.certificado_vigencia_hasta < timezone.localdate()
         ):
             raise ValidationError("No se puede asignar un adulto con certificado vencido")
-
-        composicion = self.unidad.composicion_actual()
-        sexo = self.adulto.persona.sexo
-        if composicion == ComposicionPermitida.SOLO_HOMBRES and sexo != SexoPersona.MASCULINO:
-            raise ValidationError("La unidad permite solo adultos hombres")
-        if composicion == ComposicionPermitida.SOLO_MUJERES and sexo != SexoPersona.FEMENINO:
-            raise ValidationError("La unidad permite solo adultas mujeres")
 
 # Create your models here.

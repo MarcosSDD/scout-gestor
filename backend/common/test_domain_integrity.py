@@ -102,8 +102,18 @@ class DomainIntegrityAuditTests(TransactionTestCase):
         self.assertEqual(counts["unidades_sobre_cupo_activo"], 1)
         self.assertEqual(counts["asignaciones_adulto_certificado_vencido"], 1)
         self.assertEqual(counts["beneficiarios_composicion_incompatible"], 1)
-        self.assertEqual(counts["asignaciones_adulto_composicion_incompatible"], 1)
+        self.assertNotIn("asignaciones_adulto_composicion_incompatible", counts)
         self.assertNotIn("Prueba", json.dumps(counts))
+
+    def test_adultos_no_quedan_sospechosos_por_sexo_frente_a_composicion(self):
+        self.unidad.tipo_composicion = ComposicionPermitida.SOLO_HOMBRES
+        self.unidad.save(update_fields=["tipo_composicion"])
+        mujer = self.adulto(50, SexoPersona.FEMENINO, -1)
+        AdultoUnidadRol.objects.create(unidad=self.unidad, adulto=mujer, rol=RolAdultoUnidad.ASISTENTE)
+
+        counts = self.audit()
+        self.assertNotIn("asignaciones_adulto_composicion_incompatible", counts)
+        self.assertEqual(counts["beneficiarios_composicion_incompatible"], 0)
 
     def test_inactive_guardian_does_not_satisfy_rn06_and_inactive_beneficiary_is_excluded(self):
         beneficiary = self.beneficiario(20, self.unidad, self.rama)

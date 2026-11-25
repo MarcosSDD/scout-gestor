@@ -139,11 +139,6 @@ class Command(BaseCommand):
                         sexo_field="persona__sexo",
                         unit_prefix="unidad",
                     ),
-                    "asignaciones_adulto_composicion_incompatible": _incompatible_composition_count(
-                        AdultoUnidadRol.objects.all(),
-                        sexo_field="adulto__persona__sexo",
-                        unit_prefix="unidad",
-                    ),
                 }
                 totals = {
                     "beneficiarios": Beneficiario.objects.count(),

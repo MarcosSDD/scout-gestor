@@ -76,6 +76,11 @@ class StructuralServiceTests(StructuralFixtureMixin, TestCase):
         with self.assertRaises(ValidationError):
             update_unidad(user=self.user, unidad=self.unidad, data={"tipo_composicion": ComposicionPermitida.SOLO_HOMBRES})
 
+    def test_actualizar_composicion_no_restringe_equipo_adulto(self):
+        adulto = self.make_adulto("55555555-5", SexoPersona.MASCULINO)
+        AdultoUnidadRol.objects.create(unidad=self.unidad, adulto=adulto, rol=RolAdultoUnidad.ASISTENTE)
+        update_unidad(user=self.user, unidad=self.unidad, data={"tipo_composicion": ComposicionPermitida.SOLO_MUJERES})
+
     def test_role_is_unique_and_sole_responsible_cannot_be_demoted(self):
         adulto = self.make_adulto("44444444-4", SexoPersona.MASCULINO)
         asignacion = AdultoUnidadRol.objects.create(unidad=self.unidad, adulto=adulto, rol=RolAdultoUnidad.RESPONSABLE)

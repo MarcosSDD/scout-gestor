@@ -351,6 +351,7 @@ export function UnidadFormPage() {
             />
             <FormSelect
               label="Composición"
+              hint="Aplica solo a beneficiarios y lideres juveniles; el equipo adulto puede ser de cualquier sexo."
               options={[
                 { value: "", label: "Selecciona una opción", disabled: true },
                 { value: "SOLO_HOMBRES", label: "Solo hombres" },

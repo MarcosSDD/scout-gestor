@@ -53,11 +53,15 @@ class AdultoUnidadRolTests(TestCase):
             certificado_vigencia_hasta=timezone.localdate() + timezone.timedelta(days=30),
         )
 
-    def test_unidad_acepta_solo_hombres(self):
-        adulta = self._crear_adulto("11111111-1", SexoPersona.FEMENINO)
-        asignacion = AdultoUnidadRol(unidad=self.unidad, adulto=adulta, rol=RolAdultoUnidad.ASISTENTE)
-        with self.assertRaises(ValidationError):
-            asignacion.full_clean()
+    def test_adultos_no_quedan_restringidos_por_composicion(self):
+        # La composicion restringe beneficiadores y lideres juveniles; el equipo
+        # adulto puede integrar cualquier sexo en una unidad segregada.
+        mujer = self._crear_adulto("11111111-1", SexoPersona.FEMENINO)
+        asignacion_mujer = AdultoUnidadRol(unidad=self.unidad, adulto=mujer, rol=RolAdultoUnidad.ASISTENTE)
+        asignacion_mujer.full_clean()
+        hombre = self._crear_adulto("22222222-2", SexoPersona.MASCULINO)
+        asignacion_hombre = AdultoUnidadRol(unidad=self.unidad, adulto=hombre, rol=RolAdultoUnidad.ASISTENTE)
+        asignacion_hombre.full_clean()
 
     def test_unidad_permite_un_solo_responsable(self):
         adulto_1 = self._crear_adulto("22222222-2", SexoPersona.MASCULINO)
