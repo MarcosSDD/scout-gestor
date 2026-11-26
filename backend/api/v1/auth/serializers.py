@@ -2,6 +2,7 @@ from rest_framework import serializers
 from rest_framework.exceptions import AuthenticationFailed
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer, TokenRefreshSerializer
 from rest_framework_simplejwt.tokens import RefreshToken, TokenError
+from django.contrib.auth.password_validation import validate_password
 
 from api.v1.access import get_responsable_grupo_ids, get_unidad_roles, get_user_persona
 from common.identity import normalize_identity_email, resolve_user_by_identity_email
@@ -91,3 +92,25 @@ class MeSerializer(serializers.Serializer):
     responsable_grupo_ids = serializers.ListField(read_only=True)
     unidad_roles = serializers.ListField(read_only=True)
     is_apoderado = serializers.BooleanField(read_only=True)
+
+
+class UpdatePasswordSerializer(serializers.Serializer):
+    token = serializers.CharField(min_length=32, max_length=128, trim_whitespace=True)
+    password = serializers.CharField(write_only=True, min_length=8, max_length=128, style={"input_type": "password"})
+    password_confirmation = serializers.CharField(write_only=True, min_length=8, max_length=128, style={"input_type": "password"})
+
+    def validate(self, attrs):
+        if attrs["password"] != attrs["password_confirmation"]:
+            raise serializers.ValidationError({"password_confirmation": "Las contraseñas no coinciden"})
+        from api.v1.personas.services import invitation_status
+        invitation = invitation_status(attrs["token"])
+        if invitation is None:
+            raise serializers.ValidationError({"token": "La invitación no es válida o expiró"})
+        try:
+            validate_password(attrs["password"], user=invitation.usuario)
+        except Exception as exc:
+            from django.core.exceptions import ValidationError as DjangoValidationError
+            if isinstance(exc, DjangoValidationError):
+                raise serializers.ValidationError({"password": exc.messages}) from exc
+            raise
+        return attrs

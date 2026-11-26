@@ -136,6 +136,12 @@
   background: var(--color-danger, #c62828);
   color: #fff;
 }
+.confirmDialog { max-width: min(440px, calc(100vw - 32px)); padding: 28px; border: 1px solid var(--ui-border, #dbe4d5); border-radius: 20px; color: var(--ui-text, #111); box-shadow: 0 1.5rem 4rem rgb(15 35 20 / 28%); }
+.confirmDialog::backdrop { background: rgb(15 35 20 / 45%); }
+.confirmDialog h2 { margin: 0 0 10px; }
+.confirmDialog p { line-height: 1.5; }
+.dialogActions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 22px; }
+.dialogActions button { min-height: 44px; padding: 10px 16px; border: 0; border-radius: 12px; font: inherit; font-weight: 700; cursor: pointer; }
 .actionIcon {
   display: inline-flex;
   flex: 0 0 auto;

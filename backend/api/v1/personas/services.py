@@ -1,4 +1,10 @@
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.conf import settings
+from django.contrib.auth import get_user_model
+from django.contrib.auth.password_validation import validate_password
+from django.utils.crypto import get_random_string
+import hashlib
+import logging
 from django.db import IntegrityError, transaction
 from django.db.models import Q
 from django.utils import timezone
@@ -10,12 +16,15 @@ from personas.models import (
     ApoderadoBeneficiario,
     Beneficiario,
     EstadoPersona,
+    InvitacionCuenta,
     Persona,
     RolAdulto,
     SexoPersona,
 )
 from unidades.models import AdultoUnidadRol, RolAdultoUnidad, SubgrupoMiembro, Unidad
 from unidades.models import EstadoUnidad
+
+logger = logging.getLogger(__name__)
 
 
 class DuplicatePersonaRutError(Exception):
@@ -64,11 +73,21 @@ def create_adulto_con_asignacion(*, user, data: dict) -> tuple[Adulto, AdultoUni
     validar_rut(rut)
     if Persona.objects.filter(rut=rut).exists():
         raise DuplicatePersonaRutError
+    email = data["email"]
+    from common.identity import users_matching_identity_email
+    if users_matching_identity_email(email).exists():
+        raise DuplicatePersonaIdentityError
+    account = get_user_model()(username=f"pending-{get_random_string(32)}", email=email)
+    account.set_unusable_password()
+    account.is_active = False
+    account.full_clean()
+    account.save()
     persona = Persona(
+        usuario=account,
         rut=rut, nombres=data["nombres"], apellidos=data["apellidos"],
         fecha_nacimiento=data["fecha_nacimiento"], sexo=data["sexo"],
         direccion=data["direccion"], telefono=data["telefono"], email=data.get("email", ""),
-        estado=EstadoPersona.ACTIVO,
+        estado=EstadoPersona.PENDIENTE_CONFIRMACION,
     )
     try:
         persona.full_clean()
@@ -111,7 +130,129 @@ def create_adulto_con_asignacion(*, user, data: dict) -> tuple[Adulto, AdultoUni
         if adulto and adulto.certificado_inhabilidades and adulto.certificado_inhabilidades.name:
             adulto.certificado_inhabilidades.storage.delete(adulto.certificado_inhabilidades.name)
         raise
+    if data.get("enviar_invitacion"):
+        issue_account_invitation(persona=persona, created_by=locked_user)
     return adulto, asignacion
+
+
+def _token_digest(raw_token):
+    if not isinstance(raw_token, str) or not 32 <= len(raw_token) <= 128:
+        return None
+    return hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+
+
+@transaction.atomic
+def issue_account_invitation(*, persona: Persona, created_by=None) -> str:
+    """Revoke previous invitations and issue/send a new one after commit."""
+    from datetime import timedelta
+    from django.utils import timezone
+    from common.emailing import send_account_invitation
+
+    # ``Persona.usuario`` is nullable.  PostgreSQL rejects ``FOR UPDATE`` over
+    # the nullable side of the LEFT OUTER JOIN produced by select_related(), so
+    # lock each row independently.
+    persona = Persona.objects.select_for_update().get(pk=persona.pk)
+    if persona.usuario_id:
+        persona.usuario = get_user_model().objects.select_for_update().get(
+            pk=persona.usuario_id
+        )
+    target_adulto = Adulto.objects.select_for_update().filter(persona_id=persona.pk).first()
+    if target_adulto:
+        assignments = list(AdultoUnidadRol.objects.select_for_update().filter(adulto_id=target_adulto.pk))
+        list(Unidad.objects.select_for_update().filter(pk__in=[item.unidad_id for item in assignments]))
+    if created_by is not None:
+        locked_actor = get_user_model().objects.select_for_update().get(pk=created_by.pk)
+        actor_persona = Persona.objects.select_for_update().filter(usuario_id=locked_actor.pk).first()
+        actor_adulto = Adulto.objects.select_for_update().filter(persona_id=getattr(actor_persona, "pk", None)).first()
+        if actor_adulto:
+            from organizacion.models import ConsejoGrupo
+            list(ConsejoGrupo.objects.select_for_update().filter(responsable_grupo_id=actor_adulto.pk))
+            actor_assignments = list(
+                AdultoUnidadRol.objects.select_for_update().filter(adulto_id=actor_adulto.pk)
+            )
+            list(Unidad.objects.select_for_update().filter(pk__in=[row.unidad_id for row in actor_assignments]))
+        from api.v1.access import can_send_invitation
+        if not target_adulto or not can_send_invitation(locked_actor, target_adulto):
+            raise PermissionDenied("No tiene permisos para enviar esta invitación")
+    if not persona.usuario_id or not persona.email:
+        raise ValidationError({"email": "La Persona debe tener una cuenta y correo"})
+    if persona.usuario.is_active:
+        raise ValidationError({"non_field_errors": "La cuenta ya está activa"})
+    now = timezone.now()
+    InvitacionCuenta.objects.select_for_update().filter(
+        persona=persona, used_at__isnull=True, revoked_at__isnull=True
+    ).update(revoked_at=now)
+    raw = get_random_string(64)
+    invitation = InvitacionCuenta(
+        persona=persona, usuario=persona.usuario, token_hash=_token_digest(raw),
+        expires_at=now + timedelta(hours=getattr(settings, "INVITATION_EXPIRY_HOURS", 24)),
+        created_by=created_by,
+    )
+    invitation.full_clean()
+    invitation.save()
+    base = getattr(settings, "INVITATION_CONFIRMATION_URL", "http://localhost:4000/confirm/")
+    url = f"{base.rstrip('/')}/{raw}/"
+
+    def deliver():
+        try:
+            send_account_invitation(
+                recipient=persona.email,
+                name=f"{persona.nombres} {persona.apellidos}",
+                confirmation_url=url,
+                expires_at=invitation.expires_at,
+            )
+            InvitacionCuenta.objects.filter(pk=invitation.pk).update(
+                sent_at=timezone.now(), estado_entrega=InvitacionCuenta.EstadoEntrega.ENVIADA,
+                delivery_error="",
+            )
+        except Exception:
+            # Delivery is deliberately outside the database transaction: a SMTP
+            # outage must not undo a successful alta or resend operation.
+            logger.exception("No se pudo enviar invitación de cuenta")
+            InvitacionCuenta.objects.filter(pk=invitation.pk).update(
+                estado_entrega=InvitacionCuenta.EstadoEntrega.ERROR,
+                delivery_error="No se pudo entregar la invitación.",
+            )
+
+    transaction.on_commit(deliver)
+    return raw
+
+
+def invitation_status(raw_token):
+    if _token_digest(raw_token) is None:
+        return None
+    from django.utils import timezone
+    invitation = InvitacionCuenta.objects.filter(token_hash=_token_digest(raw_token)).select_related("persona").first()
+    if not invitation or not invitation.usable:
+        return None
+    return invitation
+
+
+@transaction.atomic
+def confirm_account_invitation(*, raw_token, password) -> Persona:
+    from django.utils import timezone
+    digest = _token_digest(raw_token)
+    invitation = InvitacionCuenta.objects.select_for_update().select_related("persona", "usuario").filter(
+        token_hash=digest
+    ).first()
+    if not invitation or not invitation.usable:
+        raise ValidationError({"token": "La invitación no es válida o expiró"})
+    user = get_user_model().objects.select_for_update().get(pk=invitation.usuario_id)
+    persona = Persona.objects.select_for_update().get(pk=invitation.persona_id)
+    validate_password(password, user=user)
+    user.set_password(password)
+    user.is_active = True
+    user.full_clean(exclude=["password"])
+    user.save(update_fields=["password", "is_active", "updated_at"] if hasattr(user, "updated_at") else ["password", "is_active"])
+    persona.estado = EstadoPersona.ACTIVO
+    persona.full_clean()
+    persona.save()
+    invitation.used_at = timezone.now()
+    invitation.save(update_fields=["used_at", "updated_at"] if hasattr(invitation, "updated_at") else ["used_at"])
+    InvitacionCuenta.objects.filter(usuario_id=user.pk, used_at__isnull=True, revoked_at__isnull=True).exclude(
+        pk=invitation.pk
+    ).update(revoked_at=timezone.now())
+    return persona
 
 
 @transaction.atomic

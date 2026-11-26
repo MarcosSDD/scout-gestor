@@ -20,6 +20,7 @@ def private_certificado_upload_to(instance, filename):
 class EstadoPersona(models.TextChoices):
     ACTIVO = "ACTIVO", "Activo"
     INACTIVO = "INACTIVO", "Inactivo"
+    PENDIENTE_CONFIRMACION = "PENDIENTE_CONFIRMACION", "Pendiente de confirmación"
 
 
 class SexoPersona(models.TextChoices):
@@ -68,7 +69,7 @@ class Persona(TimeStampedModel):
     telefono = models.CharField(max_length=30)
     email = models.EmailField(blank=True)
     foto = models.ImageField(upload_to=private_persona_foto_upload_to, blank=True, null=True, validators=[validar_foto_persona])
-    estado = models.CharField(max_length=10, choices=EstadoPersona.choices, default=EstadoPersona.ACTIVO)
+    estado = models.CharField(max_length=24, choices=EstadoPersona.choices, default=EstadoPersona.ACTIVO)
     history = HistoricalRecords()
 
     class Meta:
@@ -146,6 +147,36 @@ class Adulto(TimeStampedModel):
             and self.certificado_vigencia_hasta
             and self.certificado_vigencia_hasta >= timezone.localdate()
         )
+
+
+class InvitacionCuenta(TimeStampedModel):
+    """One-time, hashed account invitation for a linked Persona."""
+    persona = models.ForeignKey(Persona, on_delete=models.CASCADE, related_name="invitaciones_cuenta")
+    usuario = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="invitaciones_cuenta")
+    token_hash = models.CharField(max_length=64, unique=True)
+    expires_at = models.DateTimeField()
+    used_at = models.DateTimeField(null=True, blank=True)
+    revoked_at = models.DateTimeField(null=True, blank=True)
+    sent_at = models.DateTimeField(null=True, blank=True)
+    class EstadoEntrega(models.TextChoices):
+        PENDIENTE = "PENDIENTE", "Pendiente"
+        ENVIADA = "ENVIADA", "Enviada"
+        ERROR = "ERROR", "Error de entrega"
+
+    estado_entrega = models.CharField(max_length=12, choices=EstadoEntrega.choices, default=EstadoEntrega.PENDIENTE)
+    delivery_error = models.CharField(max_length=500, blank=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="invitaciones_cuenta_creadas",
+    )
+
+    class Meta:
+        indexes = [models.Index(fields=["persona", "expires_at"])]
+
+    @property
+    def usable(self):
+        from django.utils import timezone
+        return not self.used_at and not self.revoked_at and self.expires_at > timezone.now()
 
 
 class Apoderado(TimeStampedModel):

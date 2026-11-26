@@ -359,6 +359,7 @@ export type AdultoAltaPayload = {
   email?: string;
   certificado_inhabilidades?: File;
   certificado_vigencia_hasta?: string;
+  enviar_invitacion?: boolean;
 };
 export type AdultoAltaResult = {
   adulto: { id: number; persona: number };
@@ -509,6 +510,13 @@ export async function createAdultoAlta(payload: AdultoAltaPayload) {
   const { data } = await httpClient.post<ApiSuccess<AdultoAltaResult>>(
     "/personas/altas/adulto/",
     asFormData(payload as unknown as Record<string, unknown>),
+  );
+  return data;
+}
+
+export async function sendAdultoInvitation(id: number) {
+  const { data } = await httpClient.post<ApiSuccess<{ delivery_status: "PENDIENTE" | "ENVIADA" | "ERROR" }>>(
+    `/personas/adultos/${id}/invitacion/`,
   );
   return data;
 }

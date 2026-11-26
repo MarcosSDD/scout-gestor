@@ -1,10 +1,15 @@
 from django.urls import path
 
-from api.v1.auth.views import LogoutView, MeView, ScoutTokenObtainPairView, ScoutTokenRefreshView
+from api.v1.auth.views import (
+    LogoutView, MeView, ScoutTokenObtainPairView, ScoutTokenRefreshView,
+    ConfirmInvitationView, UpdatePasswordView,
+)
 
 urlpatterns = [
     path("token/", ScoutTokenObtainPairView.as_view(), name="auth-token"),
     path("token/refresh/", ScoutTokenRefreshView.as_view(), name="auth-token-refresh"),
     path("me/", MeView.as_view(), name="auth-me"),
     path("logout/", LogoutView.as_view(), name="auth-logout"),
+    path("confirm/<str:token>/", ConfirmInvitationView.as_view(), name="auth-confirm-invitation"),
+    path("update-password/", UpdatePasswordView.as_view(), name="auth-update-password"),
 ]

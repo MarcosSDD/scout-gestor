@@ -27,6 +27,7 @@ from api.v1.personas.views import (
     AltaApoderadoView,
     AltaAdultoView,
     BeneficiariosAltaApoderadoOptionsView,
+    AdultoInvitacionView,
 )
 
 urlpatterns = [
@@ -54,6 +55,7 @@ urlpatterns = [
     path("<int:pk>/foto/", PersonaFotoDownloadView.as_view(), name="personas-foto"),
     path("adultos/", AdultoListCreateView.as_view(), name="adultos-list"),
     path("adultos/<int:pk>/", AdultoRetrieveUpdateView.as_view(), name="adultos-detail"),
+    path("adultos/<int:pk>/invitacion/", AdultoInvitacionView.as_view(), name="adultos-invitacion"),
     path("adultos/<int:pk>/edicion/", AdultoEdicionView.as_view(), name="adultos-edicion"),
     path("adultos/<int:pk>/certificado/", AdultoCertificadoDownloadView.as_view(), name="adultos-certificado"),
     path("beneficiarios/", BeneficiarioListCreateView.as_view(), name="beneficiarios-list"),

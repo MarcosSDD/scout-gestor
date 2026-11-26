@@ -43,6 +43,7 @@ import { ApoderadoAltaPage } from "../features/personas/ApoderadoAltaPage";
 import { ApoderadoBeneficiariosManagerPage } from "../features/personas/ApoderadoBeneficiariosManagerPage";
 import { AdultoAltaPage } from "../features/personas/AdultoAltaPage";
 import { AdultoAsignacionPage } from "../features/personas/AdultoAsignacionPage";
+import { InvitationConfirmationPage } from "../features/invitations/InvitationConfirmationPage";
 import {
   ProgresionFormPage,
   ProgresionesPage,
@@ -133,6 +134,7 @@ function App() {
     <Routes>
       <Route path="/" element={<Navigate to="/login" replace />} />
       <Route path="/login" element={<LoginPage />} />
+      <Route path="/confirm/:token" element={<InvitationConfirmationPage />} />
       <Route path="/sesion-iniciada" element={<Navigate to="/app" replace />} />
       <Route
         path="/app"

@@ -628,7 +628,12 @@ class StructuralAuthorizationTests(StructuralFixtureMixin, APITestCase):
         self.assertEqual(
             set(staff_response.data["meta"]["roles_editables"]), set(RolAdulto.values)
         )
-        self.assertTrue(all(staff_response.data["meta"]["permissions"].values()))
+        self.assertTrue(all(
+            value
+            for key, value in staff_response.data["meta"]["permissions"].items()
+            if key != "can_send_invitation"
+        ))
+        self.assertFalse(staff_response.data["meta"]["permissions"]["can_send_invitation"])
 
     def test_adulto_profile_patch_reserves_privileged_roles_for_staff(self):
         target = self._adult_detail_fixture()

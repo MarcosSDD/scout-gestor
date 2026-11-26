@@ -22,6 +22,7 @@ import {
   patchCertificado,
   patchPersona,
   patchProgresion,
+  sendAdultoInvitation,
   type BeneficiarioAsignacion,
   type BeneficiarioEdicionPatch,
   type ApoderadoEdicionPatch,
@@ -165,6 +166,16 @@ export function useAdultoMutation(id: number) {
   return useMutation({
     mutationFn: (values: AdultoPatch) => request(() => patchAdulto(id, values)),
     onSuccess: () => invalidarPersona(queryClient, undefined, undefined, id),
+  });
+}
+export function useSendAdultoInvitationMutation(id: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => request(() => sendAdultoInvitation(id)),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: personasQueryKeys.adulto(id) });
+      void queryClient.invalidateQueries({ queryKey: ["personas"] });
+    },
   });
 }
 export function useAdultoEdicionMutation(id: number) {

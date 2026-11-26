@@ -1,0 +1,12 @@
+.form { display: grid; gap: 18px; }
+.introduction { margin: 0; color: #3e5145; font-family: var(--font-body, Roboto, system-ui, sans-serif); line-height: 1.6; }
+.field { display: grid; gap: 7px; }
+.field label { color: #173b22; font-weight: 700; }
+.field input { min-height: 46px; padding: 10px 12px; border: 1px solid #9caf9f; border-radius: 10px; font: inherit; }
+.field input:focus-visible, .button:focus-visible, .loginLink:focus-visible { outline: 3px solid #166534; outline-offset: 3px; }
+.error { margin: 0; color: #9b1c1c; font-size: .9rem; line-height: 1.45; }
+.button { min-height: 48px; border: 0; border-radius: 12px; background: #1b5e20; color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+.button:disabled { cursor: wait; opacity: .65; }
+.completed { display: grid; gap: 16px; color: #1b5e20; font-weight: 700; }
+.completed p { margin: 0; line-height: 1.6; }
+.loginLink { display: inline-flex; width: fit-content; min-height: 44px; align-items: center; justify-content: center; border-radius: 12px; padding: 0 18px; color: #fff; background: #1b5e20; text-decoration: none; }

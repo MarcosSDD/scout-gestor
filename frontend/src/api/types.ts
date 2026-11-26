@@ -47,6 +47,7 @@ export type DetailPermissions = {
   can_reassign?: boolean;
   can_edit_role?: boolean;
   can_add_apoderado?: boolean;
+  can_send_invitation?: boolean;
 };
 
 export type DetailMeta = {

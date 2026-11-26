@@ -280,6 +280,7 @@ export const adultoAltaSchema = z
       .string()
       .refine((date) => !date || date >= today(), "La vigencia no puede estar vencida.")
       .optional(),
+    enviar_invitacion: z.boolean().optional(),
   })
   .superRefine((values, context) => {
     const hasCertificate = values.certificado_inhabilidades instanceof File;

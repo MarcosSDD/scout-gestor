@@ -2,6 +2,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useEffect, useState, type ReactNode } from "react";
 import { useForm, useWatch, type Path } from "react-hook-form";
 import { useNavigate } from "react-router-dom";
+import { FiSend } from "react-icons/fi";
 import { toast } from "react-toastify";
 
 import { toApiError } from "../../api/errors";
@@ -12,6 +13,7 @@ import { FormErrorSummary } from "../forms/FormErrorSummary";
 import { FormField } from "../forms/FormField";
 import { DropzoneFileInput } from "../forms/DropzoneFileInput";
 import { FormSelect } from "../forms/FormSelect";
+import { FormCheckbox } from "../forms/FormCheckbox";
 import { allowDirtyNavigation } from "../forms/useDirtyNavigationGuard";
 import { useUnsavedChanges } from "../forms/useUnsavedChanges";
 import { BackLink } from "../ui/BackLink";
@@ -71,6 +73,7 @@ export function AdultoAltaPage() {
       telefono: "",
       email: "",
       certificado_vigencia_hasta: "",
+      enviar_invitacion: true,
     },
   });
   const errors = form.formState.errors;
@@ -97,8 +100,9 @@ export function AdultoAltaPage() {
   async function submit(values: AdultoAltaFormValues) {
     if (mutation.isPending) return;
     setGlobalErrors([]);
-    const {
-      email,
+      const {
+        email,
+        enviar_invitacion,
       certificado_inhabilidades,
       certificado_vigencia_hasta,
       ...payload
@@ -110,6 +114,7 @@ export function AdultoAltaPage() {
       const result = await mutation.mutateAsync({
         ...payload,
         ...(email ? { email } : {}),
+        ...(enviar_invitacion ? { enviar_invitacion: true } : {}),
         ...certificate,
       });
       toast.success(values.sexo === "M" ? "Dirigente creado." : "Guiadora creada.");
@@ -178,6 +183,15 @@ export function AdultoAltaPage() {
               }
             />
           </div>
+        </fieldset>
+        <fieldset>
+          <legend>Acceso a la cuenta</legend>
+          <FormCheckbox
+            label="Enviar invitación por correo"
+            icon={<FiSend />}
+            {...form.register("enviar_invitacion")}
+          />
+          <p>La persona podrá confirmar su cuenta y definir su contraseña desde el enlace recibido.</p>
         </fieldset>
         <fieldset>
           <legend>Identidad</legend>

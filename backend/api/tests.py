@@ -2900,7 +2900,7 @@ class RbacApiTests(APITestCase):
         self.assertEqual(persona_permissions, {"can_edit": True, "can_edit_identity": True, "can_edit_contact": True, "can_replace_photo": True, "can_download_photo": True})
         self.assertEqual(
             adulto_permissions,
-            {"can_edit": True, "can_edit_persona": True, "can_manage_adult_assignments": True, "can_download_photo": True, "can_download_certificate": True, "can_renew_certificate": True},
+            {"can_edit": True, "can_edit_persona": True, "can_manage_adult_assignments": True, "can_download_photo": True, "can_download_certificate": True, "can_renew_certificate": True, "can_send_invitation": False},
         )
         self.assertEqual(
             beneficiario_permissions,
@@ -2960,7 +2960,7 @@ class RbacApiTests(APITestCase):
         self.assertEqual(persona_permissions, {"can_edit": True, "can_edit_identity": True, "can_edit_contact": True, "can_replace_photo": True, "can_download_photo": True})
         self.assertEqual(
             adulto_permissions,
-            {"can_edit": True, "can_edit_persona": True, "can_manage_adult_assignments": True, "can_download_photo": True, "can_download_certificate": True, "can_renew_certificate": True},
+            {"can_edit": True, "can_edit_persona": True, "can_manage_adult_assignments": True, "can_download_photo": True, "can_download_certificate": True, "can_renew_certificate": True, "can_send_invitation": False},
         )
         self.assertTrue(adulto_response.data["data"]["certificado_disponible"])
         self.assertEqual(

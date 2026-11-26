@@ -97,6 +97,7 @@ from api.v1.personas.services import (
     create_adulto_con_asignacion,
     create_apoderado_beneficiario, deactivate_apoderado_beneficiario,
     edit_adulto_compuesto,
+    issue_account_invitation,
 )
 from api.v1.personas.permissions import CanEditAdultoProfile
 from api.v1.personas.card_meta import card_meta_for_page
@@ -366,6 +367,8 @@ class AltaAdultoView(_FileWriteThrottleMixin, GenericAPIView):
             adulto, asignacion = create_adulto_con_asignacion(user=request.user, data=data)
         except DuplicatePersonaRutError as exc:
             raise AltaConflict() from exc
+        except DuplicatePersonaIdentityError as exc:
+            raise AltaConflict() from exc
         except DjangoValidationError as exc:
             details = exc.message_dict if hasattr(exc, "message_dict") else {"non_field_errors": exc.messages}
             raise ValidationError(details) from exc
@@ -375,6 +378,31 @@ class AltaAdultoView(_FileWriteThrottleMixin, GenericAPIView):
             data={"adulto": {"id": adulto.pk, "persona": adulto.persona_id},
                   "asignacion": {"id": asignacion.pk, "unidad": asignacion.unidad_id, "rol": asignacion.rol}},
             message="Alta de adulto creada", status_code=status.HTTP_201_CREATED,
+        )
+
+
+class AdultoInvitacionView(_FileWriteThrottleMixin, GenericAPIView):
+    permission_classes = [IsAuthenticated]
+    throttle_scope = "invitation_send"
+
+    def post(self, request, pk):
+        adulto = get_object_or_404(
+            get_accessible_adultos_qs(request.user).select_related("persona"),
+            pk=pk,
+        )
+        from api.v1.access import can_send_invitation
+        if not can_send_invitation(request.user, adulto):
+            raise PermissionDenied("No tiene permisos para enviar esta invitación")
+        try:
+            issue_account_invitation(persona=adulto.persona, created_by=request.user)
+        except DjangoValidationError as exc:
+            details = exc.message_dict if hasattr(exc, "message_dict") else {"non_field_errors": exc.messages}
+            raise ValidationError(details) from exc
+        invitation = adulto.persona.invitaciones_cuenta.order_by("-created_at").first()
+        delivery_status = invitation.estado_entrega if invitation else "PENDIENTE"
+        return success_response(
+            data={"delivery_status": delivery_status},
+            message="Invitación procesada" if delivery_status == "ENVIADA" else "Invitación registrada; la entrega está pendiente o falló",
         )
 
 

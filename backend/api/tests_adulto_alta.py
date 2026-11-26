@@ -33,6 +33,7 @@ class AltaAdultoApiTests(APITestCase):
 
     def setUp(self):
         cache.clear()
+        self._payload_email_counter = 0
         self.media = self.settings()
         self.zona = Zona.objects.create(nombre="Zona VS06")
         self.distrito = Distrito.objects.create(nombre="Distrito VS06", zona=self.zona)
@@ -98,6 +99,7 @@ class AltaAdultoApiTests(APITestCase):
         return user
 
     def payload(self, unit=None, **overrides):
+        self._payload_email_counter += 1
         data = {
             "unidad": (unit or self.unidad).pk,
             "rol_unidad": RolAdultoUnidad.ASISTENTE,
@@ -108,7 +110,7 @@ class AltaAdultoApiTests(APITestCase):
             "sexo": SexoPersona.FEMENINO,
             "direccion": "Direccion nueva",
             "telefono": "999",
-            "email": "nuevo@example.test",
+            "email": f"nuevo-{self._payload_email_counter}@example.test",
             "certificado_inhabilidades": self.certificate(),
             "certificado_vigencia_hasta": str(timezone.localdate() + timedelta(days=30)),
         }

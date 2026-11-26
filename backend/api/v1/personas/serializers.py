@@ -143,7 +143,8 @@ class AltaAdultoSerializer(serializers.Serializer):
     ))
     direccion = serializers.CharField(max_length=200)
     telefono = serializers.CharField(max_length=30)
-    email = serializers.EmailField(required=False, allow_blank=True)
+    email = serializers.EmailField(required=True, allow_blank=False)
+    enviar_invitacion = serializers.BooleanField(required=False, default=False)
     certificado_inhabilidades = serializers.FileField(
         validators=[validar_certificado_inhabilidades], required=False, allow_null=True
     )

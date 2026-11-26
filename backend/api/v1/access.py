@@ -604,6 +604,22 @@ def can_manage_adulto_team(user, adulto: Adulto) -> bool:
     return bool(group_ids and group_ids.issubset(set(get_responsable_grupo_ids(user))))
 
 
+def can_send_invitation(user, adulto: Adulto) -> bool:
+    """Use the same unit/group authority as the adult alta, never frontend metadata."""
+    if not adulto or adulto.persona.estado != EstadoPersona.PENDIENTE_CONFIRMACION:
+        return False
+    if not adulto.persona.usuario_id or adulto.persona.usuario.is_active or not adulto.persona.email:
+        return False
+    if is_full_access(user):
+        return True
+    assignments = list(adulto.asignaciones_unidad.select_related("unidad").filter(unidad__estado=EstadoUnidad.ACTIVA))
+    if not assignments:
+        return False
+    responsible_groups = set(get_responsable_grupo_ids(user))
+    editable_units = set(get_editable_unidad_ids(user))
+    return all(a.unidad.grupo_id in responsible_groups or a.unidad_id in editable_units for a in assignments)
+
+
 def can_download_adulto_certificate(user, adulto: Adulto) -> bool:
     if is_full_access(user):
         return True
@@ -697,6 +713,7 @@ def get_adulto_detail_permissions(user, adulto: Adulto) -> dict[str, bool]:
         "can_download_photo": can_view_persona_photo(user, adulto.persona),
         "can_download_certificate": can_download_adulto_certificate(user, adulto),
         "can_renew_certificate": can_renew_adulto_certificate(user, adulto),
+        "can_send_invitation": can_send_invitation(user, adulto),
     }
 
 

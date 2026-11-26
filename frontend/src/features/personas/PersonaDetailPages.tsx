@@ -29,6 +29,7 @@ import {
   type RegistroProgresion,
 } from "../../api/personasApi";
 import type { DetailPermissions } from "../../api/types";
+import { toApiError } from "../../api/errors";
 
 import type { DetailItem } from "../details/DetailFields";
 import { DetailFields } from "../details/DetailFields";
@@ -58,6 +59,8 @@ import {
   useAdultoRolesQuery,
 } from "../unidades/useStructuralQueries";
 import styles from "./PersonaDetailPage.module.css";
+import { useSendAdultoInvitationMutation } from "./usePersonasMutations";
+import { toast } from "react-toastify";
 
 function idFromParam(value?: string) {
   const id = Number(value);
@@ -80,9 +83,16 @@ function personName(person: Pick<PersonFields, "nombres" | "apellidos">) {
 }
 
 function personItems(person: PersonFields): DetailItem[] {
+  const estado = person.estado === "PENDIENTE_CONFIRMACION"
+    ? "Pendiente de confirmación"
+    : person.estado === "ACTIVO"
+      ? "Activo"
+      : person.estado === "INACTIVO"
+        ? "Inactivo"
+        : person.estado;
   return [
     { label: "Nombre", value: personName(person), icon: <FiUser /> },
-    { label: "Estado", value: person.estado, icon: <FiCheckCircle /> },
+    { label: "Estado", value: estado, icon: <FiCheckCircle /> },
     { label: "RUT", value: person.rut, icon: <FiCreditCard /> },
     {
       label: "Nacimiento",
@@ -209,6 +219,7 @@ function AdultDetailLayout({
     ready: true,
   });
   const name = personName(data.persona) || "Adulto";
+  const invitation = useSendAdultoInvitationMutation(data.id);
   const photoSrc = useAuthorizedPersonaPhoto({
     personaId: data.persona.id,
     available: data.persona.foto_disponible,
@@ -265,6 +276,23 @@ function AdultDetailLayout({
         avatarFallbackAlt="Avatar predeterminado"
         actions={actions}
         navigation={navigation}
+        invitation={permissions?.can_send_invitation ? {
+          canSend: true,
+          isPending: invitation.isPending,
+          onSend: async () => {
+            try {
+              const result = await invitation.mutateAsync();
+              if (result.data.delivery_status === "ENVIADA") {
+                toast.success("Invitación enviada.");
+              } else {
+                toast.warning("La invitación quedó registrada, pero el correo no pudo confirmarse como entregado.");
+              }
+            } catch (error) {
+              toast.error(toApiError(error).error.message);
+              throw error;
+            }
+          },
+        } : undefined}
       />
       {section.current === "informacion" ? (
         <section
@@ -283,7 +311,7 @@ function AdultDetailLayout({
               ...personItems(data.persona),
               {
                 label: "Rol",
-                value: data.rol_principal,
+                 value: data.rol_principal,
                 icon: <FiUserCheck />,
               },
               {

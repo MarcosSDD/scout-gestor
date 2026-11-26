@@ -10,6 +10,26 @@ BASE_DIR = Path(__file__).resolve().parent.parent.parent
 # Carga el .env desde la raíz del proyecto
 load_dotenv(BASE_DIR / ".env")
 
+INVITATION_EXPIRY_HOURS = int(os.getenv("INVITATION_EXPIRY_HOURS", "24"))
+# This is the public frontend route.  The frontend exchanges the token with the
+# API; invitation emails must never expose the API confirmation URL as their
+# destination. Deployments should set an absolute public frontend URL.
+INVITATION_CONFIRMATION_URL = os.getenv(
+    "INVITATION_CONFIRMATION_URL", "http://localhost:4000/confirm/"
+)
+INVITATION_EMAIL_SUBJECT = os.getenv("INVITATION_EMAIL_SUBJECT", "Confirma tu cuenta Scout")
+EMAIL_BACKEND = os.getenv("EMAIL_BACKEND", "django.core.mail.backends.smtp.EmailBackend")
+EMAIL_HOST = os.getenv("EMAIL_HOST", "localhost")
+EMAIL_PORT = int(os.getenv("EMAIL_PORT", "25"))
+EMAIL_HOST_USER = os.getenv("EMAIL_HOST_USER", "")
+EMAIL_HOST_PASSWORD = os.getenv("EMAIL_HOST_PASSWORD", "")
+DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL", "no-reply@scout.local")
+# A compact source-controlled logo is embedded with invitation emails. Override
+# only when a deployment needs organization-specific branding.
+INVITATION_EMAIL_LOGO_PATH = os.getenv(
+    "INVITATION_EMAIL_LOGO_PATH", str(BASE_DIR / "backend" / "common" / "assets" / "scout-email-logo.png")
+)
+
 def _env_bool(name, default):
     value = os.getenv(name)
     if value is None:
@@ -26,10 +46,25 @@ def _env_list(name, default=""):
     return [value.strip() for value in os.getenv(name, default).split(",") if value.strip()]
 
 
+EMAIL_USE_TLS = _env_bool("EMAIL_USE_TLS", False)
+EMAIL_USE_SSL = _env_bool("EMAIL_USE_SSL", False)
+
+
 # Development remains opt-in by default, but production must explicitly supply
 # both a secret and allowed hosts. Never reuse the development fallback in a
 # deployment with DEBUG disabled.
 DEBUG = _env_bool("DJANGO_DEBUG", True)
+from urllib.parse import urlparse
+
+_invitation_url = urlparse(INVITATION_CONFIRMATION_URL)
+if not _invitation_url.scheme or not _invitation_url.netloc or not _invitation_url.path.rstrip("/").endswith("/confirm"):
+    raise ImproperlyConfigured("INVITATION_CONFIRMATION_URL debe ser una URL absoluta con ruta /confirm/")
+if not DEBUG and _invitation_url.scheme != "https":
+    raise ImproperlyConfigured("INVITATION_CONFIRMATION_URL debe usar HTTPS en producción")
+if EMAIL_USE_TLS and EMAIL_USE_SSL:
+    raise ImproperlyConfigured("EMAIL_USE_TLS y EMAIL_USE_SSL no pueden estar activos simultáneamente")
+if not DEBUG and EMAIL_BACKEND.endswith("smtp.EmailBackend") and not (EMAIL_USE_TLS or EMAIL_USE_SSL):
+    raise ImproperlyConfigured("El SMTP de producción debe usar TLS o SSL")
 SECRET_KEY = os.getenv("DJANGO_SECRET_KEY")
 if not SECRET_KEY:
     if DEBUG:
@@ -62,7 +97,7 @@ SECURE_HSTS_SECONDS = 0 if DEBUG else int(os.getenv("DJANGO_SECURE_HSTS_SECONDS"
 SECURE_HSTS_INCLUDE_SUBDOMAINS = _env_bool("DJANGO_SECURE_HSTS_INCLUDE_SUBDOMAINS", False)
 SECURE_HSTS_PRELOAD = False
 SECURE_CONTENT_TYPE_NOSNIFF = True
-SECURE_REFERRER_POLICY = "same-origin"
+SECURE_REFERRER_POLICY = "no-referrer"
 X_FRAME_OPTIONS = "DENY"
 
 INSTALLED_APPS = [
@@ -161,6 +196,8 @@ REST_FRAMEWORK = {
     "DEFAULT_THROTTLE_RATES": {
         "auth": "120/min",
         "auth_refresh": "120/min",
+        "invitation_confirm": "10/hour",
+        "invitation_send": os.getenv("INVITATION_SEND_RATE", "10/hour"),
         "file_upload": "20/hour",
     },
 }

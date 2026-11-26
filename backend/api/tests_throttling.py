@@ -14,7 +14,10 @@ from rest_framework import status
 from rest_framework.test import APITestCase
 from rest_framework.throttling import ScopedRateThrottle
 
-from personas.models import Adulto, Persona, RolAdulto, SexoPersona
+from personas.models import Adulto, Persona, RolAdulto, SexoPersona, EstadoPersona
+from catalogos.models import Zona, Distrito, Rama
+from organizacion.models import GrupoScout, TipoGrupo
+from unidades.models import Unidad, AdultoUnidadRol, RolAdultoUnidad
 
 
 THROTTLE_TEST_REST_FRAMEWORK = {
@@ -24,6 +27,7 @@ THROTTLE_TEST_REST_FRAMEWORK = {
         "auth": "1/min",
         "auth_refresh": "1/min",
         "file_upload": "1/min",
+        "invitation_send": "1/min",
     },
 }
 
@@ -176,3 +180,32 @@ class ThrottlingIntegrationTests(APITestCase):
         )
 
         self._assert_throttled_envelope(response)
+
+    def test_invitation_send_has_independent_scope(self):
+        zona = Zona.objects.create(nombre="Throttle Zona")
+        distrito = Distrito.objects.create(nombre="Throttle Distrito", zona=zona)
+        rama = Rama.objects.create(nombre="Throttle Rama", edad_minima=11, edad_maxima=15, nomenclatura_subgrupos="Patrullas")
+        grupo = GrupoScout.objects.create(
+            nombre_oficial="Throttle Grupo", zona=zona, distrito=distrito,
+            tipo_grupo=TipoGrupo.PLURICONFESIONAL, direccion="x", comuna="x",
+        )
+        unidad = Unidad.objects.create(grupo=grupo, rama=rama, nombre="Throttle Unidad")
+        persona = Persona.objects.create(
+            rut="12.345.678-5", nombres="Invitado", apellidos="Throttle",
+            fecha_nacimiento="1980-01-01", sexo=SexoPersona.FEMENINO,
+            direccion="x", telefono="1", email="invite.throttle@example.test",
+            estado=EstadoPersona.PENDIENTE_CONFIRMACION,
+        )
+        pending = get_user_model().objects.create(username="invite-pending", email=persona.email, is_active=False)
+        pending.set_unusable_password()
+        pending.save()
+        persona.usuario = pending
+        persona.save()
+        adulto = Adulto.objects.create(persona=persona, rol_principal=RolAdulto.GUIA)
+        AdultoUnidadRol.objects.create(unidad=unidad, adulto=adulto, rol=RolAdultoUnidad.ASISTENTE)
+        self.client.force_authenticate(self.user)
+        url = reverse("v1:adultos-invitacion", kwargs={"pk": adulto.pk})
+        first = self.client.post(url, {}, format="json")
+        self.assertIn(first.status_code, (status.HTTP_200_OK, status.HTTP_201_CREATED), first.data)
+        second = self.client.post(url, {}, format="json")
+        self._assert_throttled_envelope(second)

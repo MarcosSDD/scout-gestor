@@ -1,14 +1,16 @@
-import type { InputHTMLAttributes } from "react";
+import type { InputHTMLAttributes, ReactNode } from "react";
 
 type FormCheckboxProps = Omit<InputHTMLAttributes<HTMLInputElement>, "type"> & {
   label: string;
   error?: string;
+  icon?: ReactNode;
 };
 
 export function FormCheckbox({
   id,
   label,
   error,
+  icon,
   ...inputProps
 }: FormCheckboxProps) {
   const fieldId = id ?? inputProps.name;
@@ -22,7 +24,10 @@ export function FormCheckbox({
         aria-describedby={errorId}
         {...inputProps}
       />
-      <label htmlFor={fieldId}>{label}</label>
+      <label htmlFor={fieldId}>
+        {icon ? <span aria-hidden="true">{icon}</span> : null}
+        {label}
+      </label>
       {error ? (
         <p className="form-control__error" id={errorId}>
           {error}
