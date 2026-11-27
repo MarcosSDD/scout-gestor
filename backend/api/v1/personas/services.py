@@ -236,7 +236,7 @@ def confirm_account_invitation(*, raw_token, password) -> Persona:
         token_hash=digest
     ).first()
     if not invitation or not invitation.usable:
-        raise ValidationError({"token": "La invitación no es válida o expiró"})
+        raise ValidationError("Este enlace ya no está disponible: pudo haberse utilizado, vencido o reemplazado.")
     user = get_user_model().objects.select_for_update().get(pk=invitation.usuario_id)
     persona = Persona.objects.select_for_update().get(pk=invitation.persona_id)
     validate_password(password, user=user)

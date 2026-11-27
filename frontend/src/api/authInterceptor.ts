@@ -13,6 +13,8 @@ const AUTH_ENDPOINTS_WITHOUT_REFRESH = [
   '/auth/token/',
   '/auth/token/refresh/',
   '/auth/logout/',
+  '/auth/forgot-password/',
+  '/auth/reset-password/',
 ]
 
 let refreshPromise: Promise<RefreshTokenData> | null = null

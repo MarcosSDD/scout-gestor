@@ -8,6 +8,8 @@ import {
   type ShellNavItemId,
 } from "../app-shell/navigation";
 import { LoginPage } from "../features/auth/LoginPage";
+import { ForgotPasswordPage } from "../features/auth/ForgotPasswordPage";
+import { ResetPasswordPage } from "../features/auth/ResetPasswordPage";
 import { RequireAuth } from "../features/auth/RequireAuth";
 import { useAuth } from "../features/auth/useAuth";
 import { DashboardPage } from "../features/dashboard/DashboardPage";
@@ -134,6 +136,8 @@ function App() {
     <Routes>
       <Route path="/" element={<Navigate to="/login" replace />} />
       <Route path="/login" element={<LoginPage />} />
+      <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+      <Route path="/reset-password" element={<ResetPasswordPage />} />
       <Route path="/confirm/:token" element={<InvitationConfirmationPage />} />
       <Route path="/sesion-iniciada" element={<Navigate to="/app" replace />} />
       <Route

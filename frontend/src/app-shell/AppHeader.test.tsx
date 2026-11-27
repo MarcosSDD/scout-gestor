@@ -44,10 +44,17 @@ describe('AppHeader', () => {
     expect(screen.queryByRole('link', { name: 'Grupos' })).not.toBeInTheDocument()
   })
 
-  it('links avatar to profile when a persona exists', () => {
-    renderHeader(user({ persona_id: 9 }))
+  it('uses Persona data for the avatar without exposing the technical username', () => {
+    renderHeader(user({
+      persona_id: 9,
+      username: 'pending-mQiAoEBu0uP0BaKnIydv0EO8gCCp01Ql',
+      persona_nombre_completo: 'Pedro Estay',
+    }))
 
-    expect(screen.getByRole('link', { name: /perfil responsable1/i })).toHaveAttribute('href', '/app/perfil')
+    const avatar = screen.getByRole('link', { name: 'Perfil Pedro Estay' })
+    expect(avatar).toHaveAttribute('href', '/app/perfil')
+    expect(avatar).toHaveTextContent('PE')
+    expect(avatar).not.toHaveAccessibleName(/pending-/i)
   })
 
   it('renders the common header controls for authenticated users', () => {

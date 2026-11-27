@@ -87,6 +87,9 @@ export function LoginForm({ onSubmit, isSubmitting, error }: LoginFormProps) {
       <button className={styles.submit} type="submit" disabled={isSubmitting}>
         {isSubmitting ? 'Ingresando...' : 'Ingresar'}
       </button>
+      <a className={styles.forgotPassword} href="/forgot-password">
+        ¿Olvidaste tu contraseña?
+      </a>
     </form>
   )
 }

@@ -1,3 +1,4 @@
+from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework import serializers
 from rest_framework.throttling import ScopedRateThrottle
@@ -11,9 +12,22 @@ from api.v1.auth.serializers import (
     ScoutTokenRefreshSerializer,
     serialize_user,
     UpdatePasswordSerializer,
+    ForgotPasswordSerializer, ResetPasswordSerializer, ResetPasswordTokenValidationSerializer,
 )
 from api.v1.responses import success_response
 from api.v1.personas.services import confirm_account_invitation, invitation_status
+from api.v1.auth.services import (
+    TOKEN_UNAVAILABLE_MESSAGE, password_reset_token_status,
+    request_password_reset, reset_password,
+)
+
+
+class NoStoreTokenViewMixin:
+    def finalize_response(self, request, response, *args, **kwargs):
+        response = super().finalize_response(request, response, *args, **kwargs)
+        response["Cache-Control"] = "no-store"
+        response["Pragma"] = "no-cache"
+        return response
 
 
 class ScoutTokenObtainPairView(TokenObtainPairView):
@@ -57,7 +71,7 @@ class LogoutView(APIView):
         return success_response(data=None, message="Logout successful")
 
 
-class ConfirmInvitationView(APIView):
+class ConfirmInvitationView(NoStoreTokenViewMixin, APIView):
     permission_classes = [AllowAny]
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = "invitation_confirm"
@@ -65,14 +79,14 @@ class ConfirmInvitationView(APIView):
     def get(self, request, token):
         invitation = invitation_status(token)
         if invitation is None:
-            raise serializers.ValidationError({"token": "La invitación no es válida o expiró"})
+            raise serializers.ValidationError({"detail": TOKEN_UNAVAILABLE_MESSAGE, "token": [TOKEN_UNAVAILABLE_MESSAGE]})
         return success_response(
             data={"valid": True, "expires_at": invitation.expires_at},
             message="Invitación válida",
         )
 
 
-class UpdatePasswordView(APIView):
+class UpdatePasswordView(NoStoreTokenViewMixin, APIView):
     permission_classes = [AllowAny]
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = "invitation_confirm"
@@ -90,7 +104,52 @@ class UpdatePasswordView(APIView):
         except Exception as exc:
             from django.core.exceptions import ValidationError
             if isinstance(exc, ValidationError):
-                details = exc.message_dict if hasattr(exc, "message_dict") else {"non_field_errors": exc.messages}
+                details = {"detail": exc.messages[0], "token": exc.messages}
                 raise serializers.ValidationError(details) from exc
             raise
         return success_response(data={"persona_id": persona.pk}, message="Cuenta confirmada")
+
+
+class ForgotPasswordView(APIView):
+    permission_classes = [AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "password_reset_request"
+
+    def post(self, request):
+        serializer = ForgotPasswordSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        request_password_reset(email=serializer.validated_data["email"])
+        return success_response(data=None, message="Si el correo es válido, recibirás instrucciones para restablecer tu contraseña.")
+
+
+class ResetPasswordView(NoStoreTokenViewMixin, APIView):
+    permission_classes = [AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "password_reset_confirm"
+
+    def post(self, request):
+        serializer = ResetPasswordSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            reset_password(raw_token=serializer.validated_data["token"], password=serializer.validated_data["password"])
+        except DjangoValidationError as exc:
+            details = {"detail": exc.messages[0], "token": exc.messages}
+            raise serializers.ValidationError(details) from exc
+        return success_response(data=None, message="Contraseña restablecida")
+
+
+class ValidateResetPasswordTokenView(NoStoreTokenViewMixin, APIView):
+    permission_classes = [AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "password_reset_confirm"
+
+    def post(self, request):
+        serializer = ResetPasswordTokenValidationSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        token = password_reset_token_status(raw_token=serializer.validated_data["token"])
+        if token is None:
+            raise serializers.ValidationError({"detail": TOKEN_UNAVAILABLE_MESSAGE, "token": [TOKEN_UNAVAILABLE_MESSAGE]})
+        return success_response(
+            data={"valid": True, "expires_at": token.expires_at},
+            message="Enlace disponible",
+        )

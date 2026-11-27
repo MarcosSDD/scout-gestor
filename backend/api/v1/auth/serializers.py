@@ -3,13 +3,47 @@ from rest_framework.exceptions import AuthenticationFailed
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer, TokenRefreshSerializer
 from rest_framework_simplejwt.tokens import RefreshToken, TokenError
 from django.contrib.auth.password_validation import validate_password
+from django.contrib.auth import get_user_model
 
 from api.v1.access import get_responsable_grupo_ids, get_unidad_roles, get_user_persona
 from common.identity import normalize_identity_email, resolve_user_by_identity_email
+from api.v1.auth.services import password_epoch_matches, password_epoch
+from personas.models import EstadoPersona
+from unidades.models import AdultoUnidadRol
+
+
+ACCESS_STATUS_ACTIVE = "ACTIVE"
+ACCESS_STATUS_PENDING_CERTIFICATE = "OPERATIONAL_ACCESS_PENDING_CERTIFICATE"
+ACCESS_STATUS_NO_OPERATIONAL_ASSIGNMENT = "NO_OPERATIONAL_ASSIGNMENT"
+
+
+def get_access_status(user, persona):
+    """Return a minimal, non-sensitive explanation of operational access.
+
+    This is deliberately computed from current database state rather than
+    copied into a JWT.  It is informational and does not replace DRF
+    permissions or scoped querysets.
+    """
+    adulto = getattr(persona, "adulto", None) if persona else None
+    if adulto is None or persona.estado != EstadoPersona.ACTIVO:
+        return ACCESS_STATUS_NO_OPERATIONAL_ASSIGNMENT, "La cuenta no tiene una asignación operativa."
+
+    has_assignment = AdultoUnidadRol.objects.filter(adulto=adulto).exists()
+    if not has_assignment:
+        return ACCESS_STATUS_NO_OPERATIONAL_ASSIGNMENT, "La cuenta no tiene una asignación operativa."
+
+    if not adulto.certificado_vigente:
+        return (
+            ACCESS_STATUS_PENDING_CERTIFICATE,
+            "La habilitación operativa está pendiente de un certificado vigente.",
+        )
+
+    return ACCESS_STATUS_ACTIVE, "La cuenta está habilitada para operar."
 
 
 def serialize_user(user):
     persona = get_user_persona(user)
+    access_status, access_message = get_access_status(user, persona)
     unidad_roles = []
     if persona and hasattr(persona, "adulto"):
         unidad_roles = list(get_unidad_roles(user).values("unidad_id", "rol"))
@@ -23,9 +57,14 @@ def serialize_user(user):
         "is_staff": user.is_staff,
         "is_superuser": user.is_superuser,
         "persona_id": persona.id if persona else None,
+        "persona_nombre_completo": (
+            f"{persona.nombres} {persona.apellidos}".strip() if persona else None
+        ),
         "responsable_grupo_ids": get_responsable_grupo_ids(user),
         "unidad_roles": unidad_roles,
         "is_apoderado": bool(persona and hasattr(persona, "apoderado")),
+        "access_status": access_status,
+        "access_message": access_message,
     }
 
 
@@ -54,6 +93,7 @@ class ScoutTokenObtainPairSerializer(TokenObtainPairSerializer):
 
         self.user = user
         refresh = self.get_token(user)
+        refresh["password_epoch"] = password_epoch(user)
         data = {"refresh": str(refresh), "access": str(refresh.access_token)}
         data["user"] = serialize_user(self.user)
         return data
@@ -62,7 +102,12 @@ class ScoutTokenObtainPairSerializer(TokenObtainPairSerializer):
 class ScoutTokenRefreshSerializer(TokenRefreshSerializer):
     def validate(self, attrs):
         try:
-            return super().validate(attrs)
+            refresh_token = RefreshToken(attrs["refresh"])
+            data = super().validate(attrs)
+            user = get_user_model().objects.get(pk=refresh_token["user_id"])
+            if not password_epoch_matches(user, refresh_token.get("password_epoch")):
+                raise TokenError("Token no longer valid")
+            return data
         except TokenError as exc:
             raise serializers.ValidationError({"refresh": str(exc)}) from exc
 
@@ -89,9 +134,19 @@ class MeSerializer(serializers.Serializer):
     is_staff = serializers.BooleanField(read_only=True)
     is_superuser = serializers.BooleanField(read_only=True)
     persona_id = serializers.IntegerField(read_only=True, allow_null=True)
+    persona_nombre_completo = serializers.CharField(read_only=True, allow_null=True)
     responsable_grupo_ids = serializers.ListField(read_only=True)
     unidad_roles = serializers.ListField(read_only=True)
     is_apoderado = serializers.BooleanField(read_only=True)
+    access_status = serializers.ChoiceField(
+        choices=(
+            ACCESS_STATUS_ACTIVE,
+            ACCESS_STATUS_PENDING_CERTIFICATE,
+            ACCESS_STATUS_NO_OPERATIONAL_ASSIGNMENT,
+        ),
+        read_only=True,
+    )
+    access_message = serializers.CharField(read_only=True)
 
 
 class UpdatePasswordSerializer(serializers.Serializer):
@@ -105,7 +160,8 @@ class UpdatePasswordSerializer(serializers.Serializer):
         from api.v1.personas.services import invitation_status
         invitation = invitation_status(attrs["token"])
         if invitation is None:
-            raise serializers.ValidationError({"token": "La invitación no es válida o expiró"})
+            message = "Este enlace ya no está disponible: pudo haberse utilizado, vencido o reemplazado."
+            raise serializers.ValidationError({"detail": message, "token": [message]})
         try:
             validate_password(attrs["password"], user=invitation.usuario)
         except Exception as exc:
@@ -114,3 +170,22 @@ class UpdatePasswordSerializer(serializers.Serializer):
                 raise serializers.ValidationError({"password": exc.messages}) from exc
             raise
         return attrs
+
+
+class ForgotPasswordSerializer(serializers.Serializer):
+    email = serializers.EmailField()
+
+
+class ResetPasswordSerializer(serializers.Serializer):
+    token = serializers.CharField(min_length=32, max_length=128, trim_whitespace=True)
+    password = serializers.CharField(write_only=True, min_length=8, max_length=128, style={"input_type": "password"})
+    password_confirmation = serializers.CharField(write_only=True, min_length=8, max_length=128, style={"input_type": "password"})
+
+    def validate(self, attrs):
+        if attrs["password"] != attrs["password_confirmation"]:
+            raise serializers.ValidationError({"password_confirmation": "Las contraseñas no coinciden"})
+        return attrs
+
+
+class ResetPasswordTokenValidationSerializer(serializers.Serializer):
+    token = serializers.CharField(min_length=32, max_length=128, trim_whitespace=True)

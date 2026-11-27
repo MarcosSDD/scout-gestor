@@ -12,8 +12,16 @@ type AppHeaderProps = {
   onRightPanelClick: () => void;
 };
 
+function getAvatarInitials(nombreCompleto: string | null | undefined) {
+  const partes = nombreCompleto?.trim().split(/\s+/).filter(Boolean) ?? [];
+  return partes.length > 0
+    ? partes.slice(0, 2).map((parte) => parte[0]).join("").toUpperCase()
+    : "WL";
+}
+
 export function AppHeader({ user, onMenuClick, isMenuOpen, onSearchClick, onRightPanelClick }: AppHeaderProps) {
-  const initials = user?.username.slice(0, 2).toUpperCase() ?? "WL";
+  const nombrePersona = user?.persona_nombre_completo?.trim() || null;
+  const initials = getAvatarInitials(nombrePersona);
   const quickLinks = getVisibleNavItems(user).filter(
     (item) => item.showInHeader,
   );
@@ -76,7 +84,7 @@ export function AppHeader({ user, onMenuClick, isMenuOpen, onSearchClick, onRigh
         <Link
           className="shell-avatar"
           to={profileLink?.to ?? "/app"}
-          aria-label={`Perfil ${user?.username ?? "usuario"}`}
+          aria-label={nombrePersona ? `Perfil ${nombrePersona}` : "Perfil de usuario"}
         >
           {initials}
         </Link>

@@ -1,5 +1,6 @@
 import shutil
 import tempfile
+from datetime import date, timedelta
 from io import BytesIO
 
 from django.conf import settings
@@ -199,6 +200,83 @@ class AuthApiTests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertTrue(response.data["success"])
         self.assertEqual(response.data["data"]["username"], "responsable1")
+        self.assertIsNone(response.data["data"]["persona_nombre_completo"])
+
+    def _assign_adult(self, *, certificate=False):
+        persona = Persona.objects.create(
+            usuario=self.user,
+            rut="11111111-1",
+            nombres="Ana",
+            apellidos="Rojas",
+            fecha_nacimiento="1990-01-01",
+            sexo=SexoPersona.FEMENINO,
+            direccion="Direccion",
+            telefono="123",
+            email="resp1@scouts.cl",
+        )
+        adulto = Adulto.objects.create(
+            persona=persona,
+            rol_principal=RolAdulto.GUIA,
+            certificado_inhabilidades="certificado.pdf" if certificate else None,
+            certificado_vigencia_hasta=date.today() + timedelta(days=30) if certificate else None,
+        )
+        zona = Zona.objects.create(nombre="Zona auth status")
+        distrito = Distrito.objects.create(nombre="Distrito auth status", zona=zona)
+        grupo = GrupoScout.objects.create(
+            nombre_oficial="Grupo auth status",
+            distrito=distrito,
+            zona=zona,
+            tipo_grupo=TipoGrupo.PLURICONFESIONAL,
+            direccion="Direccion",
+            comuna="Comuna",
+        )
+        rama = Rama.objects.create(
+            nombre="Rama auth status",
+            edad_minima=7,
+            edad_maxima=11,
+            nomenclatura_subgrupos="Patrullas",
+        )
+        unidad = Unidad.objects.create(grupo=grupo, rama=rama, nombre="Unidad auth status")
+        AdultoUnidadRol.objects.create(unidad=unidad, adulto=adulto, rol=RolAdultoUnidad.ASISTENTE)
+
+    def test_token_y_me_informan_asignacion_pendiente_sin_certificado(self):
+        self._assign_adult()
+
+        login = self._login()
+        self.assertEqual(login.status_code, status.HTTP_200_OK)
+        user_data = login.data["data"]["user"]
+        self.assertEqual(user_data["persona_nombre_completo"], "Ana Rojas")
+        self.assertEqual(user_data["access_status"], "OPERATIONAL_ACCESS_PENDING_CERTIFICATE")
+        self.assertEqual(
+            user_data["access_message"],
+            "La habilitación operativa está pendiente de un certificado vigente.",
+        )
+
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {login.data['data']['access']}")
+        me = self.client.get(reverse("v1:auth-me"))
+        self.assertEqual(me.status_code, status.HTTP_200_OK)
+        self.assertEqual(me.data["data"]["persona_nombre_completo"], "Ana Rojas")
+        self.assertEqual(me.data["data"]["access_status"], "OPERATIONAL_ACCESS_PENDING_CERTIFICATE")
+
+    def test_token_y_me_informan_adulto_operativo_habilitado(self):
+        self._assign_adult(certificate=True)
+
+        login = self._login()
+        self.assertEqual(login.status_code, status.HTTP_200_OK)
+        self.assertEqual(login.data["data"]["user"]["access_status"], "ACTIVE")
+
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {login.data['data']['access']}")
+        me = self.client.get(reverse("v1:auth-me"))
+        self.assertEqual(me.data["data"]["access_status"], "ACTIVE")
+
+    def test_token_y_me_informan_cuenta_sin_asignacion_operativa(self):
+        login = self._login()
+        self.assertEqual(login.status_code, status.HTTP_200_OK)
+        self.assertEqual(login.data["data"]["user"]["access_status"], "NO_OPERATIONAL_ASSIGNMENT")
+
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {login.data['data']['access']}")
+        me = self.client.get(reverse("v1:auth-me"))
+        self.assertEqual(me.data["data"]["access_status"], "NO_OPERATIONAL_ASSIGNMENT")
 
     def test_logout_blacklistea_refresh(self):
         login = self._login()

@@ -9,6 +9,9 @@ export type AuthUser = {
   is_staff: boolean
   is_superuser: boolean
   persona_id: number | null
+  persona_nombre_completo?: string | null
+  access_status?: 'ACTIVE' | 'OPERATIONAL_ACCESS_PENDING_CERTIFICATE' | 'NO_OPERATIONAL_ASSIGNMENT'
+  access_message?: string
   responsable_grupo_ids: number[]
   unidad_roles: Array<{
     unidad_id: number

@@ -192,6 +192,10 @@ export function AdultoAltaPage() {
             {...form.register("enviar_invitacion")}
           />
           <p>La persona podrá confirmar su cuenta y definir su contraseña desde el enlace recibido.</p>
+          <p>
+            Activar la cuenta no otorga acceso operativo hasta contar con un
+            certificado vigente.
+          </p>
         </fieldset>
         <fieldset>
           <legend>Identidad</legend>

@@ -96,6 +96,9 @@ describe("AdultoAltaPage", () => {
     renderPage();
     expect(screen.getByRole("heading", { name: "Nueva guiadora / dirigente" })).toBeInTheDocument();
     expect(screen.getByText(/perfil se asignará automáticamente según el sexo/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/activar la cuenta no otorga acceso operativo hasta contar con un certificado vigente/i),
+    ).toBeInTheDocument();
     expect([...((screen.getByLabelText("Sexo") as HTMLSelectElement).options)].map((option) => option.value)).toEqual(["M", "F"]);
     expect(screen.getByText("Volver")).toBeInTheDocument();
   });

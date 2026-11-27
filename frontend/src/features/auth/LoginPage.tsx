@@ -8,6 +8,13 @@ import type { LoginCredentials } from './authTypes'
 import { useAuth } from './useAuth'
 import styles from './LoginPage.module.css'
 
+function loginSuccessMessage(user: { persona_nombre_completo?: string | null }) {
+  const personaNombre = user.persona_nombre_completo?.trim()
+  return personaNombre
+    ? `Sesión iniciada como ${personaNombre}`
+    : 'Sesión iniciada correctamente.'
+}
+
 export function LoginPage() {
   const navigate = useNavigate()
   const { login } = useAuth()
@@ -20,7 +27,7 @@ export function LoginPage() {
 
     try {
       const user = await login(credentials)
-      toast.success(`Sesion iniciada como ${user.username}`)
+      toast.success(loginSuccessMessage(user))
       navigate('/app')
     } catch (error) {
       const apiError = error as ApiError

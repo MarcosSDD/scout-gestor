@@ -1,6 +1,7 @@
-import { useMemo, useState } from "react";
+import { useContext, useMemo, useState } from "react";
 
 import type { ApiError } from "../../api/types";
+import { AuthContext } from "../auth/AuthContext";
 import { BirthdayAlerts } from "./BirthdayAlerts";
 import { DashboardErrorState } from "./DashboardErrorState";
 import { KpiCard } from "./KpiCard";
@@ -8,6 +9,7 @@ import { useAccessibleGruposQuery } from "./useAccessibleGruposQuery";
 import { useGrupoDashboardQuery } from "./useGrupoDashboardQuery";
 
 export function DashboardPage() {
+  const user = useContext(AuthContext)?.user;
   const [manualGrupoId, setManualGrupoId] = useState<number | null>(null);
   const gruposQuery = useAccessibleGruposQuery();
   const grupos = useMemo(
@@ -42,14 +44,25 @@ export function DashboardPage() {
   }
 
   if (grupos.length === 0) {
+    const accesoPendienteCertificado =
+      user?.access_status === "OPERATIONAL_ACCESS_PENDING_CERTIFICATE";
+
     return (
       <article className="home-card dashboard-state-card">
         <p className="shell-panel-caption">Dashboard</p>
         <h1>Sin grupos accesibles</h1>
-        <p>
-          No hay grupos disponibles para tu perfil. Si necesitas acceso,
-          solicita revision de permisos al responsable del sistema.
-        </p>
+        {accesoPendienteCertificado ? (
+          <p>
+            Tu cuenta está activa y tu asignación está registrada, pero el
+            acceso operativo está pendiente de un certificado vigente.
+            Contacta a la persona responsable.
+          </p>
+        ) : (
+          <p>
+            No hay grupos disponibles para tu perfil. Si necesitas acceso,
+            solicita revision de permisos al responsable del sistema.
+          </p>
+        )}
       </article>
     );
   }

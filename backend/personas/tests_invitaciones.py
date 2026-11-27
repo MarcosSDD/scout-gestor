@@ -3,6 +3,7 @@ from django.contrib.auth import get_user_model
 from django.core import mail
 from django.test import TestCase, override_settings
 from django.utils import timezone
+from rest_framework.test import APIClient
 
 from api.v1.personas.services import (
     confirm_account_invitation,
@@ -15,6 +16,7 @@ from personas.models import EstadoPersona, InvitacionCuenta, Persona
 @override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
 class AccountInvitationTests(TestCase):
     def setUp(self):
+        self.client = APIClient()
         self.user = get_user_model().objects.create_user(
             username="pending-user", email="pending@example.test", password=None, is_active=False,
         )
@@ -66,3 +68,18 @@ class AccountInvitationTests(TestCase):
         invitation.expires_at = timezone.now() - timedelta(seconds=1)
         invitation.save(update_fields=["expires_at"])
         self.assertIsNone(invitation_status(raw))
+
+    def test_api_validation_is_not_cached_after_repeated_confirmation(self):
+        raw = issue_account_invitation(persona=self.persona)
+        valid = self.client.get(f"/api/v1/auth/confirm/{raw}/")
+        self.assertEqual(valid.status_code, 200)
+        self.assertEqual(valid["Cache-Control"], "no-store")
+        payload = {"token": raw, "password": "A-secure-password-123", "password_confirmation": "A-secure-password-123"}
+        self.assertEqual(self.client.post("/api/v1/auth/update-password/", payload, format="json").status_code, 200)
+        repeated = self.client.post("/api/v1/auth/update-password/", payload, format="json")
+        self.assertEqual(repeated.status_code, 400)
+        self.assertIn("Este enlace ya no está disponible", repeated.data["error"]["message"])
+        unavailable = self.client.get(f"/api/v1/auth/confirm/{raw}/")
+        self.assertEqual(unavailable.status_code, 400)
+        self.assertEqual(unavailable["Cache-Control"], "no-store")
+        self.assertIn("Este enlace ya no está disponible", unavailable.data["error"]["message"])

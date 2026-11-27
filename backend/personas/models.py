@@ -179,6 +179,40 @@ class InvitacionCuenta(TimeStampedModel):
         return not self.used_at and not self.revoked_at and self.expires_at > timezone.now()
 
 
+class PasswordResetToken(TimeStampedModel):
+    """One-use password reset secret; only its digest is persisted."""
+    usuario = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="password_reset_tokens"
+    )
+    token_hash = models.CharField(max_length=64, unique=True)
+    expires_at = models.DateTimeField()
+    used_at = models.DateTimeField(null=True, blank=True)
+    revoked_at = models.DateTimeField(null=True, blank=True)
+    sent_at = models.DateTimeField(null=True, blank=True)
+
+    class EstadoEntrega(models.TextChoices):
+        PENDIENTE = "PENDIENTE", "Pendiente"
+        ENVIADA = "ENVIADA", "Enviada"
+        ERROR = "ERROR", "Error de entrega"
+
+    estado_entrega = models.CharField(max_length=12, choices=EstadoEntrega.choices, default=EstadoEntrega.PENDIENTE)
+    delivery_error = models.CharField(max_length=500, blank=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["usuario", "expires_at"])]
+
+    @property
+    def usable(self):
+        from django.utils import timezone
+        return not self.used_at and not self.revoked_at and self.expires_at > timezone.now()
+
+
+class PasswordSecurityState(TimeStampedModel):
+    """Persistent password epoch used to reject already-issued access JWTs."""
+    usuario = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="password_security_state")
+    password_changed_at = models.DateTimeField(null=True, blank=True)
+
+
 class Apoderado(TimeStampedModel):
     persona = models.OneToOneField(Persona, on_delete=models.CASCADE, related_name="apoderado")
     es_miembro_comite = models.BooleanField(default=False)

@@ -5,6 +5,7 @@ import type { GrupoDashboardResponse } from "../../api/dashboardApi";
 import { getGrupos } from "../../api/gruposApi";
 import type { GruposResponse } from "../../api/gruposApi";
 import { renderWithQueryClient } from "../../test/renderWithQueryClient";
+import { AuthContext, type AuthContextValue } from "../auth/AuthContext";
 import { DashboardPage } from "./DashboardPage";
 
 vi.mock("../../api/gruposApi", () => ({
@@ -145,6 +146,48 @@ describe("DashboardPage", () => {
     expect(
       await screen.findByRole("heading", { name: "Sin grupos accesibles" }),
     ).toBeInTheDocument();
+    expect(getGrupoDashboard).not.toHaveBeenCalled();
+  });
+
+  it("explains the pending certificate when it prevents operational access", async () => {
+    vi.mocked(getGrupos).mockResolvedValueOnce({
+      success: true,
+      message: "OK",
+      data: [],
+    });
+    const auth: AuthContextValue = {
+      status: "authenticated",
+      isAuthenticated: true,
+      login: vi.fn(),
+      logout: vi.fn(),
+      user: {
+        id: 1,
+        username: "pending-123",
+        email: "persona@scouts.cl",
+        first_name: "",
+        last_name: "",
+        is_staff: false,
+        is_superuser: false,
+        persona_id: 2,
+        persona_nombre_completo: "Ana Rojas",
+        access_status: "OPERATIONAL_ACCESS_PENDING_CERTIFICATE",
+        access_message: "La habilitación operativa está pendiente de un certificado vigente.",
+        responsable_grupo_ids: [],
+        unidad_roles: [],
+        is_apoderado: false,
+      },
+    };
+
+    renderWithQueryClient(
+      <AuthContext.Provider value={auth}>
+        <DashboardPage />
+      </AuthContext.Provider>,
+    );
+
+    expect(
+      await screen.findByText(/cuenta está activa y tu asignación está registrada/i),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/certificado vigente/i)).toBeInTheDocument();
     expect(getGrupoDashboard).not.toHaveBeenCalled();
   });
 

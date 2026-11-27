@@ -11,13 +11,16 @@ BASE_DIR = Path(__file__).resolve().parent.parent.parent
 load_dotenv(BASE_DIR / ".env")
 
 INVITATION_EXPIRY_HOURS = int(os.getenv("INVITATION_EXPIRY_HOURS", "24"))
+PASSWORD_RESET_EXPIRY_HOURS = int(os.getenv("PASSWORD_RESET_EXPIRY_HOURS", "1"))
 # This is the public frontend route.  The frontend exchanges the token with the
 # API; invitation emails must never expose the API confirmation URL as their
 # destination. Deployments should set an absolute public frontend URL.
 INVITATION_CONFIRMATION_URL = os.getenv(
     "INVITATION_CONFIRMATION_URL", "http://localhost:4000/confirm/"
 )
+PASSWORD_RESET_URL = os.getenv("PASSWORD_RESET_URL", "http://localhost:4000/reset-password")
 INVITATION_EMAIL_SUBJECT = os.getenv("INVITATION_EMAIL_SUBJECT", "Confirma tu cuenta Scout")
+PASSWORD_RESET_EMAIL_SUBJECT = os.getenv("PASSWORD_RESET_EMAIL_SUBJECT", "Restablece tu contraseña de SCOUTS-GESTOR")
 EMAIL_BACKEND = os.getenv("EMAIL_BACKEND", "django.core.mail.backends.smtp.EmailBackend")
 EMAIL_HOST = os.getenv("EMAIL_HOST", "localhost")
 EMAIL_PORT = int(os.getenv("EMAIL_PORT", "25"))
@@ -61,6 +64,11 @@ if not _invitation_url.scheme or not _invitation_url.netloc or not _invitation_u
     raise ImproperlyConfigured("INVITATION_CONFIRMATION_URL debe ser una URL absoluta con ruta /confirm/")
 if not DEBUG and _invitation_url.scheme != "https":
     raise ImproperlyConfigured("INVITATION_CONFIRMATION_URL debe usar HTTPS en producción")
+_reset_url = urlparse(PASSWORD_RESET_URL)
+if not _reset_url.scheme or not _reset_url.netloc or not _reset_url.path.rstrip("/").endswith("reset-password"):
+    raise ImproperlyConfigured("PASSWORD_RESET_URL debe ser una URL absoluta con ruta /reset-password")
+if not DEBUG and _reset_url.scheme != "https":
+    raise ImproperlyConfigured("PASSWORD_RESET_URL debe usar HTTPS en producción")
 if EMAIL_USE_TLS and EMAIL_USE_SSL:
     raise ImproperlyConfigured("EMAIL_USE_TLS y EMAIL_USE_SSL no pueden estar activos simultáneamente")
 if not DEBUG and EMAIL_BACKEND.endswith("smtp.EmailBackend") and not (EMAIL_USE_TLS or EMAIL_USE_SSL):
@@ -184,6 +192,7 @@ MEDIA_ROOT = BASE_DIR / "media"
 
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": (
+        "api.v1.auth.authentication.PasswordEpochJWTAuthentication",
         "rest_framework_simplejwt.authentication.JWTAuthentication",
     ),
     "DEFAULT_PERMISSION_CLASSES": ("rest_framework.permissions.IsAuthenticated",),
@@ -198,6 +207,8 @@ REST_FRAMEWORK = {
         "auth_refresh": "120/min",
         "invitation_confirm": "10/hour",
         "invitation_send": os.getenv("INVITATION_SEND_RATE", "10/hour"),
+        "password_reset_request": os.getenv("PASSWORD_RESET_REQUEST_RATE", "5/hour"),
+        "password_reset_confirm": os.getenv("PASSWORD_RESET_CONFIRM_RATE", "10/hour"),
         "file_upload": "20/hour",
     },
 }

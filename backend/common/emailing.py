@@ -93,3 +93,26 @@ def send_account_invitation(*, recipient, name, confirmation_url, expires_at):
     message.attach_alternative(html, "text/html")
     _attach_invitation_logo(message)
     message.send(fail_silently=False)
+
+
+def send_password_reset(*, recipient, name, reset_url, expires_at):
+    """Send a reset message with the same inline branding as invitations."""
+    subject = getattr(settings, "PASSWORD_RESET_EMAIL_SUBJECT", "Restablece tu contraseña de SCOUTS-GESTOR")
+    recipient_name = escape(name.strip() or "integrante scout")
+    safe_url = escape(reset_url)
+    expires_text = localtime(expires_at).strftime("%d/%m/%Y a las %H:%M %Z")
+    text = (f"Hola {name},\n\nRecibimos una solicitud para restablecer tu contraseña de SCOUTS-GESTOR.\n"
+            f"Usa este enlace para definir una nueva contraseña:\n{reset_url}\n\n"
+            f"Este enlace vence el {expires_text} y solo puede utilizarse una vez.\n"
+            "Si no solicitaste este cambio, puedes ignorar este correo.")
+    html = f'''<!doctype html><html lang="es"><body style="margin:0;padding:32px;background:#f3f7f1;color:#18351f;font-family:Arial,sans-serif;">
+<table role="presentation" width="600" align="center" style="max-width:100%;background:#fff;border-radius:20px;padding:32px"><tr><td align="center">
+<img src="cid:{LOGO_CONTENT_ID}" width="104" height="104" alt="Grupo Guías y Scouts We Lemu"><h1>Restablece tu contraseña</h1>
+<p>Hola {recipient_name}. Recibimos una solicitud para restablecer tu contraseña de <strong>SCOUTS-GESTOR</strong>.</p>
+<p><a href="{safe_url}" style="display:inline-block;padding:15px 22px;background:#1b5e20;color:#fff;border-radius:10px;text-decoration:none;font-weight:bold">Definir nueva contraseña →</a></p>
+<p>Este enlace vence el {escape(expires_text)} y solo puede utilizarse una vez.</p>
+<p>Si no solicitaste este cambio, puedes ignorar este correo.</p></td></tr></table></body></html>'''
+    message = EmailMultiAlternatives(subject, text, settings.DEFAULT_FROM_EMAIL, [recipient])
+    message.attach_alternative(html, "text/html")
+    _attach_invitation_logo(message)
+    message.send(fail_silently=False)

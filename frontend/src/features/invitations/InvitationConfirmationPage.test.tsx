@@ -77,4 +77,16 @@ describe("InvitationConfirmationPage", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("La invitación no es válida o expiró");
     expect(screen.getByLabelText("Contraseña")).toBeInTheDocument();
   });
+
+  it("does not show a form when a used invitation link is reopened", () => {
+    vi.mocked(useInvitationConfirmationQuery).mockReturnValue({
+      isLoading: false,
+      error: { success: false },
+      data: undefined,
+    } as never);
+    renderPage();
+
+    expect(screen.getByRole("alert")).toHaveTextContent("Este enlace ya no está disponible: pudo haberse utilizado, vencido o reemplazado.");
+    expect(screen.queryByLabelText("Contraseña")).not.toBeInTheDocument();
+  });
 });

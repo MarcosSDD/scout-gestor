@@ -103,6 +103,22 @@
   stroke-width: 1.9;
 }
 
+.forgotPassword {
+  width: fit-content;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  color: var(--color-primary-dark, #1b5e20);
+  font-family: var(--font-body, Roboto, system-ui, sans-serif);
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.forgotPassword:focus-visible {
+  outline: 3px solid var(--color-primary, #2e7d32);
+  outline-offset: 3px;
+}
+
 .error {
   margin: 0;
   border: 1px solid #f0c4c4;
@@ -149,6 +165,27 @@
 .submit:active:not(:disabled) {
   box-shadow: none;
   transform: translateY(0);
+}
+
+.forgotPassword {
+  width: fit-content;
+  justify-self: center;
+  color: #46614b;
+  font-family: var(--font-body, Roboto, system-ui, sans-serif);
+  font-size: 0.86rem;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.forgotPassword:hover {
+  color: var(--color-primary-dark, #1b5e20);
+}
+
+.forgotPassword:focus-visible {
+  outline: 3px solid var(--color-primary, #2e7d32);
+  outline-offset: 3px;
+  border-radius: 2px;
 }
 
 .submit:disabled {

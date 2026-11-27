@@ -177,6 +177,20 @@ describe('authInterceptor', () => {
     expect(getStoredRefreshToken()).toBe('stored-refresh')
   })
 
+  it.each(['/auth/forgot-password/', '/auth/reset-password/'])('does not refresh public password recovery failures at %s', async (url) => {
+    setAuthTokens({ access: 'old-access', refresh: 'stored-refresh' })
+    let refreshCalls = 0
+    httpClient.defaults.adapter = vi.fn(async (config) => {
+      if (config.url === '/auth/token/refresh/') refreshCalls += 1
+      throw axios401(config)
+    })
+
+    await expect(httpClient.post(url, {})).rejects.toBeInstanceOf(AxiosError)
+
+    expect(refreshCalls).toBe(0)
+    expect(getStoredRefreshToken()).toBe('stored-refresh')
+  })
+
   it('does not retry a request that already used refresh', async () => {
     setAuthTokens({ access: 'old-access', refresh: 'stored-refresh' })
     let refreshCalls = 0

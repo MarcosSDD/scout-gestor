@@ -1,5 +1,5 @@
 import { httpClient } from './httpClient'
-import { getMe, login, logout, refreshToken } from './authApi'
+import { checkPasswordResetToken, getMe, login, logout, refreshToken, requestPasswordReset, resetPassword } from './authApi'
 
 vi.mock('./httpClient', () => ({
   httpClient: {
@@ -92,5 +92,29 @@ describe('login', () => {
 
     expect(httpClient.post).toHaveBeenCalledWith('/auth/logout/', { refresh: 'refresh-token' })
     expect(result).toEqual(envelope)
+  })
+
+  it('requests a password reset without handling a reset token', async () => {
+    const envelope = { success: true, message: 'If the account exists, an email will be sent.', data: null }
+    vi.mocked(httpClient.post).mockResolvedValueOnce({ data: envelope })
+
+    await expect(requestPasswordReset('persona@scouts.cl')).resolves.toEqual(envelope)
+    expect(httpClient.post).toHaveBeenCalledWith('/auth/forgot-password/', { email: 'persona@scouts.cl' })
+  })
+
+  it('submits a reset token only with the new password payload', async () => {
+    const envelope = { success: true, message: 'Password updated', data: null }
+    vi.mocked(httpClient.post).mockResolvedValueOnce({ data: envelope })
+
+    await expect(resetPassword('one-time-token', { password: 'password1', password_confirmation: 'password1' })).resolves.toEqual(envelope)
+    expect(httpClient.post).toHaveBeenCalledWith('/auth/reset-password/', { token: 'one-time-token', password: 'password1', password_confirmation: 'password1' })
+  })
+
+  it('checks a reset token with the dedicated endpoint', async () => {
+    const envelope = { success: true, message: 'Token válido', data: { valid: true } }
+    vi.mocked(httpClient.post).mockResolvedValueOnce({ data: envelope })
+
+    await expect(checkPasswordResetToken('one-time-token')).resolves.toEqual(envelope)
+    expect(httpClient.post).toHaveBeenCalledWith('/auth/reset-password/validate/', { token: 'one-time-token' })
   })
 })

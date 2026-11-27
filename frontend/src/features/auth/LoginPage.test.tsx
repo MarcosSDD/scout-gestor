@@ -5,6 +5,11 @@ import { MemoryRouter } from 'react-router-dom'
 import { LoginPage } from './LoginPage'
 import { useAuth } from './useAuth'
 
+const toast = vi.hoisted(() => ({
+  success: vi.fn(),
+  error: vi.fn(),
+}))
+
 const navigate = vi.fn()
 
 vi.mock('react-router-dom', async () => {
@@ -16,10 +21,7 @@ vi.mock('react-router-dom', async () => {
 })
 
 vi.mock('react-toastify', () => ({
-  toast: {
-    success: vi.fn(),
-    error: vi.fn(),
-  },
+  toast,
 }))
 
 vi.mock('./useAuth', () => ({
@@ -29,6 +31,8 @@ vi.mock('./useAuth', () => ({
 describe('LoginPage', () => {
   beforeEach(() => {
     navigate.mockClear()
+    toast.success.mockClear()
+    toast.error.mockClear()
   })
 
   it('presents a cover, a single login heading and no social providers', () => {
@@ -61,11 +65,15 @@ describe('LoginPage', () => {
       screen.queryByRole('link', { name: /google|facebook|apple|github/i }),
     ).not.toBeInTheDocument()
     expect(screen.queryByText(/register with|or continue with/i)).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: '¿Olvidaste tu contraseña?' })).toHaveAttribute('href', '/forgot-password')
   })
 
   it('redirects to app after successful login', async () => {
     const user = userEvent.setup()
-    const login = vi.fn().mockResolvedValue({ username: 'responsable1' })
+    const login = vi.fn().mockResolvedValue({
+      username: 'pending-123',
+      persona_nombre_completo: 'Ana Rojas',
+    })
 
     vi.mocked(useAuth).mockReturnValue({
       status: 'anonymous',
@@ -86,6 +94,33 @@ describe('LoginPage', () => {
     await user.click(screen.getByRole('button', { name: 'Ingresar' }))
 
     expect(login).toHaveBeenCalledWith({ email: 'responsable1@scouts.cl', password: 'testpass123' })
+    expect(toast.success).toHaveBeenCalledWith('Sesión iniciada como Ana Rojas')
     expect(navigate).toHaveBeenCalledWith('/app')
+  })
+
+  it('uses a generic success message when Persona data is unavailable', async () => {
+    const user = userEvent.setup()
+    const login = vi.fn().mockResolvedValue({ username: 'pending-123' })
+
+    vi.mocked(useAuth).mockReturnValue({
+      status: 'anonymous',
+      user: null,
+      isAuthenticated: false,
+      login,
+      logout: vi.fn(),
+    } as unknown as ReturnType<typeof useAuth>)
+
+    render(
+      <MemoryRouter>
+        <LoginPage />
+      </MemoryRouter>,
+    )
+
+    await user.type(screen.getByLabelText('Correo electrónico'), 'persona@scouts.cl')
+    await user.type(screen.getByLabelText('Contraseña'), 'testpass123')
+    await user.click(screen.getByRole('button', { name: 'Ingresar' }))
+
+    expect(toast.success).toHaveBeenCalledWith('Sesión iniciada correctamente.')
+    expect(toast.success).not.toHaveBeenCalledWith(expect.stringContaining('pending-123'))
   })
 })

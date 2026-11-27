@@ -21,8 +21,12 @@ def custom_exception_handler(exc, context):
     details = _normalize_details(response.data)
     message = "Request error"
 
-    if isinstance(details, dict) and "detail" in details and isinstance(details["detail"], str):
-        message = details["detail"]
+    if isinstance(details, dict) and "detail" in details:
+        detail = details["detail"]
+        if isinstance(detail, str):
+            message = detail
+        elif isinstance(detail, list) and len(detail) == 1 and isinstance(detail[0], str):
+            message = detail[0]
 
     response.data = {
         "success": False,

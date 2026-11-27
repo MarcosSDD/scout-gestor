@@ -6,6 +6,16 @@ import type {
   MeResponse,
   RefreshTokenResponse,
 } from "../features/auth/authTypes";
+import type { ApiSuccess } from './types'
+
+export type NewPasswordPayload = {
+  password: string
+  password_confirmation: string
+}
+
+export type PasswordResetTokenCheck = {
+  valid: boolean
+}
 
 export async function login(
   credentials: LoginCredentials,
@@ -37,4 +47,28 @@ export async function logout(refresh: string): Promise<LogoutResponse> {
     refresh,
   });
   return data;
+}
+
+/** Always returns a generic response so accounts cannot be enumerated. */
+export async function requestPasswordReset(email: string): Promise<ApiSuccess<unknown>> {
+  const { data } = await httpClient.post<ApiSuccess<unknown>>('/auth/forgot-password/', { email })
+  return data
+}
+
+/** Checks a reset token without retaining it outside the caller's memory. */
+export async function checkPasswordResetToken(token: string): Promise<ApiSuccess<PasswordResetTokenCheck>> {
+  const { data } = await httpClient.post<ApiSuccess<PasswordResetTokenCheck>>('/auth/reset-password/validate/', { token })
+  return data
+}
+
+/** The reset token is supplied by the caller and is never stored by this module. */
+export async function resetPassword(
+  token: string,
+  payload: NewPasswordPayload,
+): Promise<ApiSuccess<unknown>> {
+  const { data } = await httpClient.post<ApiSuccess<unknown>>('/auth/reset-password/', {
+    ...payload,
+    token,
+  })
+  return data
 }

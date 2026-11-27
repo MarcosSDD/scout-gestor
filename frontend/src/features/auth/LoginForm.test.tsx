@@ -74,11 +74,11 @@ describe('LoginForm', () => {
     expect(screen.getByText('Contraseña', { selector: 'label' })).toBeVisible()
   })
 
-  it('does not present unavailable remember-me or password-reset controls', () => {
+  it('offers an accessible password reset link without unavailable social controls', () => {
     render(<LoginForm onSubmit={vi.fn()} isSubmitting={false} />)
 
     expect(screen.queryByLabelText(/recordarme/i)).not.toBeInTheDocument()
-    expect(screen.queryByRole('link', { name: /olvidaste/i })).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: '¿Olvidaste tu contraseña?' })).toHaveAttribute('href', '/forgot-password')
     expect(
       screen.queryByRole('button', { name: /google|facebook|apple|github/i }),
     ).not.toBeInTheDocument()
