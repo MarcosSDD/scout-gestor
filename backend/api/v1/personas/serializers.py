@@ -10,6 +10,7 @@ from api.v1.access import (
     can_view_expanded_persona_pii,
     can_view_operational_persona_pii,
     can_view_persona_photo,
+    can_view_persona_portada,
 )
 from personas.models import (
     Adulto,
@@ -52,6 +53,7 @@ class PersonaListSerializer(serializers.ModelSerializer):
 
 class PersonaDetailSerializer(serializers.ModelSerializer):
     foto_disponible = serializers.SerializerMethodField()
+    portada_disponible = serializers.SerializerMethodField()
     vinculaciones = serializers.SerializerMethodField()
 
     class Meta:
@@ -67,6 +69,7 @@ class PersonaDetailSerializer(serializers.ModelSerializer):
             "telefono",
             "email",
             "foto_disponible",
+            "portada_disponible",
             "vinculaciones",
             "estado",
             "created_at",
@@ -90,6 +93,11 @@ class PersonaDetailSerializer(serializers.ModelSerializer):
         request = self.context.get("request")
         user = request.user if request else None
         return bool(obj.foto and can_view_persona_photo(user, obj))
+
+    def get_portada_disponible(self, obj):
+        request = self.context.get("request")
+        user = request.user if request else None
+        return bool(obj.portada and can_view_persona_portada(user, obj))
 
     def get_vinculaciones(self, obj):
         """Return a small, own-profile-only operational summary for the UI."""
@@ -135,6 +143,8 @@ class PersonaDetailSerializer(serializers.ModelSerializer):
 
 
 class PersonaWriteSerializer(ModelValidationMixin, serializers.ModelSerializer):
+    restaurar_foto = serializers.BooleanField(required=False, write_only=True, default=False)
+    restaurar_portada = serializers.BooleanField(required=False, write_only=True, default=False)
     class Meta:
         model = Persona
         fields = (
@@ -147,7 +157,10 @@ class PersonaWriteSerializer(ModelValidationMixin, serializers.ModelSerializer):
             "telefono",
             "email",
             "foto",
+            "portada",
             "estado",
+            "restaurar_foto",
+            "restaurar_portada",
         )
 
     def validate_rut(self, value):
@@ -156,6 +169,10 @@ class PersonaWriteSerializer(ModelValidationMixin, serializers.ModelSerializer):
         return normalized
 
     def validate(self, attrs):
+        if attrs.get("restaurar_foto") and attrs.get("foto") is not None:
+            raise serializers.ValidationError({"foto": "No combine upload con restaurar_foto"})
+        if attrs.get("restaurar_portada") and attrs.get("portada") is not None:
+            raise serializers.ValidationError({"portada": "No combine upload con restaurar_portada"})
         if self.instance is None:
             candidate = Persona(**attrs)
             self._run_model_validation(candidate)
@@ -169,6 +186,14 @@ class PersonaWriteSerializer(ModelValidationMixin, serializers.ModelSerializer):
 
     @transaction.atomic
     def update(self, instance, validated_data):
+        if validated_data.pop("restaurar_foto", False):
+            validated_data["foto"] = None
+        if validated_data.pop("restaurar_portada", False):
+            validated_data["portada"] = None
+        old_foto = instance.foto
+        old_foto_name = old_foto.name if old_foto else None
+        old_portada = instance.portada
+        old_portada_name = old_portada.name if old_portada else None
         for key, value in validated_data.items():
             setattr(instance, key, value)
         self._run_model_validation(instance)
@@ -181,7 +206,17 @@ class PersonaWriteSerializer(ModelValidationMixin, serializers.ModelSerializer):
         request = self.context.get("request")
         if request:
             instance._history_user = request.user
-        instance.save()
+        try:
+            instance.save()
+        except Exception:
+            for field, old_name in ((instance.foto, old_foto_name), (instance.portada, old_portada_name)):
+                if field and field.name and field.name != old_name:
+                    field.storage.delete(field.name)
+            raise
+        if instance.foto and instance.foto.name != old_foto_name and old_foto_name:
+            transaction.on_commit(lambda: old_foto.storage.delete(old_foto_name))
+        if instance.portada and instance.portada.name != old_portada_name and old_portada_name:
+            transaction.on_commit(lambda: old_portada.storage.delete(old_portada_name))
         return instance
 
 
@@ -200,6 +235,8 @@ class AltaAdultoSerializer(serializers.Serializer):
     telefono = serializers.CharField(max_length=30)
     email = serializers.EmailField(required=True, allow_blank=False)
     enviar_invitacion = serializers.BooleanField(required=False, default=False)
+    portada = serializers.ImageField(required=False, allow_null=True)
+    foto = serializers.ImageField(required=False, allow_null=True)
     certificado_inhabilidades = serializers.FileField(
         validators=[validar_certificado_inhabilidades], required=False, allow_null=True
     )
@@ -446,11 +483,15 @@ class BeneficiarioEdicionSerializer(serializers.Serializer):
         direccion = serializers.CharField(max_length=200, required=False, allow_blank=True)
         telefono = serializers.CharField(max_length=30, required=False, allow_blank=True)
         email = serializers.EmailField(required=False, allow_blank=True)
+        foto = serializers.ImageField(required=False, allow_null=True)
+        portada = serializers.ImageField(required=False, allow_null=True)
+        restaurar_foto = serializers.BooleanField(required=False, default=False)
+        restaurar_portada = serializers.BooleanField(required=False, default=False)
 
         def to_internal_value(self, data):
             unknown = set(data) - {
                 "rut", "nombres", "apellidos", "fecha_nacimiento", "sexo",
-                "direccion", "telefono", "email",
+                "direccion", "telefono", "email", "portada", "restaurar_foto", "restaurar_portada",
             }
             if unknown:
                 raise serializers.ValidationError({
@@ -458,6 +499,13 @@ class BeneficiarioEdicionSerializer(serializers.Serializer):
                     for field in unknown
                 })
             return super().to_internal_value(data)
+
+        def validate(self, attrs):
+            if attrs.get("restaurar_portada") and attrs.get("portada") is not None:
+                raise serializers.ValidationError({"portada": "No combine upload con restaurar_portada"})
+            if attrs.get("restaurar_foto") and attrs.get("foto") is not None:
+                raise serializers.ValidationError({"foto": "No combine upload con restaurar_foto"})
+            return attrs
 
         def validate_rut(self, value):
             normalized = normalizar_rut(value)
@@ -596,15 +644,25 @@ class AdultoEdicionPersonaSerializer(serializers.Serializer):
     telefono = serializers.CharField(max_length=30, required=False, allow_blank=True)
     email = serializers.EmailField(required=False, allow_blank=True)
     foto = serializers.ImageField(required=False, allow_null=True)
+    portada = serializers.ImageField(required=False, allow_null=True)
+    restaurar_foto = serializers.BooleanField(required=False, default=False)
+    restaurar_portada = serializers.BooleanField(required=False, default=False)
 
     def to_internal_value(self, data):
         unknown = set(data) - {
             "rut", "nombres", "apellidos", "fecha_nacimiento", "sexo",
-            "direccion", "telefono", "email", "foto",
+            "direccion", "telefono", "email", "foto", "portada", "restaurar_foto", "restaurar_portada",
         }
         if unknown:
             raise serializers.ValidationError({field: "Este campo no puede modificarse por este endpoint" for field in sorted(unknown)})
         return super().to_internal_value(data)
+
+    def validate(self, attrs):
+        if attrs.get("restaurar_foto") and attrs.get("foto") is not None:
+            raise serializers.ValidationError({"foto": "No combine upload con restaurar_foto"})
+        if attrs.get("restaurar_portada") and attrs.get("portada") is not None:
+            raise serializers.ValidationError({"portada": "No combine upload con restaurar_portada"})
+        return attrs
 
     def validate_rut(self, value):
         normalized = normalizar_rut(value)
@@ -1021,9 +1079,11 @@ class AltaPersonaSerializer(ModelValidationMixin, serializers.ModelSerializer):
 
 class AltaBeneficiarioSerializer(AltaPersonaSerializer):
     fecha_ingreso = serializers.DateField()
+    portada = serializers.ImageField(required=False, allow_null=True)
+    foto = serializers.ImageField(required=False, allow_null=True)
 
     class Meta(AltaPersonaSerializer.Meta):
-        fields = AltaPersonaSerializer.Meta.fields + ("fecha_ingreso",)
+        fields = AltaPersonaSerializer.Meta.fields + ("fecha_ingreso", "portada", "foto")
 
 
 class AltaApoderadoSerializer(AltaPersonaSerializer):

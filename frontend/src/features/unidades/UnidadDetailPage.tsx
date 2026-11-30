@@ -36,6 +36,7 @@ import {
   getEstadoTone,
 } from "./unitLabels";
 import { useUnidadDetailQuery } from "./useUnidadesQuery";
+import { useAuthorizedUnidadImage } from "./useAuthorizedUnidadImage";
 import {
   useAdultoRolQuery,
   useAdultoRolesQuery,
@@ -56,6 +57,18 @@ export function UnidadDetailPage() {
   const summary = query.data?.meta?.summary;
   const section = useDetailSection(sectionIds, "informacion", { ready: Boolean(data) });
   const currentSection = section.current;
+  const logoSrc = useAuthorizedUnidadImage({
+    unidadId: data?.id,
+    field: "logo",
+    available: data?.logo_disponible,
+    version: data?.updated_at,
+  });
+  const coverSrc = useAuthorizedUnidadImage({
+    unidadId: data?.id,
+    field: "portada",
+    available: data?.portada_disponible,
+    version: data?.updated_at,
+  });
 
   if (query.isLoading || query.error || !data) {
     return <DetailView title="Unidad" eyebrow="Ficha de unidad" backTo="/app/unidades"
@@ -71,7 +84,7 @@ export function UnidadDetailPage() {
         ? styles.statusNeutral
         : styles.statusActiva;
   const actions: ProfileHeaderAction[] = [
-    ...(permissions?.can_edit === true ? [{ label: "Editar unidad", to: `/app/unidades/${data.id}/editar`, icon: <FiEdit2 /> }] : []),
+    ...(permissions?.can_edit === true || permissions?.can_manage_branding === true ? [{ label: permissions?.can_edit ? "Editar unidad" : "Editar imágenes", to: `/app/unidades/${data.id}/editar`, icon: <FiEdit2 /> }] : []),
     ...(permissions?.can_create_subgroup === true ? [{ label: "Nuevo subgrupo", to: `/app/unidades/${data.id}/subgrupos/nuevo`, icon: <FiPlus />, variant: "secondary" as const }] : []),
     ...(permissions?.can_manage_adult_assignments === true ? [{ label: "Asignar adulto", to: `/app/unidades/${data.id}/adultos/nuevo`, icon: <FiUserPlus />, variant: "secondary" as const }] : []),
   ];
@@ -85,10 +98,10 @@ export function UnidadDetailPage() {
       <section className={styles.page} aria-label="Ficha de unidad">
         <BackLink to="/app/unidades" label="Volver a unidades" />
         <ProfileHeaderCard title={data.nombre} subtitle={appearance.branchName} headingAs="h1"
-          coverSrc={appearance.coverSrc} coverFallbackSrc={branchAppearances.default.coverSrc}
-          avatarSrc={appearance.avatarSrc} avatarAlt={appearance.avatarAlt}
-          avatarFallbackSrc={branchAppearances.default.avatarSrc}
-          avatarFallbackAlt={branchAppearances.default.avatarAlt}
+          coverSrc={coverSrc} coverFallbackSrc={appearance.coverSrc || branchAppearances.default.coverSrc}
+          avatarSrc={logoSrc} avatarAlt={appearance.avatarAlt}
+          avatarFallbackSrc={appearance.avatarSrc || branchAppearances.default.avatarSrc}
+          avatarFallbackAlt={appearance.avatarAlt || branchAppearances.default.avatarAlt}
           indicators={summary ? [
             { id: "beneficiarios", label: "Beneficiarios activos", value: summary.beneficiarios_activos },
             { id: "subgrupos", label: "Subgrupos", value: summary.subgrupos },

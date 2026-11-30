@@ -87,6 +87,8 @@ def create_adulto_con_asignacion(*, user, data: dict) -> tuple[Adulto, AdultoUni
         rut=rut, nombres=data["nombres"], apellidos=data["apellidos"],
         fecha_nacimiento=data["fecha_nacimiento"], sexo=data["sexo"],
         direccion=data["direccion"], telefono=data["telefono"], email=data.get("email", ""),
+        foto=data.get("foto"),
+        portada=data.get("portada"),
         estado=EstadoPersona.PENDIENTE_CONFIRMACION,
     )
     try:
@@ -127,6 +129,10 @@ def create_adulto_con_asignacion(*, user, data: dict) -> tuple[Adulto, AdultoUni
         grupo._history_user = locked_user
         grupo.recalcular_minimo_miembros()
     except Exception:
+        if persona.foto and persona.foto.name:
+            persona.foto.storage.delete(persona.foto.name)
+        if persona.portada and persona.portada.name:
+            persona.portada.storage.delete(persona.portada.name)
         if adulto and adulto.certificado_inhabilidades and adulto.certificado_inhabilidades.name:
             adulto.certificado_inhabilidades.storage.delete(adulto.certificado_inhabilidades.name)
         raise
@@ -268,7 +274,7 @@ def assert_generic_persona_patch_allowed(*, user, persona: Persona) -> Persona:
         return locked
     has_guardian = Apoderado.objects.filter(persona_id=locked.pk).exists()
     has_beneficiary = Beneficiario.objects.filter(persona_id=locked.pk).exists()
-    if has_guardian or has_beneficiary:
+    if has_guardian and not has_beneficiary and not Adulto.objects.filter(persona_id=locked.pk).exists():
         raise PermissionDenied(
             "No tiene permisos para editar esta Persona por este endpoint; use el endpoint de edicion del perfil"
         )
@@ -426,8 +432,10 @@ def edit_apoderado_compuesto(*, user, apoderado_id, data: dict):
         raise PermissionDenied("No tiene permisos para editar una o mas relaciones")
 
     persona_data = data.get("persona", {})
+    if "portada" in persona_data:
+        raise ValidationError({"portada": "Los apoderados no pueden personalizar su portada"})
     identity_fields = {"rut", "nombres", "apellidos", "fecha_nacimiento", "sexo"}
-    contact_fields = {"direccion", "telefono", "email"}
+    contact_fields = {"direccion", "telefono", "email", "foto"}
     if persona_data.keys() & identity_fields and not can_edit_persona_identity(locked_user, guardian_person):
         raise PermissionDenied("No tiene permisos para editar la identidad de este apoderado")
     if persona_data.keys() & contact_fields and not can_edit_persona_contact(locked_user, guardian_person):
@@ -519,8 +527,13 @@ def edit_beneficiario_compuesto(*, user, beneficiario: Beneficiario, data: dict)
 
     persona_data = data.get("persona", {})
     beneficiary_data = data.get("beneficiario", {})
+    persona_data = persona_data.copy()
+    if persona_data.pop("restaurar_foto", False):
+        persona_data["foto"] = None
+    if persona_data.pop("restaurar_portada", False):
+        persona_data["portada"] = None
     identity_fields = {"rut", "nombres", "apellidos", "fecha_nacimiento", "sexo"}
-    contact_fields = {"direccion", "telefono", "email"}
+    contact_fields = {"direccion", "telefono", "email", "foto", "portada"}
     if persona_data.keys() & identity_fields and not can_edit_persona_identity(locked_user, target_persona):
         raise PermissionDenied("No tiene permisos para editar la identidad de esta persona")
     if persona_data.keys() & contact_fields and not can_edit_beneficiario_persona_contact(locked_user, target):
@@ -528,6 +541,10 @@ def edit_beneficiario_compuesto(*, user, beneficiario: Beneficiario, data: dict)
     if beneficiary_data and not can_edit_beneficiario(locked_user, target):
         raise PermissionDenied("No tiene permisos para editar este beneficiario")
 
+    old_foto = target_persona.foto
+    old_foto_name = old_foto.name if old_foto else None
+    old_portada = target_persona.portada
+    old_portada_name = old_portada.name if old_portada else None
     if persona_data:
         new_rut = persona_data.get("rut")
         if new_rut and Persona.objects.filter(rut=new_rut).exclude(pk=target_persona.pk).exists():
@@ -539,9 +556,18 @@ def edit_beneficiario_compuesto(*, user, beneficiario: Beneficiario, data: dict)
         try:
             target_persona.save()
         except IntegrityError as exc:
+            for current, previous_name in (
+                (target_persona.foto, old_foto_name),
+                (target_persona.portada, old_portada_name),
+            ):
+                current_name = current.name if current else None
+                if current_name and current_name != previous_name:
+                    current.storage.delete(current_name)
             if _is_persona_rut_integrity_error(exc):
                 raise DuplicatePersonaRutError from exc
             raise
+        new_foto = target_persona.foto
+        new_portada = target_persona.portada
 
     for field, value in beneficiary_data.items():
         setattr(target, field, value)
@@ -557,6 +583,13 @@ def edit_beneficiario_compuesto(*, user, beneficiario: Beneficiario, data: dict)
     if target_apoderado:
         target_apoderado.persona = target_persona
         target_apoderado.full_clean()
+    if persona_data:
+        new_foto_name = new_foto.name if new_foto else None
+        new_portada_name = new_portada.name if new_portada else None
+        if old_foto_name and old_foto_name != new_foto_name:
+            transaction.on_commit(lambda: old_foto.storage.delete(old_foto_name))
+        if old_portada_name and old_portada_name != new_portada_name:
+            transaction.on_commit(lambda: old_portada.storage.delete(old_portada_name))
     return target
 
 
@@ -1016,10 +1049,15 @@ def edit_adulto_compuesto(*, user, adulto: Adulto, data: dict) -> Adulto:
 
     persona_data = data.get("persona", {})
     adult_data = data.get("adulto", {})
+    persona_data = persona_data.copy()
+    if persona_data.pop("restaurar_foto", False):
+        persona_data["foto"] = None
+    if persona_data.pop("restaurar_portada", False):
+        persona_data["portada"] = None
     assignment_data = data.get("asignacion")
     existing_assignment_data = data.get("asignaciones", [])
     identity_fields = {"rut", "nombres", "apellidos", "fecha_nacimiento", "sexo"}
-    contact_fields = {"direccion", "telefono", "email", "foto"}
+    contact_fields = {"direccion", "telefono", "email", "foto", "portada"}
     if persona_data.keys() & identity_fields and not can_edit_persona_identity(locked_user, target_persona):
         raise PermissionDenied("No tiene permisos para editar la identidad de esta persona")
     if persona_data.keys() & contact_fields and not can_edit_persona_contact(locked_user, target_persona):
@@ -1080,6 +1118,9 @@ def edit_adulto_compuesto(*, user, adulto: Adulto, data: dict) -> Adulto:
     new_file = None
     old_file = target_persona.foto
     old_name = old_file.name if old_file else None
+    new_portada = None
+    old_portada = target_persona.portada
+    old_portada_name = old_portada.name if old_portada else None
     try:
         for field, value in persona_data.items():
             setattr(target_persona, field, value)
@@ -1088,6 +1129,7 @@ def edit_adulto_compuesto(*, user, adulto: Adulto, data: dict) -> Adulto:
             target_persona._history_user = locked_user
             target_persona.save()
             new_file = target_persona.foto
+            new_portada = target_persona.portada
         target.persona = target_persona
 
         for field, value in adult_data.items():
@@ -1153,12 +1195,18 @@ def edit_adulto_compuesto(*, user, adulto: Adulto, data: dict) -> Adulto:
             for group_id in touched_groups:
                 GrupoScout.objects.get(pk=group_id).recalcular_minimo_miembros()
 
-        if new_file and new_file.name != old_name and old_name:
+        new_name = new_file.name if new_file else None
+        new_portada_name = new_portada.name if new_portada else None
+        if old_name and old_name != new_name:
             transaction.on_commit(lambda: old_file.storage.delete(old_name))
+        if old_portada_name and old_portada_name != new_portada_name:
+            transaction.on_commit(lambda: old_portada.storage.delete(old_portada_name))
     except Exception:
         rollback_file = target_persona.foto
         if rollback_file and rollback_file.name != old_name and rollback_file.name:
             rollback_file.storage.delete(rollback_file.name)
+        if new_portada and new_portada.name != old_portada_name and new_portada.name:
+            new_portada.storage.delete(new_portada.name)
         raise
     return Adulto.objects.select_related("persona").get(pk=target.pk)
 

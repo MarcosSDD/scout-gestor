@@ -83,6 +83,8 @@ export function AdultoAltaPage() {
     control: form.control,
     name: "certificado_inhabilidades",
   });
+  const photoFile = useWatch({ control: form.control, name: "foto" });
+  const coverFile = useWatch({ control: form.control, name: "portada" });
   const selectedUnit = options.find((unit) => unit.id === selectedUnitId);
   const unsavedChangesDialog = useUnsavedChanges(form.formState.isDirty);
 
@@ -241,6 +243,24 @@ export function AdultoAltaPage() {
               }}
               error={errors.certificado_inhabilidades?.message}
             />
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend>Imágenes del perfil (opcionales)</legend>
+          <p>Si no las agregas se usarán las imágenes predeterminadas.</p>
+          <div className="form-columns">
+            <DropzoneFileInput label="Foto de perfil" name="foto" kind="image"
+              accept={{ "image/jpeg": [".jpg", ".jpeg"], "image/png": [".png"], "image/webp": [".webp"] }}
+              maxSize={2 * 1024 * 1024} file={photoFile}
+              hint="JPG, PNG o WebP; máximo 2 MB."
+              error={errors.foto?.message}
+              onFileChange={(file) => form.setValue("foto", file, { shouldDirty: true, shouldValidate: true })} />
+            <DropzoneFileInput label="Portada" name="portada" kind="image"
+              accept={{ "image/jpeg": [".jpg", ".jpeg"], "image/png": [".png"], "image/webp": [".webp"] }}
+              maxSize={2 * 1024 * 1024} file={coverFile}
+              hint="JPG, PNG o WebP; máximo 2 MB."
+              error={errors.portada?.message}
+              onFileChange={(file) => form.setValue("portada", file, { shouldDirty: true, shouldValidate: true })} />
           </div>
         </fieldset>
         <FormActions isSubmitting={mutation.isPending} submitLabel="Crear guiadora / dirigente" />

@@ -17,6 +17,7 @@ PERSONA_FOTO_CONTENT_TYPES = {"image/jpeg", "image/png", "image/webp"}
 PERSONA_FOTO_MAX_SIZE_BYTES = 2 * 1024 * 1024
 PERSONA_FOTO_MAX_PIXELS = 20_000_000
 PERSONA_FOTO_MAX_DIMENSION = 8_000
+UNIDAD_IMAGEN_MAX_SIZE_BYTES = 2 * 1024 * 1024
 CERTIFICADO_EXTENSIONS = {".pdf"}
 CERTIFICADO_CONTENT_TYPES = {"application/pdf"}
 CERTIFICADO_MAX_SIZE_BYTES = 5 * 1024 * 1024
@@ -69,20 +70,28 @@ def validar_url_o_ruta_logo(value: str) -> None:
 
 
 def validar_foto_persona(value) -> None:
+    validar_imagen_privada(value, max_size=PERSONA_FOTO_MAX_SIZE_BYTES, label="foto")
+
+
+def validar_imagen_unidad(value) -> None:
+    validar_imagen_privada(value, max_size=UNIDAD_IMAGEN_MAX_SIZE_BYTES, label="imagen")
+
+
+def validar_imagen_privada(value, *, max_size: int, label: str) -> None:
     if not value:
         return
 
     extension = Path(value.name).suffix.lower()
     if extension not in PERSONA_FOTO_EXTENSIONS:
-        raise ValidationError("La foto debe ser un archivo JPG, PNG o WebP")
+        raise ValidationError(f"La {label} debe ser un archivo JPG, PNG o WebP")
 
     content_type = getattr(value, "content_type", None)
     if content_type and content_type not in PERSONA_FOTO_CONTENT_TYPES:
-        raise ValidationError("El tipo de archivo de la foto no esta permitido")
+        raise ValidationError(f"El tipo de archivo de la {label} no esta permitido")
 
     size = getattr(value, "size", None)
-    if size is not None and size > PERSONA_FOTO_MAX_SIZE_BYTES:
-        raise ValidationError("La foto no puede superar 2 MB")
+    if size is not None and size > max_size:
+        raise ValidationError(f"La {label} no puede superar 2 MB")
 
     try:
         value.seek(0)
@@ -97,10 +106,10 @@ def validar_foto_persona(value) -> None:
                 width, height = image.size
         value.seek(0)
     except (Image.DecompressionBombError, Image.DecompressionBombWarning, UnidentifiedImageError, OSError, ValueError) as exc:
-        raise ValidationError("La foto no contiene una imagen valida") from exc
+        raise ValidationError(f"La {label} no contiene una imagen valida") from exc
 
     if width > PERSONA_FOTO_MAX_DIMENSION or height > PERSONA_FOTO_MAX_DIMENSION or width * height > PERSONA_FOTO_MAX_PIXELS:
-        raise ValidationError("Las dimensiones de la foto exceden el limite permitido")
+        raise ValidationError(f"Las dimensiones de la {label} exceden el limite permitido")
 
 
 def validar_certificado_inhabilidades(value) -> None:

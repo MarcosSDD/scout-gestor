@@ -132,6 +132,9 @@ export function AdultoEdicionPage() {
       asignacion: undefined,
       asignaciones: [],
       foto: undefined,
+      portada: undefined,
+      restaurar_foto: false,
+      restaurar_portada: false,
     },
   });
   const changingUnit = useWatch({
@@ -143,6 +146,7 @@ export function AdultoEdicionPage() {
     name: "asignacion.unidad",
   });
   const photoFile = useWatch({ control: form.control, name: "foto" });
+  const coverFile = useWatch({ control: form.control, name: "portada" });
   const assignmentOptions = useMemo(
     () =>
       (destinations.data?.data ?? []).filter(
@@ -200,6 +204,9 @@ export function AdultoEdicionPage() {
       asignacion: undefined,
       asignaciones: (data.asignaciones ?? []).map(({ id, rol }) => ({ id, rol })),
       foto: undefined,
+      portada: undefined,
+      restaurar_foto: false,
+      restaurar_portada: false,
     });
   }, [canContact, canIdentity, canRole, form, query.data]);
   useEffect(
@@ -294,6 +301,9 @@ export function AdultoEdicionPage() {
         : {}),
       ...(asignaciones.length ? { asignaciones } : {}),
       ...(canPhoto && values.foto instanceof File ? { foto: values.foto } : {}),
+      ...(canPhoto && values.portada instanceof File ? { portada: values.portada } : {}),
+      ...(canPhoto && values.restaurar_foto ? { restaurar_foto: true } : {}),
+      ...(canPhoto && values.restaurar_portada ? { restaurar_portada: true } : {}),
     };
     if (!Object.keys(payload).length) return;
     try {
@@ -387,7 +397,7 @@ export function AdultoEdicionPage() {
         ) : null}
         {canPhoto ? (
           <fieldset>
-            <legend>Foto</legend>
+            <legend>Imágenes del perfil</legend>
             <DropzoneFileInput
               label="Foto"
               name="foto"
@@ -419,6 +429,19 @@ export function AdultoEdicionPage() {
                 alt="Vista previa de la foto seleccionada"
               />
             ) : null}
+            <DropzoneFileInput
+              label="Portada"
+              name="portada"
+              accept={{ "image/jpeg": [".jpg", ".jpeg"], "image/png": [".png"], "image/webp": [".webp"] }}
+              maxSize={2 * 1024 * 1024}
+              file={coverFile}
+              kind="image"
+              hint="JPG, PNG o WebP; máximo 2 MB."
+              error={errors.portada?.message}
+              onFileChange={(file) => form.setValue("portada", file, { shouldDirty: true, shouldValidate: true })}
+            />
+            <label className="form-checkbox"><input type="checkbox" {...form.register("restaurar_foto")} /> Restaurar foto predeterminada</label>
+            <label className="form-checkbox"><input type="checkbox" {...form.register("restaurar_portada")} /> Restaurar portada predeterminada</label>
           </fieldset>
         ) : null}
         {canRole ? (

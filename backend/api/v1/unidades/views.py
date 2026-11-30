@@ -1,14 +1,17 @@
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db.models import Q
+from django.http import FileResponse
 from django.shortcuts import get_object_or_404
 from rest_framework import status
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.generics import GenericAPIView
 from rest_framework.permissions import IsAuthenticated
+from rest_framework.parsers import FormParser, MultiPartParser
+from rest_framework.throttling import ScopedRateThrottle
 
 from api.v1.access import (
     ALTA_ADULTO_ROLES_COMPLETOS,
-    can_edit_unidad, can_manage_group_data, get_accessible_adultos_qs,
+    can_edit_unidad, can_manage_unidad_branding, can_manage_group_data, get_accessible_adultos_qs,
     get_accessible_beneficiarios_qs,
     get_accessible_subgrupo_miembros_qs,
     get_accessible_subgrupos_qs, get_accessible_unidades_qs, get_alta_beneficiario_unidades_qs,
@@ -24,13 +27,13 @@ from api.v1.unidades.serializers import (
     OpcionAltaBeneficiarioUnidadSerializer, OpcionAltaAdultoUnidadSerializer, OpcionUnidadSerializer,
     OpcionDestinoMembresiaSerializer, OpcionPersonaSerializer, SubgrupoListSerializer, SubgrupoMiembroListSerializer,
     SubgrupoMiembroReasignacionSerializer, SubgrupoMiembroWriteSerializer,
-    SubgrupoWriteSerializer, UnidadDetailSerializer, UnidadListSerializer, UnidadWriteSerializer,
+    SubgrupoWriteSerializer, UnidadBrandingSerializer, UnidadDetailSerializer, UnidadListSerializer, UnidadWriteSerializer,
 )
 from personas.models import Beneficiario, EstadoPersona
 from unidades.models import AdultoUnidadRol, EstadoUnidad, RolAdultoUnidad, Subgrupo, SubgrupoMiembro, Unidad
 from unidades.services import (
     create_adulto_unidad_rol, create_subgrupo, create_subgrupo_miembro, create_unidad,
-    reassign_subgrupo_miembro, update_adulto_unidad_rol, update_subgrupo, update_unidad,
+    reassign_subgrupo_miembro, update_adulto_unidad_rol, update_subgrupo, update_unidad, update_unidad_branding,
 )
 from unidades.selectors import unidad_detail_summary
 
@@ -63,6 +66,13 @@ def _service(command, **kwargs):
         raise ValidationError(exc.message_dict if hasattr(exc, "message_dict") else {"non_field_errors": exc.messages}) from exc
 
 
+def _private_image_response(field_file):
+    response = FileResponse(field_file.open("rb"), as_attachment=False, filename=field_file.name.rsplit("/", 1)[-1])
+    response["Cache-Control"] = "private, no-store"
+    response["X-Content-Type-Options"] = "nosniff"
+    return response
+
+
 def _can_manage_memberships(user, unidad):
     return can_manage_group_data(user, unidad.grupo_id) or unidad.id in set(get_editable_unidad_ids(user))
 
@@ -77,6 +87,7 @@ def _meta(user, unidad, kind):
             "can_create_subgroup": group_manager,
             "can_manage_memberships": membership_manager,
             "can_manage_adult_assignments": group_manager,
+            "can_manage_branding": can_manage_unidad_branding(user, unidad),
         }
     elif kind == "subgrupo":
         permissions = {
@@ -156,6 +167,40 @@ class UnidadRetrieveUpdateView(GenericAPIView):
         serializer.is_valid(raise_exception=True)
         instance = _service(update_unidad, user=request.user, unidad=instance, data=serializer.validated_data)
         return success_response(data=UnidadDetailSerializer(instance).data, message="Unidad actualizada")
+
+
+class UnidadBrandingView(GenericAPIView):
+    permission_classes = [IsAuthenticated]
+    parser_classes = [MultiPartParser, FormParser]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "unit_image_upload"
+
+    def patch(self, request, pk):
+        instance = get_object_or_404(
+            get_accessible_unidades_qs(request.user).select_related("grupo", "rama"), pk=pk
+        )
+        if not can_manage_unidad_branding(request.user, instance):
+            raise PermissionDenied("No tiene permisos para editar las imágenes de esta unidad")
+        _reject_fields(request, {"logo", "portada", "restaurar_logo", "restaurar_portada"})
+        serializer = UnidadBrandingSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        instance = _service(update_unidad_branding, user=request.user, unidad=instance, data=serializer.validated_data)
+        return success_response(data=UnidadDetailSerializer(instance).data, message="Imágenes de unidad actualizadas")
+
+
+class UnidadBrandingDownloadView(GenericAPIView):
+    permission_classes = [IsAuthenticated]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "private_file_download"
+
+    def get(self, request, pk, field):
+        if field not in {"logo", "portada"}:
+            raise ValidationError({"field": "Imagen no disponible"})
+        unidad = get_object_or_404(get_accessible_unidades_qs(request.user), pk=pk)
+        file = getattr(unidad, field)
+        if not file:
+            raise ValidationError({field: "La unidad no tiene esta imagen disponible"})
+        return _private_image_response(file)
 
 
 class AdultoUnidadRolListCreateView(_ListResponseMixin, GenericAPIView):

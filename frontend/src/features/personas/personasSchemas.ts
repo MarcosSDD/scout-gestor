@@ -3,7 +3,7 @@ import { z } from "zod";
 const optionalText = z.string().trim().max(200).optional();
 const photoMimeTypes = new Set(["image/jpeg", "image/png", "image/webp"]);
 const photoExtension = /\.(?:jpe?g|png|webp)$/i;
-const fotoSchema = z
+const imagenSchema = z
   .custom<File>(
     (value): value is File =>
       Boolean(
@@ -17,11 +17,11 @@ const fotoSchema = z
   )
   .refine(
     (file) => photoMimeTypes.has(file.type) || photoExtension.test(file.name),
-    "La foto debe ser JPG, PNG o WebP.",
+    "La imagen debe ser JPG, PNG o WebP.",
   )
   .refine(
     (file) => file.size <= 2 * 1024 * 1024,
-    "La foto no puede superar 2 MB.",
+    "La imagen no puede superar 2 MB.",
   );
 export const personaSchema = z.object({
   rut: z.string().trim().max(12).optional(),
@@ -40,7 +40,10 @@ export const personaSchema = z.object({
   telefono: optionalText,
   email: z.union([z.literal(""), z.email("Ingresa un correo válido.")]),
   estado: z.enum(["ACTIVO", "INACTIVO"]).optional(),
-  foto: fotoSchema.optional(),
+  foto: imagenSchema.optional(),
+  portada: imagenSchema.optional(),
+  restaurar_foto: z.boolean().optional(),
+  restaurar_portada: z.boolean().optional(),
 });
 export const beneficiarioEdicionSchema = z
   .object({
@@ -60,6 +63,10 @@ export const beneficiarioEdicionSchema = z
         fecha_ingreso: z.string().min(1, "Indica la fecha de ingreso.").optional(),
       })
       .strict(),
+    foto: imagenSchema.optional(),
+    portada: imagenSchema.optional(),
+    restaurar_foto: z.boolean().optional(),
+    restaurar_portada: z.boolean().optional(),
   })
   .strict();
 export const beneficiarioEdicionPayloadSchema = beneficiarioEdicionSchema.partial().strict();
@@ -116,10 +123,15 @@ const identitySchema = z.object({
   telefono: z.string().trim().min(1, "Ingresa el teléfono.").max(30),
   email: z.union([z.literal(""), z.email("Ingresa un correo válido.")]).optional(),
 });
+const beneficiarioImagenesSchema = {
+  foto: imagenSchema.optional(),
+  portada: imagenSchema.optional(),
+};
 export const beneficiarioAltaSchema = z.object({
   beneficiario: identitySchema.extend({
     fecha_ingreso: z.string().min(1, "Indica la fecha de ingreso."),
     unidad: z.number().int().positive("Selecciona una unidad."),
+    ...beneficiarioImagenesSchema,
   }),
   apoderado: identitySchema.extend({
     email: z.union([z.literal(""), z.email("Ingresa un correo válido.")]).optional(),
@@ -140,6 +152,7 @@ export const beneficiarioExistenteAltaSchema = z.object({
   beneficiario: identitySchema.extend({
     fecha_ingreso: z.string().min(1, "Indica la fecha de ingreso."),
     unidad: z.number().int().positive("Selecciona una unidad."),
+    ...beneficiarioImagenesSchema,
   }),
   apoderado: z.number().int().positive("Selecciona un apoderado."),
   relacion: z.object({
@@ -239,7 +252,10 @@ export const adultoEdicionCompuestaSchema = z
     cambiar_unidad: z.boolean(),
     asignacion: asignacionAdultoSchema.optional(),
     asignaciones: z.array(asignacionExistenteAdultoSchema),
-    foto: fotoSchema.optional(),
+    foto: imagenSchema.optional(),
+    portada: imagenSchema.optional(),
+    restaurar_foto: z.boolean().optional(),
+    restaurar_portada: z.boolean().optional(),
   })
   .strict()
   .superRefine((values, context) => {
@@ -282,6 +298,8 @@ export const adultoAltaSchema = z
       .refine((date) => !date || date >= today(), "La vigencia no puede estar vencida.")
       .optional(),
     enviar_invitacion: z.boolean().optional(),
+    foto: imagenSchema.optional(),
+    portada: imagenSchema.optional(),
   })
   .superRefine((values, context) => {
     const hasCertificate = values.certificado_inhabilidades instanceof File;

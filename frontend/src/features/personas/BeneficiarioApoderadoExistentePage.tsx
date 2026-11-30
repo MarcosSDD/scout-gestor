@@ -10,6 +10,7 @@ import { AsyncOptionSelect } from "../forms/AsyncOptionSelect";
 import { FormActions } from "../forms/FormActions";
 import { FormErrorSummary } from "../forms/FormErrorSummary";
 import { FormField } from "../forms/FormField";
+import { DropzoneFileInput } from "../forms/DropzoneFileInput";
 import { FormSelect } from "../forms/FormSelect";
 import { useUnsavedChanges } from "../forms/useUnsavedChanges";
 import { allowDirtyNavigation } from "../forms/useDirtyNavigationGuard";
@@ -139,6 +140,8 @@ export function BeneficiarioApoderadoExistentePage() {
     control: form.control,
     name: "apoderado",
   });
+  const photoFile = useWatch({ control: form.control, name: "beneficiario.foto" });
+  const coverFile = useWatch({ control: form.control, name: "beneficiario.portada" });
   const loadApoderados = useBeneficiarioAltaApoderadosPageLoader(selectedUnitId);
   const unsavedChangesDialog = useUnsavedChanges(form.formState.isDirty);
 
@@ -309,6 +312,22 @@ export function BeneficiarioApoderadoExistentePage() {
                 : "Selecciona una unidad para buscar apoderados."
             }
           />
+        </fieldset>
+        <fieldset>
+          <legend>Imágenes del perfil (opcionales)</legend>
+          <p>Si no subes imágenes se usarán las predeterminadas.</p>
+          <div className="form-columns">
+            <DropzoneFileInput label="Foto de perfil" name="beneficiario.foto" kind="image"
+              accept={{ "image/jpeg": [".jpg", ".jpeg"], "image/png": [".png"], "image/webp": [".webp"] }}
+              maxSize={2 * 1024 * 1024} file={photoFile} hint="JPG, PNG o WebP; máximo 2 MB."
+              error={errors.beneficiario?.foto?.message}
+              onFileChange={(file) => form.setValue("beneficiario.foto", file, { shouldDirty: true, shouldValidate: true })} />
+            <DropzoneFileInput label="Portada" name="beneficiario.portada" kind="image"
+              accept={{ "image/jpeg": [".jpg", ".jpeg"], "image/png": [".png"], "image/webp": [".webp"] }}
+              maxSize={2 * 1024 * 1024} file={coverFile} hint="JPG, PNG o WebP; máximo 2 MB."
+              error={errors.beneficiario?.portada?.message}
+              onFileChange={(file) => form.setValue("beneficiario.portada", file, { shouldDirty: true, shouldValidate: true })} />
+          </div>
         </fieldset>
         <fieldset>
           <legend>Relación y autorización</legend>

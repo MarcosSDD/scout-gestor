@@ -2421,7 +2421,7 @@ class RbacApiTests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         permissions = response.data["meta"]["permissions"]
         self.assertEqual(
-            set(("can_edit", "can_edit_identity", "can_edit_contact", "can_edit_profile_data", "can_reassign_unit")),
+            set(("can_edit", "can_edit_identity", "can_edit_contact", "can_replace_portada", "can_download_portada", "can_edit_profile_data", "can_reassign_unit")),
             set(permissions),
         )
         self.assertTrue(permissions["can_edit"])
@@ -2974,7 +2974,7 @@ class RbacApiTests(APITestCase):
         )
         _, unidad_permissions = self._get_detail_permissions("v1:unidades-detail", self.unidad.id)
 
-        self.assertEqual(persona_permissions, {"can_edit": True, "can_edit_identity": True, "can_edit_contact": True, "can_replace_photo": True, "can_download_photo": True})
+        self.assertEqual(persona_permissions, {"can_edit": True, "can_edit_identity": True, "can_edit_contact": True, "can_replace_photo": True, "can_download_photo": True, "can_replace_portada": True, "can_download_portada": True})
         self.assertEqual(
             adulto_permissions,
             {"can_edit": True, "can_edit_persona": True, "can_manage_adult_assignments": True, "can_download_photo": True, "can_download_certificate": True, "can_renew_certificate": True, "can_send_invitation": False},
@@ -3000,6 +3000,7 @@ class RbacApiTests(APITestCase):
                 "can_create_subgroup": True,
                 "can_manage_memberships": True,
                 "can_manage_adult_assignments": True,
+                "can_manage_branding": True,
             },
         )
         self.assertTrue(persona_response.data["data"]["foto_disponible"])
@@ -3034,7 +3035,7 @@ class RbacApiTests(APITestCase):
         _, apoderado_permissions = self._get_detail_permissions("v1:apoderados-detail", self.rel.apoderado_id)
         _, unidad_permissions = self._get_detail_permissions("v1:unidades-detail", self.unidad.id)
 
-        self.assertEqual(persona_permissions, {"can_edit": True, "can_edit_identity": True, "can_edit_contact": True, "can_replace_photo": True, "can_download_photo": True})
+        self.assertEqual(persona_permissions, {"can_edit": True, "can_edit_identity": True, "can_edit_contact": True, "can_replace_photo": True, "can_download_photo": True, "can_replace_portada": True, "can_download_portada": True})
         self.assertEqual(
             adulto_permissions,
             {"can_edit": True, "can_edit_persona": True, "can_manage_adult_assignments": True, "can_download_photo": True, "can_download_certificate": True, "can_renew_certificate": True, "can_send_invitation": False},
@@ -3061,6 +3062,7 @@ class RbacApiTests(APITestCase):
                 "can_create_subgroup": True,
                 "can_manage_memberships": True,
                 "can_manage_adult_assignments": True,
+                "can_manage_branding": True,
             },
         )
 
@@ -3089,6 +3091,8 @@ class RbacApiTests(APITestCase):
                         "can_edit_contact": expected_persona_edit,
                         "can_replace_photo": expected_persona_edit,
                         "can_download_photo": False,
+                        "can_replace_portada": expected_persona_edit,
+                        "can_download_portada": False,
                     },
                 )
                 self.assertFalse(persona_response.data["data"]["foto_disponible"])
@@ -3110,6 +3114,7 @@ class RbacApiTests(APITestCase):
                         "can_create_subgroup": False,
                         "can_manage_memberships": username == "asis",
                         "can_manage_adult_assignments": False,
+                        "can_manage_branding": False,
                     },
                 )
 
@@ -3122,7 +3127,7 @@ class RbacApiTests(APITestCase):
         )
         _, apoderado_permissions = self._get_detail_permissions("v1:apoderados-detail", self.rel.apoderado_id)
 
-        self.assertEqual(persona_permissions, {"can_edit": True, "can_edit_identity": True, "can_edit_contact": True, "can_replace_photo": True, "can_download_photo": True})
+        self.assertEqual(persona_permissions, {"can_edit": True, "can_edit_identity": True, "can_edit_contact": True, "can_replace_photo": True, "can_download_photo": True, "can_replace_portada": False, "can_download_portada": False})
         self.assertEqual(
             beneficiario_permissions,
             {"can_edit": False, "can_edit_identity": False, "can_edit_contact": False, "can_edit_profile_data": False, "can_download_photo": True, "can_manage_progression": False, "can_reassign_unit": False, "can_add_apoderado": False},

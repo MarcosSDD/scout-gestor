@@ -13,6 +13,7 @@ import {
   FiGitBranch,
   FiGrid,
   FiInfo,
+  FiImage,
   FiUser,
   FiUserCheck,
 } from "react-icons/fi";
@@ -23,6 +24,7 @@ import { applyDrfErrors } from "../forms/applyDrfErrors";
 import { FormActions } from "../forms/FormActions";
 import { FormErrorSummary } from "../forms/FormErrorSummary";
 import { FormField } from "../forms/FormField";
+import { DropzoneFileInput } from "../forms/DropzoneFileInput";
 import { FormSelect } from "../forms/FormSelect";
 import { UnsavedChangesDialog } from "../forms/UnsavedChangesDialog";
 import { BackLink } from "../ui/BackLink";
@@ -52,6 +54,7 @@ import {
   useSubgrupoCommand,
   useSubgrupoQuery,
   useUnidadCommand,
+  useUnidadBrandingCommand,
 } from "./useStructuralQueries";
 import { useUnidadDetailQuery } from "./useUnidadesQuery";
 import styles from "./StructuralForms.module.css";
@@ -199,6 +202,7 @@ export function UnidadFormPage() {
   const editing = id > 0;
   const detail = useUnidadDetailQuery(id);
   const command = useUnidadCommand();
+  const brandingCommand = useUnidadBrandingCommand(id);
   const navigate = useNavigate();
   const initialGroupId = asId(searchParams.get("grupo_id") ?? undefined);
   const initialGroupName = searchParams.get("grupo_nombre");
@@ -211,6 +215,10 @@ export function UnidadFormPage() {
       tipo_composicion: "",
       estado: "ACTIVA",
       cupo_maximo: null,
+      logo: undefined,
+      portada: undefined,
+      restaurar_logo: false,
+      restaurar_portada: false,
     },
   });
   const server = useServerErrors(form, [
@@ -220,10 +228,14 @@ export function UnidadFormPage() {
     "tipo_composicion",
     "estado",
     "cupo_maximo",
+    "logo",
+    "portada",
   ]);
   const groupOptionsLoader = useOptionPageLoader("grupos", {});
   const ramas = useRamas();
   const group = useWatch({ control: form.control, name: "grupo" });
+  const logoFile = useWatch({ control: form.control, name: "logo" });
+  const portadaFile = useWatch({ control: form.control, name: "portada" });
   useEffect(() => {
     const unit = detail.data?.data;
     if (unit)
@@ -234,12 +246,18 @@ export function UnidadFormPage() {
         tipo_composicion: unit.tipo_composicion,
         estado: unit.estado as UnidadFormValues["estado"],
         cupo_maximo: unit.cupo_maximo,
+        logo: undefined,
+        portada: undefined,
+        restaurar_logo: false,
+        restaurar_portada: false,
       });
   }, [detail.data, form]);
   if (editing && detail.isLoading) return <State message="Cargando unidad…" />;
   if (editing && (detail.isError || !detail.data?.data))
     return <State message="La unidad no está disponible o no tienes acceso." />;
-  if (editing && !detail.data?.meta?.permissions?.can_edit)
+  const canEditStructure = Boolean(detail.data?.meta?.permissions?.can_edit);
+  const canManageBranding = Boolean(detail.data?.meta?.permissions?.can_manage_branding);
+  if (editing && !canEditStructure && !canManageBranding)
     return <State message="El backend no permite editar esta unidad." />;
   const unit = detail.data?.data;
   return (
@@ -253,14 +271,26 @@ export function UnidadFormPage() {
         noValidate
         onSubmit={form.handleSubmit(async (values) => {
           try {
-            const response = await command.mutateAsync({
-              id: editing ? id : undefined,
-              values,
-            });
+            const response = canEditStructure || !editing
+              ? await command.mutateAsync({ id: editing ? id : undefined, values })
+              : undefined;
+            const savedId = (response as { data?: { id?: number } } | undefined)?.data?.id ?? id;
+            const branding = {
+              ...(values.logo instanceof File ? { logo: values.logo } : {}),
+              ...(values.portada instanceof File ? { portada: values.portada } : {}),
+              ...(values.restaurar_logo ? { restaurar_logo: true } : {}),
+              ...(values.restaurar_portada ? { restaurar_portada: true } : {}),
+            };
+            if (Object.keys(branding).length && savedId) {
+              if (!editing) {
+                const { patchUnidadBranding } = await import("../../api/unidadesApi");
+                await patchUnidadBranding(savedId, branding);
+              } else await brandingCommand.mutateAsync(branding);
+            }
             toast.success("Unidad guardada.");
             allowDirtyNavigation();
             navigate(
-              `/app/unidades/${(response as { data?: { id?: number } }).data?.id ?? id}`,
+              `/app/unidades/${savedId}`,
             );
           } catch (error) {
             server.handle(error);
@@ -327,7 +357,7 @@ export function UnidadFormPage() {
             />
           </div>
         )}
-        <fieldset className={styles.formFieldset}>
+        {canEditStructure || !editing ? <fieldset className={styles.formFieldset}>
           <legend className={styles.formLegend}>
             <span className={styles.formLegendIcon} aria-hidden="true">
               <FiClipboard />
@@ -370,8 +400,33 @@ export function UnidadFormPage() {
               error={form.formState.errors.cupo_maximo?.message}
             />
           </div>
-        </fieldset>
-        <FormActions isSubmitting={command.isPending} submitLabel="Guardar" />
+        </fieldset> : null}
+        {(canManageBranding || !editing) ? <fieldset className={styles.formFieldset}>
+          <legend className={styles.formLegend}>
+            <span className={styles.formLegendIcon} aria-hidden="true"><FiImage /></span>
+            <span>Imágenes de la unidad</span>
+          </legend>
+          <p className={styles.imageHint}>Si no cargas imágenes, se usarán las predeterminadas de la rama.</p>
+          <div className="form-grid">
+            <DropzoneFileInput label="Logo" name="logo" kind="image"
+              accept={{ "image/jpeg": [".jpg", ".jpeg"], "image/png": [".png"], "image/webp": [".webp"] }}
+              maxSize={2 * 1024 * 1024} file={logoFile}
+              hint="JPG, PNG o WebP; máximo 2 MB."
+              error={form.formState.errors.logo?.message}
+              onFileChange={(file) => form.setValue("logo", file, { shouldDirty: true, shouldValidate: true })} />
+            <DropzoneFileInput label="Portada" name="portada" kind="image"
+              accept={{ "image/jpeg": [".jpg", ".jpeg"], "image/png": [".png"], "image/webp": [".webp"] }}
+              maxSize={2 * 1024 * 1024} file={portadaFile}
+              hint="JPG, PNG o WebP; máximo 2 MB."
+              error={form.formState.errors.portada?.message}
+              onFileChange={(file) => form.setValue("portada", file, { shouldDirty: true, shouldValidate: true })} />
+          </div>
+          {editing ? <div className={styles.restoreOptions}>
+            <label className="form-checkbox"><input type="checkbox" {...form.register("restaurar_logo")} /> Restaurar logo predeterminado</label>
+            <label className="form-checkbox"><input type="checkbox" {...form.register("restaurar_portada")} /> Restaurar portada predeterminada</label>
+          </div> : null}
+        </fieldset> : null}
+        <FormActions isSubmitting={command.isPending || brandingCommand.isPending} submitLabel="Guardar" />
       </form>
     </Page>
   );

@@ -205,6 +205,8 @@ REST_FRAMEWORK = {
     "DEFAULT_THROTTLE_RATES": {
         "auth": "120/min",
         "auth_refresh": "120/min",
+        "unit_image_upload": "10/hour",
+        "private_file_download": "60/min",
         "invitation_confirm": "10/hour",
         "invitation_send": os.getenv("INVITATION_SEND_RATE", "10/hour"),
         "password_reset_request": os.getenv("PASSWORD_RESET_REQUEST_RATE", "5/hour"),

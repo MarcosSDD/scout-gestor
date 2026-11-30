@@ -10,6 +10,8 @@ from api.v1.unidades.views import (
     SubgrupoRetrieveUpdateView,
     UnidadListCreateView,
     UnidadRetrieveUpdateView,
+    UnidadBrandingView,
+    UnidadBrandingDownloadView,
     OpcionesGruposView,
     OpcionesUnidadesView,
     OpcionesAltaBeneficiarioUnidadesView,
@@ -23,6 +25,8 @@ from api.v1.unidades.views import (
 urlpatterns = [
     path("", UnidadListCreateView.as_view(), name="unidades-list"),
     path("<int:pk>/", UnidadRetrieveUpdateView.as_view(), name="unidades-detail"),
+    path("<int:pk>/branding/", UnidadBrandingView.as_view(), name="unidades-branding"),
+    path("<int:pk>/<str:field>/", UnidadBrandingDownloadView.as_view(), name="unidades-branding-download"),
     path("adultos-roles/", AdultoUnidadRolListCreateView.as_view(), name="unidades-adultos-roles-list"),
     path(
         "adultos-roles/<int:pk>/",

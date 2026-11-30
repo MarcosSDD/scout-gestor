@@ -9,7 +9,7 @@ import { useUnidadesQuery } from "./useUnidadesQuery";
 import { useAuth } from "../auth/useAuth";
 import { isAdminUser, isGrupoResponsable } from "../auth/rbac";
 import { CircularActionLink } from "../ui/CircularActionLink";
-import { GroupCard } from "../ui/GroupCard";
+import { UnidadBrandingCard } from "./UnidadBrandingCard";
 import styles from "./UnidadesPage.module.css";
 import { branchAppearances, getBranchAppearance } from "./branchAppearance";
 
@@ -51,16 +51,19 @@ export function UnidadesPage() {
         const canEdit =
           query.data?.meta?.permissions?.[String(item.id)]?.can_edit === true;
         return (
-          <GroupCard
+          <UnidadBrandingCard
+            unidadId={item.id}
+            logoAvailable={item.logo_disponible}
+            portadaAvailable={item.portada_disponible}
             title={item.nombre}
             headingAs="h4"
             description={appearance.branchName}
             avatarSrc={appearance.avatarSrc}
             avatarAlt={appearance.avatarAlt}
             coverSrc={appearance.coverSrc}
-            avatarFallbackSrc={branchAppearances.default.avatarSrc}
-            avatarFallbackAlt={branchAppearances.default.avatarAlt}
-            coverFallbackSrc={branchAppearances.default.coverSrc}
+            avatarFallbackSrc={appearance.avatarSrc || branchAppearances.default.avatarSrc}
+            avatarFallbackAlt={appearance.avatarAlt || branchAppearances.default.avatarAlt}
+            coverFallbackSrc={appearance.coverSrc || branchAppearances.default.coverSrc}
             primaryAction={{ label: "Ingresar", to: `/app/unidades/${item.id}` }}
             iconAction={
               canEdit

@@ -320,7 +320,7 @@ class StructuralAuthorizationTests(StructuralFixtureMixin, APITestCase):
     def test_detail_capabilities_and_option_scopes_are_exact(self):
         self._auth(self.asistente)
         unit = self.client.get(reverse("v1:unidades-detail", args=[self.unidad.id]))
-        self.assertEqual(unit.data["meta"]["permissions"], {"can_edit": False, "can_create_subgroup": False, "can_manage_memberships": True, "can_manage_adult_assignments": False})
+        self.assertEqual(unit.data["meta"]["permissions"], {"can_edit": False, "can_create_subgroup": False, "can_manage_memberships": True, "can_manage_adult_assignments": False, "can_manage_branding": False})
         self.assertEqual(unit.data["meta"]["summary"], {"beneficiarios_activos": 3, "subgrupos": 1, "adultos_asignados": 2})
         self.assertEqual(self.client.get(reverse("v1:unidades-opciones-grupos")).data["data"], [])
         membership_options = self.client.get(reverse("v1:unidades-opciones-beneficiarios"), {"unidad_id": self.unidad.id})
@@ -374,6 +374,7 @@ class StructuralAuthorizationTests(StructuralFixtureMixin, APITestCase):
             "can_create_subgroup": False,
             "can_manage_memberships": False,
             "can_manage_adult_assignments": False,
+            "can_manage_branding": False,
         })
         self.assertEqual(
             response.data["meta"]["permissions"]["can_edit"],

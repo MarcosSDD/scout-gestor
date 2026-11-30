@@ -14,6 +14,15 @@ function filenameFromDisposition(value?: string) {
 export async function downloadPrivatePhoto(personaId: number) {
   return downloadPrivateFile(`/personas/${personaId}/foto/`);
 }
+export async function downloadPrivatePersonaCover(personaId: number) {
+  return downloadPrivateFile(`/personas/${personaId}/portada/`);
+}
+export async function downloadPrivateUnidadImage(
+  unidadId: number,
+  field: "logo" | "portada",
+) {
+  return downloadPrivateFile(`/unidades/${unidadId}/${field}/`);
+}
 
 export async function downloadPrivateFile(path: string) {
   try {

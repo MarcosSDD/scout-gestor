@@ -31,7 +31,8 @@ services:
       DJANGO_ALLOWED_HOSTS: "${DJANGO_ALLOWED_HOSTS:-localhost,127.0.0.1},backend"
     volumes:
       - ./backend:/app
-      - media_data:/app/media
+      # Django's BASE_DIR resolves to / in this image, so private uploads live in /media.
+      - media_data:/media
     ports:
       - "8007:8007"
     depends_on:

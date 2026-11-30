@@ -200,7 +200,7 @@ describe("UnidadFormPage", () => {
         estado: "ACTIVA",
         cupo_maximo: 24,
       },
-      meta: { permissions: { can_edit: true } } as never,
+      meta: { permissions: { can_edit: true, can_manage_branding: true } } as never,
     });
 
     const router = createMemoryRouter(
@@ -219,6 +219,8 @@ describe("UnidadFormPage", () => {
     ).toBeInTheDocument();
     expect(screen.getByText("Grupo Norte")).toBeInTheDocument();
     expect(screen.getByText("Manada")).toBeInTheDocument();
+    expect(screen.getByLabelText("Logo")).toBeInTheDocument();
+    expect(screen.getByLabelText("Portada")).toBeInTheDocument();
     expect(
       screen.queryByText(/no se puede cambiar/i),
     ).not.toBeInTheDocument();

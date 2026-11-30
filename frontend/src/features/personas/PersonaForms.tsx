@@ -156,12 +156,14 @@ export function PersonaFormPage() {
     },
   });
   const selectedPhoto = useWatch({ control: form.control, name: "foto" });
+  const selectedCover = useWatch({ control: form.control, name: "portada" });
   const persona = query.data?.data;
   const permissions = query.data?.meta?.permissions;
   const backendDenied = permissions?.can_edit === false;
   const canIdentity = Boolean(permissions?.can_edit_identity);
   const canContact = Boolean(permissions?.can_edit_contact);
   const canPhoto = Boolean(permissions?.can_replace_photo);
+  const canPortada = Boolean(permissions?.can_replace_portada);
   useEffect(() => {
     if (!persona) return;
     form.reset({
@@ -180,6 +182,9 @@ export function PersonaFormPage() {
       telefono: persona.telefono ?? "",
       email: persona.email ?? "",
       foto: undefined,
+      portada: undefined,
+      restaurar_foto: false,
+      restaurar_portada: false,
     });
   }, [form, persona]);
   useEffect(
@@ -242,6 +247,9 @@ export function PersonaFormPage() {
           }
         : {}),
       ...(canPhoto && values.foto instanceof File ? { foto: values.foto } : {}),
+      ...(canPortada && values.portada instanceof File ? { portada: values.portada } : {}),
+      ...(canPhoto && values.restaurar_foto ? { restaurar_foto: true } : {}),
+      ...(canPortada && values.restaurar_portada ? { restaurar_portada: true } : {}),
     };
     try {
       await mutation.mutateAsync(payload);
@@ -260,7 +268,8 @@ export function PersonaFormPage() {
           "direccion",
           "telefono",
           "email",
-          "foto",
+            "foto",
+            "portada",
         ]),
       );
     }
@@ -358,6 +367,16 @@ export function PersonaFormPage() {
               error={errors.foto?.message}
             />
           ) : null}
+          {canPortada ? (
+            <DropzoneFileInput label="Portada" name="portada" kind="image"
+              accept={{ "image/jpeg": [".jpg", ".jpeg"], "image/png": [".png"], "image/webp": [".webp"] }}
+              maxSize={2 * 1024 * 1024}
+              file={selectedCover instanceof File ? selectedCover : undefined}
+              hint="JPG, PNG o WebP; máximo 2 MB." error={errors.portada?.message}
+              onFileChange={(file) => form.setValue("portada", file, { shouldDirty: true, shouldValidate: true })} />
+          ) : null}
+          {canPhoto ? <label className="form-checkbox"><input type="checkbox" {...form.register("restaurar_foto")} /> Restaurar foto predeterminada</label> : null}
+          {canPortada ? <label className="form-checkbox"><input type="checkbox" {...form.register("restaurar_portada")} /> Restaurar portada predeterminada</label> : null}
         </div>
         {preview ? (
           <img
@@ -490,6 +509,8 @@ export function NuevoBeneficiarioPage() {
     name: "beneficiario.unidad",
   });
   const selectedUnit = options.find((unit) => unit.id === selectedUnitId);
+  const beneficiaryPhoto = useWatch({ control: form.control, name: "beneficiario.foto" });
+  const beneficiaryCover = useWatch({ control: form.control, name: "beneficiario.portada" });
   const unsavedChangesDialog = useUnsavedChanges(form.formState.isDirty);
 
   async function submit(values: BeneficiarioAltaFormValues) {
@@ -642,6 +663,22 @@ export function NuevoBeneficiarioPage() {
           </div>
         </fieldset>
         <fieldset>
+          <legend>Imágenes del perfil (opcionales)</legend>
+          <p>Si no subes imágenes se usarán las predeterminadas.</p>
+          <div className="form-columns">
+            <DropzoneFileInput label="Foto de perfil" name="beneficiario.foto" kind="image"
+              accept={{ "image/jpeg": [".jpg", ".jpeg"], "image/png": [".png"], "image/webp": [".webp"] }}
+              maxSize={2 * 1024 * 1024} file={beneficiaryPhoto}
+              hint="JPG, PNG o WebP; máximo 2 MB." error={errors.beneficiario?.foto?.message}
+              onFileChange={(file) => form.setValue("beneficiario.foto", file, { shouldDirty: true, shouldValidate: true })} />
+            <DropzoneFileInput label="Portada" name="beneficiario.portada" kind="image"
+              accept={{ "image/jpeg": [".jpg", ".jpeg"], "image/png": [".png"], "image/webp": [".webp"] }}
+              maxSize={2 * 1024 * 1024} file={beneficiaryCover}
+              hint="JPG, PNG o WebP; máximo 2 MB." error={errors.beneficiario?.portada?.message}
+              onFileChange={(file) => form.setValue("beneficiario.portada", file, { shouldDirty: true, shouldValidate: true })} />
+          </div>
+        </fieldset>
+        <fieldset>
           <legend>Nuevo apoderado</legend>
           <div className="form-grid">
             <FormField
@@ -744,13 +781,17 @@ export function BeneficiarioFormPage() {
   const [globalErrors, setGlobalErrors] = useState<string[]>([]);
   const form = useForm<BeneficiarioEdicionFormValues>({
     resolver: zodResolver(beneficiarioEdicionSchema),
-    defaultValues: { persona: {}, beneficiario: {} },
+    defaultValues: { persona: {}, beneficiario: {}, foto: undefined, portada: undefined, restaurar_foto: false, restaurar_portada: false },
   });
   const data = query.data?.data;
   const permissions = query.data?.meta?.permissions;
   const canIdentity = Boolean(permissions?.can_edit_identity);
   const canContact = Boolean(permissions?.can_edit_contact);
   const canProfileData = Boolean(permissions?.can_edit_profile_data);
+  const canPhoto = Boolean(permissions?.can_replace_photo);
+  const canPortada = Boolean(permissions?.can_replace_portada);
+  const photoFile = useWatch({ control: form.control, name: "foto" });
+  const coverFile = useWatch({ control: form.control, name: "portada" });
   const canReassignUnit = Boolean(permissions?.can_reassign_unit);
   useEffect(() => {
     if (!data || form.formState.isDirty) return;
@@ -777,6 +818,10 @@ export function BeneficiarioFormPage() {
       beneficiario: canProfileData
         ? { fecha_ingreso: data.beneficiario?.fecha_ingreso ?? "" }
         : {},
+      foto: undefined,
+      portada: undefined,
+      restaurar_foto: false,
+      restaurar_portada: false,
     });
   }, [canContact, canIdentity, canProfileData, data, form]);
   const unsavedChangesDialog = useUnsavedChanges(form.formState.isDirty);
@@ -800,7 +845,7 @@ export function BeneficiarioFormPage() {
     );
   const dirty = form.formState.dirtyFields;
   const errors = form.formState.errors;
-  const hasEditableSection = canIdentity || canContact || canProfileData;
+  const hasEditableSection = canIdentity || canContact || canProfileData || canPhoto || canPortada;
   async function submit(values: BeneficiarioEdicionFormValues) {
     setGlobalErrors([]);
     const persona = {
@@ -831,6 +876,10 @@ export function BeneficiarioFormPage() {
       ...(canProfileData && dirty.beneficiario?.fecha_ingreso
         ? { beneficiario: { fecha_ingreso: values.beneficiario.fecha_ingreso } }
         : {}),
+      ...(canPhoto && values.foto instanceof File ? { foto: values.foto } : {}),
+      ...(canPortada && values.portada instanceof File ? { portada: values.portada } : {}),
+      ...(canPhoto && values.restaurar_foto ? { restaurar_foto: true } : {}),
+      ...(canPortada && values.restaurar_portada ? { restaurar_portada: true } : {}),
     });
     if (!Object.keys(payload).length) return;
     try {
@@ -965,6 +1014,26 @@ export function BeneficiarioFormPage() {
                   error={errors.beneficiario?.fecha_ingreso?.message}
                 />
               </div>
+            </fieldset>
+          ) : null}
+          {canPhoto || canPortada ? (
+            <fieldset>
+              <legend>Imágenes del perfil</legend>
+              <p>Si restauras una imagen se volverá a usar la predeterminada.</p>
+              <div className="form-columns">
+                {canPhoto ? <DropzoneFileInput label="Foto de perfil" name="foto" kind="image"
+                  accept={{ "image/jpeg": [".jpg", ".jpeg"], "image/png": [".png"], "image/webp": [".webp"] }}
+                  maxSize={2 * 1024 * 1024} file={photoFile}
+                  hint="JPG, PNG o WebP; máximo 2 MB." error={errors.foto?.message}
+                  onFileChange={(file) => form.setValue("foto", file, { shouldDirty: true, shouldValidate: true })} /> : null}
+                {canPortada ? <DropzoneFileInput label="Portada" name="portada" kind="image"
+                  accept={{ "image/jpeg": [".jpg", ".jpeg"], "image/png": [".png"], "image/webp": [".webp"] }}
+                  maxSize={2 * 1024 * 1024} file={coverFile}
+                  hint="JPG, PNG o WebP; máximo 2 MB." error={errors.portada?.message}
+                  onFileChange={(file) => form.setValue("portada", file, { shouldDirty: true, shouldValidate: true })} /> : null}
+              </div>
+              {canPhoto ? <label className="form-checkbox"><input type="checkbox" {...form.register("restaurar_foto")} /> Restaurar foto predeterminada</label> : null}
+              {canPortada ? <label className="form-checkbox"><input type="checkbox" {...form.register("restaurar_portada")} /> Restaurar portada predeterminada</label> : null}
             </fieldset>
           ) : null}
           <FormActions
@@ -1626,7 +1695,7 @@ export function AdultoFormPage() {
           title="Editar adulto"
           isLoading={query.isLoading}
           error={query.isError ? query.error : null}
-          returnTo={returnTo}
+    returnTo={returnTo}
         />
       </>
     );

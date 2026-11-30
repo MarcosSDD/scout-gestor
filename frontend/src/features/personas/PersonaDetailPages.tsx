@@ -54,7 +54,7 @@ import {
   useBeneficiarioDetailQuery,
   usePersonaDetailQuery,
 } from "./usePersonasQueries";
-import { useAuthorizedPersonaPhoto } from "./useAuthorizedPersonaPhoto";
+import { useAuthorizedPersonaCover, useAuthorizedPersonaPhoto } from "./useAuthorizedPersonaPhoto";
 import {
   useAdultoRolQuery,
   useAdultoRolesQuery,
@@ -228,6 +228,12 @@ function AdultDetailLayout({
     canDownload: permissions?.can_download_photo,
     version: data.persona.updated_at,
   });
+  const coverSrc = useAuthorizedPersonaCover({
+    personaId: data.persona.id,
+    available: data.persona.portada_disponible,
+    canDownload: permissions?.can_download_portada,
+    version: data.persona.updated_at,
+  });
   const actions: ProfileHeaderAction[] = [
     ...(permissions?.can_edit_identity ||
     permissions?.can_edit_contact ||
@@ -272,6 +278,8 @@ function AdultDetailLayout({
         name={name}
         role="Adulto"
         headingAs="h1"
+        coverSrc={coverSrc}
+        coverFallbackSrc="/images/login-bg.jpg"
         avatarSrc={photoSrc}
         avatarAlt={`Foto de ${name}`}
         avatarFallbackSrc="/images/avatar-default.svg"
@@ -478,6 +486,12 @@ function BeneficiarioDetailLayout({
     canDownload: permissions?.can_download_photo,
     version: data.persona.updated_at,
   });
+  const coverSrc = useAuthorizedPersonaCover({
+    personaId: data.persona.id,
+    available: data.persona.portada_disponible,
+    canDownload: permissions?.can_download_portada,
+    version: data.persona.updated_at,
+  });
   const actions: ProfileHeaderAction[] = [
     ...(permissions?.can_edit
       ? [
@@ -539,6 +553,8 @@ function BeneficiarioDetailLayout({
         name={name}
         role="Beneficiario"
         headingAs="h1"
+        coverSrc={coverSrc}
+        coverFallbackSrc="/images/login-bg.jpg"
         avatarSrc={photoSrc}
         avatarAlt={`Foto de ${name}`}
         avatarFallbackSrc="/images/avatar-default.svg"

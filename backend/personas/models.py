@@ -13,6 +13,10 @@ def private_persona_foto_upload_to(instance, filename):
     return f"personas/fotos/{uuid4().hex}{Path(filename).suffix.lower()}"
 
 
+def private_persona_portada_upload_to(instance, filename):
+    return f"personas/portadas/{uuid4().hex}{Path(filename).suffix.lower()}"
+
+
 def private_certificado_upload_to(instance, filename):
     return f"certificados_inhabilidades/{uuid4().hex}{Path(filename).suffix.lower()}"
 
@@ -69,6 +73,7 @@ class Persona(TimeStampedModel):
     telefono = models.CharField(max_length=30)
     email = models.EmailField(blank=True)
     foto = models.ImageField(upload_to=private_persona_foto_upload_to, blank=True, null=True, validators=[validar_foto_persona])
+    portada = models.ImageField(upload_to=private_persona_portada_upload_to, blank=True, null=True, validators=[validar_foto_persona])
     estado = models.CharField(max_length=24, choices=EstadoPersona.choices, default=EstadoPersona.ACTIVO)
     history = HistoricalRecords()
 

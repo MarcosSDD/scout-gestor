@@ -576,6 +576,18 @@ def can_replace_persona_photo(user, persona: Persona) -> bool:
     return can_edit_persona_contact(user, persona)
 
 
+def can_view_persona_portada(user, persona: Persona) -> bool:
+    if not (hasattr(persona, "beneficiario") or hasattr(persona, "adulto")):
+        return False
+    return can_view_persona_photo(user, persona)
+
+
+def can_replace_persona_portada(user, persona: Persona) -> bool:
+    if not (hasattr(persona, "beneficiario") or hasattr(persona, "adulto")):
+        return False
+    return can_edit_persona_contact(user, persona)
+
+
 def can_view_persona_photo(user, persona: Persona) -> bool:
     """Return whether the actor may download a person's private photo."""
     if is_full_access(user):
@@ -670,6 +682,17 @@ def can_edit_unidad(user, unidad: Unidad, *, responsible_group_ids=None) -> bool
     return can_manage_group_data(user, unidad.grupo_id, responsible_group_ids=responsible_group_ids)
 
 
+def can_manage_unidad_branding(user, unidad: Unidad) -> bool:
+    """Only group and unit responsible roles may change unit images."""
+    if is_full_access(user):
+        return True
+    if unidad.grupo_id in set(get_responsable_grupo_ids(user)):
+        return True
+    return get_unidad_roles(user).filter(
+        unidad_id=unidad.pk, rol=RolAdultoUnidad.RESPONSABLE
+    ).exists()
+
+
 def get_persona_detail_permissions(user, persona: Persona) -> dict[str, bool]:
     return {
         "can_edit": can_edit_persona(user, persona),
@@ -677,6 +700,8 @@ def get_persona_detail_permissions(user, persona: Persona) -> dict[str, bool]:
         "can_edit_contact": can_edit_persona_contact(user, persona),
         "can_replace_photo": can_replace_persona_photo(user, persona),
         "can_download_photo": can_view_persona_photo(user, persona),
+        "can_replace_portada": can_replace_persona_portada(user, persona),
+        "can_download_portada": can_view_persona_portada(user, persona),
     }
 
 

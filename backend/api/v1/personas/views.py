@@ -65,6 +65,8 @@ from api.v1.access import (
     get_responsable_grupo_ids,
     is_full_access,
     can_view_persona_photo,
+    can_view_persona_portada,
+    can_replace_persona_portada,
     get_accessible_adultos_qs,
     get_accessible_apoderados_qs,
     get_accessible_beneficiarios_qs,
@@ -173,6 +175,30 @@ def _boolean_query_param(request, name):
     raise ValidationError({name: "Debe ser true o false"})
 
 
+def _multipart_nested_persona_payload(request, *, beneficiary_key="beneficiario"):
+    """Normalize the public multipart contract into nested serializer data.
+
+    JSON parts are named ``persona``/``beneficiario`` and image parts remain
+    top-level as ``foto`` and ``portada``.
+    """
+    data = {key: value for key, value in request.data.items() if key not in {"persona", beneficiary_key, "foto", "portada"}}
+    keys = ("persona", beneficiary_key, "apoderado")
+    for key in keys:
+        raw = request.data.get(key)
+        if raw is not None:
+            try:
+                value = json.loads(raw)
+            except (TypeError, json.JSONDecodeError) as exc:
+                raise ValidationError({key: "Debe contener un objeto JSON valido"}) from exc
+            if not isinstance(value, dict):
+                raise ValidationError({key: "Debe contener un objeto JSON valido"})
+            data[key] = value
+    files = {name: request.FILES[name] for name in ("foto", "portada") if name in request.FILES}
+    if files:
+        data.setdefault(beneficiary_key, {}).update(files)
+    return data
+
+
 def _filter_person_search(queryset, search, prefix="persona__"):
     if not search:
         return queryset
@@ -262,18 +288,20 @@ class PersonaRetrieveUpdateView(_FileWriteThrottleMixin, GenericAPIView):
             raise ValidationError({"non_field_errors": "Debe enviar al menos un campo para actualizar"})
         allowed_fields = {
             "rut", "nombres", "apellidos", "fecha_nacimiento", "sexo",
-            "direccion", "telefono", "email", "foto", "estado",
+            "direccion", "telefono", "email", "foto", "portada", "estado",
         }
         _reject_unexpected_fields(request, allowed_fields)
         if "estado" in fields:
             raise PermissionDenied("El estado no puede modificarse por este endpoint")
 
         identity_fields = {"rut", "nombres", "apellidos", "fecha_nacimiento", "sexo"}
-        contact_fields = {"direccion", "telefono", "email", "foto"}
+        contact_fields = {"direccion", "telefono", "email", "foto", "portada"}
         if fields & identity_fields and not can_edit_persona_identity(request.user, instance):
             raise PermissionDenied("No tiene permisos para editar la identidad de esta persona")
         if fields & contact_fields and not can_edit_persona_contact(request.user, instance):
             raise PermissionDenied("No tiene permisos para editar el contacto de esta persona")
+        if "portada" in fields and not can_replace_persona_portada(request.user, instance):
+            raise PermissionDenied("No tiene permisos para editar esta portada")
         serializer = PersonaWriteSerializer(
             instance, data=request.data, partial=True, context={"request": request}
         )
@@ -470,6 +498,7 @@ class AdultoEdicionView(_FileWriteThrottleMixin, GenericAPIView):
         can_identity = can_edit_persona_identity(request.user, adulto.persona)
         can_contact = can_edit_persona_contact(request.user, adulto.persona)
         can_photo = can_replace_persona_photo(request.user, adulto.persona)
+        can_portada = can_replace_persona_portada(request.user, adulto.persona)
         can_operational_pii = can_view_operational_persona_pii(request.user, adulto.persona)
         can_expanded_pii = can_view_expanded_persona_pii(request.user, adulto.persona)
         role_allowed = bool(permissions["can_edit"] and get_editable_principal_roles(request.user, adulto))
@@ -485,6 +514,7 @@ class AdultoEdicionView(_FileWriteThrottleMixin, GenericAPIView):
                 if can_expanded_pii:
                     persona_data["direccion"] = persona.direccion
                 persona_data["foto_disponible"] = bool(persona.foto and can_view_persona_photo(request.user, persona))
+                persona_data["portada_disponible"] = bool(persona.portada and can_view_persona_portada(request.user, persona))
         data = {"persona": persona_data, "adulto": {}, "asignacion": {}}
         if role_allowed:
             data["adulto"]["rol_principal"] = adulto.rol_principal
@@ -530,6 +560,7 @@ class AdultoEdicionView(_FileWriteThrottleMixin, GenericAPIView):
                 "can_edit_identity": can_identity,
                 "can_edit_contact": can_contact,
                 "can_replace_photo": can_photo,
+                "can_replace_portada": can_portada,
                 "can_edit_role": role_allowed,
                 "can_manage_adult_assignments": permissions["can_manage_adult_assignments"],
             }, "catalogos": catalogos},
@@ -616,9 +647,11 @@ class BeneficiarioListCreateView(_ListResponseMixin, GenericAPIView):
 
 class AltaBeneficiarioView(GenericAPIView):
     permission_classes = [IsAuthenticated]
+    parser_classes = [JSONParser, MultiPartParser, FormParser]
 
     def post(self, request):
-        serializer = AltaBeneficiarioConApoderadoSerializer(data=request.data)
+        payload = _multipart_nested_persona_payload(request) if request.content_type.startswith("multipart/") else request.data
+        serializer = AltaBeneficiarioConApoderadoSerializer(data=payload)
         serializer.is_valid(raise_exception=True)
         unidad = serializer.validated_data["unidad"]
         if unidad.estado != EstadoUnidad.ACTIVA or not can_create_beneficiario_alta(request.user, unidad):
@@ -651,9 +684,11 @@ class AltaBeneficiarioView(GenericAPIView):
 
 class AltaBeneficiarioApoderadoExistenteView(_ListResponseMixin, GenericAPIView):
     permission_classes = [IsAuthenticated]
+    parser_classes = [JSONParser, MultiPartParser, FormParser]
 
     def post(self, request):
-        serializer = AltaBeneficiarioConApoderadoExistenteSerializer(data=request.data)
+        payload = _multipart_nested_persona_payload(request) if request.content_type.startswith("multipart/") else request.data
+        serializer = AltaBeneficiarioConApoderadoExistenteSerializer(data=payload)
         serializer.is_valid(raise_exception=True)
         unidad = serializer.validated_data["unidad"]
         guardian = Apoderado.objects.filter(pk=serializer.validated_data["apoderado"]).first()
@@ -790,6 +825,7 @@ class BeneficiarioEdicionView(GenericAPIView):
     """Single atomic endpoint for the editable beneficiary profile fields."""
 
     permission_classes = [IsAuthenticated]
+    parser_classes = [JSONParser, MultiPartParser, FormParser]
 
     def get_queryset(self):
         return get_accessible_beneficiarios_qs(self.request.user).select_related(
@@ -808,14 +844,16 @@ class BeneficiarioEdicionView(GenericAPIView):
             data["persona"].update({field: getattr(persona, field) for field in ("rut", "nombres", "apellidos", "fecha_nacimiento", "sexo")})
         if permissions["can_edit_contact"]:
             data["persona"].update({field: getattr(persona, field) for field in ("direccion", "telefono", "email")})
+            data["persona"]["portada_disponible"] = bool(persona.portada and can_view_persona_portada(request.user, persona))
         if permissions["can_edit_profile_data"]:
             data["beneficiario"]["fecha_ingreso"] = beneficiary.fecha_ingreso
         data["contexto"] = {"unidad": {"id": beneficiary.unidad_id, "nombre": beneficiary.unidad.nombre if beneficiary.unidad else None}, "rama": {"id": beneficiary.rama_actual_id, "nombre": beneficiary.rama_actual.nombre if beneficiary.rama_actual else None}}
-        return success_response(data=data, meta={"permissions": {"can_edit": permissions["can_edit"], "can_edit_identity": permissions["can_edit_identity"], "can_edit_contact": permissions["can_edit_contact"], "can_edit_profile_data": permissions["can_edit_profile_data"], "can_reassign_unit": permissions["can_reassign_unit"]}})
+        return success_response(data=data, meta={"permissions": {"can_edit": permissions["can_edit"], "can_edit_identity": permissions["can_edit_identity"], "can_edit_contact": permissions["can_edit_contact"], "can_replace_portada": can_replace_persona_portada(request.user, persona), "can_download_portada": can_view_persona_portada(request.user, persona), "can_edit_profile_data": permissions["can_edit_profile_data"], "can_reassign_unit": permissions["can_reassign_unit"]}})
 
     def patch(self, request, pk):
         beneficiary = self._get(pk)
-        serializer = BeneficiarioEdicionSerializer(data=request.data)
+        payload = _multipart_nested_persona_payload(request) if request.content_type.startswith("multipart/") else request.data
+        serializer = BeneficiarioEdicionSerializer(data=payload)
         serializer.is_valid(raise_exception=True)
         try:
             updated = edit_beneficiario_compuesto(user=request.user, beneficiario=beneficiary, data=serializer.validated_data)
@@ -1165,6 +1203,18 @@ class PersonaFotoDownloadView(APIView):
         if not persona.foto:
             raise ValidationError({"foto": "La persona no tiene una foto disponible"})
         return _private_file_response(persona.foto)
+
+
+class PersonaPortadaDownloadView(APIView):
+    """Authenticated download; no generic media URL is exposed."""
+
+    def get(self, request, pk):
+        persona = get_object_or_404(Persona.objects.all(), pk=pk)
+        if not can_view_persona_portada(request.user, persona):
+            raise PermissionDenied("No tiene permisos para descargar esta portada")
+        if not persona.portada:
+            raise ValidationError({"portada": "La persona no tiene una portada disponible"})
+        return _private_file_response(persona.portada)
 
 
 class AdultoCertificadoDownloadView(_FileWriteThrottleMixin, APIView):

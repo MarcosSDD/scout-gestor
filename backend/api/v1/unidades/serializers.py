@@ -16,6 +16,8 @@ class ModelValidationMixin:
 class UnidadListSerializer(serializers.ModelSerializer):
     grupo_nombre = serializers.CharField(source="grupo.nombre_oficial", read_only=True)
     rama_nombre = serializers.CharField(source="rama.nombre", read_only=True)
+    logo_disponible = serializers.BooleanField(source="logo", read_only=True)
+    portada_disponible = serializers.BooleanField(source="portada", read_only=True)
 
     class Meta:
         model = Unidad
@@ -29,12 +31,16 @@ class UnidadListSerializer(serializers.ModelSerializer):
             "tipo_composicion",
             "estado",
             "cupo_maximo",
+            "logo_disponible",
+            "portada_disponible",
         )
 
 
 class UnidadDetailSerializer(serializers.ModelSerializer):
     grupo_nombre = serializers.CharField(source="grupo.nombre_oficial", read_only=True)
     rama_nombre = serializers.CharField(source="rama.nombre", read_only=True)
+    logo_disponible = serializers.BooleanField(source="logo", read_only=True)
+    portada_disponible = serializers.BooleanField(source="portada", read_only=True)
 
     class Meta:
         model = Unidad
@@ -50,7 +56,27 @@ class UnidadDetailSerializer(serializers.ModelSerializer):
             "cupo_maximo",
             "created_at",
             "updated_at",
+            "logo_disponible",
+            "portada_disponible",
         )
+
+
+class UnidadBrandingSerializer(serializers.Serializer):
+    logo = serializers.ImageField(required=False)
+    portada = serializers.ImageField(required=False)
+    restaurar_logo = serializers.BooleanField(required=False, default=False)
+    restaurar_portada = serializers.BooleanField(required=False, default=False)
+
+    def validate(self, attrs):
+        if not any(
+            field in attrs or attrs.get(f"restaurar_{field}")
+            for field in ("logo", "portada")
+        ):
+            raise serializers.ValidationError("Seleccione una imagen o una restauración.")
+        for field in ("logo", "portada"):
+            if field in attrs and attrs.get(f"restaurar_{field}"):
+                raise serializers.ValidationError({field: "No puede subir y restaurar la misma imagen."})
+        return attrs
 
 
 class UnidadWriteSerializer(ModelValidationMixin, serializers.ModelSerializer):

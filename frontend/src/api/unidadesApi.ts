@@ -11,6 +11,8 @@ export type UnidadListItem = {
   tipo_composicion: string;
   estado: string;
   cupo_maximo: number | null;
+  logo_disponible?: boolean;
+  portada_disponible?: boolean;
 };
 
 export type UnidadesQueryParams = {
@@ -30,6 +32,7 @@ export type UnidadDetail = UnidadListItem & {
   rama_nombre?: string;
   tipo_composicion?: string;
   cupo_maximo?: number | null;
+  updated_at?: string;
 };
 
 export type UnidadSummary = {
@@ -151,6 +154,20 @@ export async function patchUnidad(
   const { data } = await httpClient.patch<ApiSuccess<UnidadDetail>>(
     `/unidades/${id}/`,
     payload,
+  );
+  return data;
+}
+export async function patchUnidadBranding(
+  id: number,
+  payload: { logo?: File; portada?: File; restaurar_logo?: boolean; restaurar_portada?: boolean },
+) {
+  const form = new FormData();
+  if (payload.logo) form.append("logo", payload.logo);
+  if (payload.portada) form.append("portada", payload.portada);
+  if (payload.restaurar_logo) form.append("restaurar_logo", "true");
+  if (payload.restaurar_portada) form.append("restaurar_portada", "true");
+  const { data } = await httpClient.patch<ApiSuccess<UnidadDetail>>(
+    `/unidades/${id}/branding/`, form,
   );
   return data;
 }

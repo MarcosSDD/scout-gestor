@@ -149,6 +149,19 @@
   font-size: 18px;
 }
 
+.imageHint {
+  margin: 10px 0 16px;
+  color: var(--ui-text-secondary, #56615b);
+  font-size: .875rem;
+  line-height: 1.5;
+}
+
+.restoreOptions {
+  display: grid;
+  gap: 10px;
+  margin-top: 16px;
+}
+
 @media (max-width: 575.98px) {
   .formHeader {
     align-items: flex-start;

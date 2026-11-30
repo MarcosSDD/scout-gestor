@@ -21,9 +21,9 @@ export const branchAppearances = {
   },
   pioneros: {
     branchName: "Rama Pioneros",
-    avatarSrc: "/images/logo_pioneros.png",
-    avatarAlt: "Logo de Rama Pioneros",
-    coverSrc: "/images/banner_pioneros.jpg",
+    avatarSrc: "/images/scout.png",
+    avatarAlt: "Logo scout predeterminado para Rama Pioneros",
+    coverSrc: "/images/login-bg.jpg",
   },
   default: {
     branchName: "Rama",

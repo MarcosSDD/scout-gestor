@@ -49,6 +49,43 @@ def update_unidad(*, user, unidad, data):
 
 
 @transaction.atomic
+def update_unidad_branding(*, user, unidad, data):
+    """Replace or restore private unit images with storage-safe cleanup."""
+    from api.v1.access import can_manage_unidad_branding
+
+    unidad = Unidad.objects.select_for_update().select_related("grupo", "rama").get(pk=unidad.pk)
+    locked_user = user.__class__.objects.select_for_update().get(pk=user.pk)
+    if not can_manage_unidad_branding(locked_user, unidad):
+        raise PermissionDenied("No tiene permisos para editar las imágenes de esta unidad")
+
+    originals = {field: getattr(unidad, field) for field in ("logo", "portada")}
+    original_names = {field: value.name if value else None for field, value in originals.items()}
+    try:
+        for field in ("logo", "portada"):
+            if data.get(f"restaurar_{field}"):
+                setattr(unidad, field, None)
+            elif field in data:
+                setattr(unidad, field, data[field])
+        unidad.full_clean()
+        unidad._history_user = locked_user
+        unidad.save()
+        for field, previous in originals.items():
+            old_name = original_names[field]
+            current = getattr(unidad, field)
+            current_name = current.name if current else None
+            if old_name and old_name != current_name:
+                transaction.on_commit(lambda storage=previous.storage, name=old_name: storage.delete(name))
+    except Exception:
+        for field, old_name in original_names.items():
+            current = getattr(unidad, field)
+            current_name = current.name if current else None
+            if current_name and current_name != old_name:
+                current.storage.delete(current_name)
+        raise
+    return unidad
+
+
+@transaction.atomic
 def create_subgrupo(*, user, data):
     if data.get("lider_juvenil"):
         raise ValidationError({"lider_juvenil": "Cree el subgrupo sin lider y asigne primero su membresia."})

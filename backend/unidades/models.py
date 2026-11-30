@@ -1,7 +1,11 @@
+from pathlib import Path
+from uuid import uuid4
+
 from django.db import models
 
 from catalogos.models import ComposicionPermitida
 from common.models import TimeStampedModel
+from common.validators import validar_imagen_unidad
 from simple_history.models import HistoricalRecords
 
 
@@ -16,6 +20,14 @@ class RolAdultoUnidad(models.TextChoices):
     COLABORADOR = "COLABORADOR", "Colaborador"
 
 
+def private_unidad_logo_upload_to(instance, filename):
+    return f"unidades/{instance.pk or 'new'}/logo/{uuid4().hex}{Path(filename).suffix.lower()}"
+
+
+def private_unidad_portada_upload_to(instance, filename):
+    return f"unidades/{instance.pk or 'new'}/portada/{uuid4().hex}{Path(filename).suffix.lower()}"
+
+
 class Unidad(TimeStampedModel):
     grupo = models.ForeignKey("organizacion.GrupoScout", on_delete=models.CASCADE, related_name="unidades")
     rama = models.ForeignKey("catalogos.Rama", on_delete=models.PROTECT, related_name="unidades")
@@ -27,6 +39,8 @@ class Unidad(TimeStampedModel):
     )
     estado = models.CharField(max_length=10, choices=EstadoUnidad.choices, default=EstadoUnidad.ACTIVA)
     cupo_maximo = models.PositiveIntegerField(null=True, blank=True)
+    logo = models.ImageField(upload_to=private_unidad_logo_upload_to, blank=True, null=True, validators=[validar_imagen_unidad])
+    portada = models.ImageField(upload_to=private_unidad_portada_upload_to, blank=True, null=True, validators=[validar_imagen_unidad])
     history = HistoricalRecords()
 
     class Meta:

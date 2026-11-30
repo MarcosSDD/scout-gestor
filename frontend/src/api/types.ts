@@ -34,6 +34,8 @@ export type DetailPermissions = {
   can_manage_beneficiaries?: boolean;
   can_replace_photo?: boolean;
   can_download_photo?: boolean;
+  can_replace_portada?: boolean;
+  can_download_portada?: boolean;
   can_download_certificate?: boolean;
   can_manage_progression?: boolean;
   can_edit_committee?: boolean;
@@ -43,6 +45,7 @@ export type DetailPermissions = {
   can_create_subgroup?: boolean;
   can_manage_memberships?: boolean;
   can_manage_adult_assignments?: boolean;
+  can_manage_branding?: boolean;
   can_assign_leader?: boolean;
   can_reassign?: boolean;
   can_edit_role?: boolean;

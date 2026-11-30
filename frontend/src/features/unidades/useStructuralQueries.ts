@@ -10,6 +10,7 @@ import {
   createSubgrupo,
   createSubgrupoMiembro,
   createUnidad,
+  patchUnidadBranding,
   getAdultoOptions,
   getAdultoUnidadRol,
   getAdultoUnidadRoles,
@@ -182,14 +183,30 @@ export function useUnidadCommand() {
       id?: number;
       values: Parameters<typeof createUnidad>[0];
     }) => {
-      if (!id) return createUnidad(values);
+      const source = values as Parameters<typeof createUnidad>[0] & Record<string, unknown>;
+      const unitValues = {
+        grupo: source.grupo,
+        rama: source.rama,
+        nombre: source.nombre,
+        tipo_composicion: source.tipo_composicion,
+        estado: source.estado,
+        cupo_maximo: source.cupo_maximo,
+      };
+      if (!id) return createUnidad(unitValues);
       const editable = Object.fromEntries(
-        Object.entries(values).filter(
+        Object.entries(unitValues).filter(
           ([key]) => key !== "grupo" && key !== "rama",
         ),
       );
       return patchUnidad(id, editable);
     },
+    onSuccess: () => invalidate(client),
+  });
+}
+export function useUnidadBrandingCommand(id: number) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (values: Parameters<typeof patchUnidadBranding>[1]) => patchUnidadBranding(id, values),
     onSuccess: () => invalidate(client),
   });
 }

@@ -8,6 +8,10 @@ export const unidadSchema = z.object({
   tipo_composicion: z.string().trim().max(20).refine(val => val !== "", "Selecciona la composición."),
   estado: z.enum(["ACTIVA", "INACTIVA"]),
   cupo_maximo: z.number().int().positive().nullable(),
+  logo: z.instanceof(File).optional(),
+  portada: z.instanceof(File).optional(),
+  restaurar_logo: z.boolean().optional(),
+  restaurar_portada: z.boolean().optional(),
 });
 export const subgrupoSchema = z.object({
   unidad: id,

@@ -87,6 +87,7 @@ export type PersonaDetail = {
   telefono?: string;
   email?: string;
   foto_disponible?: boolean;
+  portada_disponible?: boolean;
   updated_at?: string;
   vinculaciones?: Array<{
     grupo: string;
@@ -142,6 +143,9 @@ export type AdultoEdicionPatch = {
   asignacion?: { unidad: number; rol: RolUnidad };
   asignaciones?: Array<{ id: number; rol: RolUnidad }>;
   foto?: File;
+  portada?: File;
+  restaurar_foto?: boolean;
+  restaurar_portada?: boolean;
 };
 export type BeneficiarioDetail = {
   id: number;
@@ -171,8 +175,8 @@ export type RegistroProgresion = {
   areas: AreaDesarrollo[];
 };
 export type PersonaPatch = Partial<
-  Omit<PersonaDetail, "id" | "foto_disponible">
-> & { foto?: File };
+  Omit<PersonaDetail, "id" | "foto_disponible" | "portada_disponible">
+> & { foto?: File; portada?: File; restaurar_foto?: boolean; restaurar_portada?: boolean };
 export type BeneficiarioPatch = { fecha_ingreso?: string };
 export type BeneficiarioEdicion = {
   persona?: Pick<
@@ -205,6 +209,10 @@ export type BeneficiarioEdicionPatch = {
     | "email"
   >;
   beneficiario?: { fecha_ingreso?: string };
+  foto?: File;
+  portada?: File;
+  restaurar_foto?: boolean;
+  restaurar_portada?: boolean;
 };
 export type BeneficiarioAsignacion = { unidad: number; rama_actual?: number };
 export type CertificadoPatch = {
@@ -288,6 +296,8 @@ export type BeneficiarioAltaPayload = {
     direccion: string;
     telefono: string;
     email?: string;
+    foto?: File;
+    portada?: File;
   };
   apoderado: {
     rut: string;
@@ -470,6 +480,22 @@ export async function getApoderadoEdicion(id: number): Promise<ApiSuccess<Apoder
 }
 
 export async function createBeneficiarioAlta(payload: BeneficiarioAltaPayload) {
+  const { foto, portada, ...beneficiario } = payload.beneficiario;
+  if (foto || portada) {
+    const form = new FormData();
+    form.append("unidad", String(payload.unidad));
+    form.append("beneficiario", JSON.stringify(beneficiario));
+    form.append("apoderado", JSON.stringify(payload.apoderado));
+    form.append("parentesco", payload.parentesco);
+    form.append("autoriza_salidas_terreno", String(payload.autoriza_salidas_terreno));
+    if (payload.fecha_autorizacion) form.append("fecha_autorizacion", payload.fecha_autorizacion);
+    if (foto) form.append("foto", foto);
+    if (portada) form.append("portada", portada);
+    const { data } = await httpClient.post<ApiSuccess<BeneficiarioAltaResult, BeneficiarioAltaMeta>>(
+      "/personas/altas/beneficiario/", form,
+    );
+    return data;
+  }
   const { data } = await httpClient.post<
     ApiSuccess<BeneficiarioAltaResult, BeneficiarioAltaMeta>
   >("/personas/altas/beneficiario/", payload);
@@ -490,6 +516,22 @@ export async function getApoderadosAlta(params: {
 export async function createBeneficiarioConApoderadoExistente(
   payload: BeneficiarioExistenteAltaPayload,
 ) {
+  const { foto, portada, ...beneficiario } = payload.beneficiario;
+  if (foto || portada) {
+    const form = new FormData();
+    form.append("unidad", String(payload.unidad));
+    form.append("beneficiario", JSON.stringify(beneficiario));
+    form.append("apoderado", String(payload.apoderado));
+    form.append("parentesco", payload.parentesco);
+    form.append("autoriza_salidas_terreno", String(payload.autoriza_salidas_terreno));
+    if (payload.fecha_autorizacion) form.append("fecha_autorizacion", payload.fecha_autorizacion);
+    if (foto) form.append("foto", foto);
+    if (portada) form.append("portada", portada);
+    const { data } = await httpClient.post<ApiSuccess<BeneficiarioExistenteAltaResult, BeneficiarioAltaMeta>>(
+      "/personas/altas/beneficiario/apoderado-existente/", form,
+    );
+    return data;
+  }
   const { data } = await httpClient.post<
     ApiSuccess<BeneficiarioExistenteAltaResult, BeneficiarioAltaMeta>
   >("/personas/altas/beneficiario/apoderado-existente/", payload);
@@ -536,10 +578,27 @@ function asFormData(values: Record<string, unknown>) {
   });
   return form;
 }
+function asSectionsFormData(values: Record<string, unknown>, fileFields: readonly string[]) {
+  const form = new FormData();
+  Object.entries(values).forEach(([key, value]) => {
+    if (value === undefined || value === null) return;
+    if (fileFields.includes(key)) {
+      if (value instanceof File) form.append(key, value);
+      return;
+    }
+    if (typeof value === "object") form.append(key, JSON.stringify(value));
+    else form.append(key, String(value));
+  });
+  return form;
+}
 async function patch<T>(path: string, payload: unknown, multipart = false) {
   const { data } = await httpClient.patch<ApiSuccess<T, DetailMeta>>(
     path,
-    multipart ? asFormData(payload as Record<string, unknown>) : payload,
+    multipart
+      ? payload instanceof FormData
+        ? payload
+        : asFormData(payload as Record<string, unknown>)
+      : payload,
   );
   return data;
 }
@@ -547,27 +606,37 @@ export const patchPersona = (id: number, payload: PersonaPatch) =>
   patch<PersonaDetail>(
     `/personas/${id}/`,
     payload,
-    payload.foto instanceof File,
+    payload.foto instanceof File || payload.portada instanceof File || Boolean(payload.restaurar_foto) || Boolean(payload.restaurar_portada),
   );
 export const patchBeneficiarioEdicion = (
   id: number,
   payload: BeneficiarioEdicionPatch,
-) => patch<BeneficiarioEdicion>(`/personas/beneficiarios/${id}/edicion/`, payload);
+) => {
+  const multipart = Boolean(payload.foto || payload.portada || payload.restaurar_foto || payload.restaurar_portada);
+  return patch<BeneficiarioEdicion>(
+    `/personas/beneficiarios/${id}/edicion/`,
+    multipart ? asSectionsFormData(payload, ["foto", "portada"]) : payload,
+    multipart,
+  );
+};
 export const patchAdulto = (id: number, payload: AdultoPatch) =>
   patch<AdultoDetail>(`/personas/adultos/${id}/`, payload);
 export async function patchAdultoEdicion(
   id: number,
   payload: AdultoEdicionPatch,
 ) {
-  const { foto, ...sections } = payload;
-  if (!foto)
+  const { foto, portada, restaurar_foto, restaurar_portada, ...sections } = payload;
+  if (!foto && !portada && !restaurar_foto && !restaurar_portada)
     return patch<AdultoEdicion>(`/personas/adultos/${id}/edicion/`, sections);
 
   const form = new FormData();
   Object.entries(sections).forEach(([key, value]) => {
     if (value !== undefined) form.append(key, JSON.stringify(value));
   });
-  form.append("foto", foto);
+  if (foto) form.append("foto", foto);
+  if (portada) form.append("portada", portada);
+  if (restaurar_foto) form.append("restaurar_foto", "true");
+  if (restaurar_portada) form.append("restaurar_portada", "true");
   const { data } = await httpClient.patch<ApiSuccess<AdultoEdicion, DetailMeta>>(
     `/personas/adultos/${id}/edicion/`,
     form,
