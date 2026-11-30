@@ -1,4 +1,5 @@
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db import transaction
 from django.utils import timezone
 from rest_framework import serializers
 
@@ -51,6 +52,7 @@ class PersonaListSerializer(serializers.ModelSerializer):
 
 class PersonaDetailSerializer(serializers.ModelSerializer):
     foto_disponible = serializers.SerializerMethodField()
+    vinculaciones = serializers.SerializerMethodField()
 
     class Meta:
         model = Persona
@@ -65,6 +67,7 @@ class PersonaDetailSerializer(serializers.ModelSerializer):
             "telefono",
             "email",
             "foto_disponible",
+            "vinculaciones",
             "estado",
             "created_at",
             "updated_at",
@@ -87,6 +90,48 @@ class PersonaDetailSerializer(serializers.ModelSerializer):
         request = self.context.get("request")
         user = request.user if request else None
         return bool(obj.foto and can_view_persona_photo(user, obj))
+
+    def get_vinculaciones(self, obj):
+        """Return a small, own-profile-only operational summary for the UI."""
+        request = self.context.get("request")
+        if not request or getattr(getattr(request.user, "persona", None), "pk", None) != obj.pk:
+            return None
+        rows = []
+        adulto = getattr(obj, "adulto", None)
+        if adulto:
+            for asignacion in adulto.asignaciones_unidad.select_related("unidad__grupo", "unidad__rama").filter(
+                unidad__estado="ACTIVA"
+            ):
+                rows.append({
+                    "grupo": asignacion.unidad.grupo.nombre_oficial,
+                    "rama": asignacion.unidad.rama.nombre,
+                    "rol": adulto.get_rol_principal_display(),
+                    "unidad": asignacion.unidad.nombre,
+                    "cargo": asignacion.get_rol_display(),
+                })
+        beneficiario = getattr(obj, "beneficiario", None)
+        if beneficiario and beneficiario.unidad_id:
+            rows.append({
+                "grupo": beneficiario.unidad.grupo.nombre_oficial,
+                "rama": beneficiario.unidad.rama.nombre,
+                "rol": "Beneficiario",
+                "unidad": beneficiario.unidad.nombre,
+                "cargo": None,
+            })
+        apoderado = getattr(obj, "apoderado", None)
+        if apoderado:
+            for relacion in apoderado.relaciones_beneficiarios.select_related(
+                "beneficiario__unidad__grupo", "beneficiario__unidad__rama"
+            ).filter(activo=True, beneficiario__unidad__isnull=False):
+                unidad = relacion.beneficiario.unidad
+                rows.append({
+                    "grupo": unidad.grupo.nombre_oficial,
+                    "rama": unidad.rama.nombre,
+                    "rol": "Apoderado",
+                    "unidad": unidad.nombre,
+                    "cargo": apoderado.rol_comite or None,
+                })
+        return rows
 
 
 class PersonaWriteSerializer(ModelValidationMixin, serializers.ModelSerializer):
@@ -122,10 +167,20 @@ class PersonaWriteSerializer(ModelValidationMixin, serializers.ModelSerializer):
         instance.save()
         return instance
 
+    @transaction.atomic
     def update(self, instance, validated_data):
         for key, value in validated_data.items():
             setattr(instance, key, value)
         self._run_model_validation(instance)
+        # Legal identity changes can affect age/profile invariants.  Validate
+        # every profile sharing this Persona before persisting the new values.
+        for profile_name in ("adulto", "apoderado", "beneficiario"):
+            profile = getattr(instance, profile_name, None)
+            if profile is not None:
+                profile.full_clean()
+        request = self.context.get("request")
+        if request:
+            instance._history_user = request.user
         instance.save()
         return instance
 

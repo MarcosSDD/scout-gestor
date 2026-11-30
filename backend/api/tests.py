@@ -2519,7 +2519,7 @@ class RbacApiTests(APITestCase):
         )
         self.assertEqual(response_forbidden.status_code, status.HTTP_403_FORBIDDEN)
 
-    def test_apoderado_solo_puede_enviar_campos_de_contacto_y_foto(self):
+    def test_apoderado_puede_actualizar_sus_datos_personales(self):
         self._auth("apo")
 
         response = self.client.patch(
@@ -2528,10 +2528,9 @@ class RbacApiTests(APITestCase):
             format="json",
         )
 
-        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
-        self.assertIn("permisos", response.data["error"]["message"])
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.user_apo.persona.refresh_from_db()
-        self.assertEqual(self.user_apo.persona.nombres, "Apo")
+        self.assertEqual(self.user_apo.persona.nombres, "Cambio no autorizado")
 
     def test_responsable_grupo_edita_persona_de_adulto_en_su_unica_unidad(self):
         persona = Persona.objects.create(
@@ -2598,7 +2597,7 @@ class RbacApiTests(APITestCase):
         self.assertFalse(self.client.get(target_url).data["meta"]["permissions"]["can_edit"])
 
 
-    def test_apoderado_hibrido_solo_edita_contacto_propio(self):
+    def test_apoderado_hibrido_edita_sus_datos_personales(self):
         # Add a unit-management scope to the guardian to exercise the hybrid case.
         Adulto.objects.create(
             persona=self.user_apo.persona,
@@ -2611,10 +2610,10 @@ class RbacApiTests(APITestCase):
         )
         self._auth("apo")
         url = reverse("v1:personas-detail", kwargs={"pk": self.user_apo.persona.pk})
-        self.assertEqual(self.client.patch(url, {"telefono": "42"}, format="json").status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(self.client.patch(url, {"telefono": "42"}, format="json").status_code, status.HTTP_200_OK)
         composed_url = reverse("v1:apoderados-edicion", kwargs={"pk": self.rel.apoderado_id})
         self.assertEqual(self.client.patch(composed_url, {"persona": {"telefono": "42"}}, format="json").status_code, status.HTTP_200_OK)
-        self.assertEqual(self.client.patch(url, {"nombres": "No"}, format="json").status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(self.client.patch(url, {"nombres": "No"}, format="json").status_code, status.HTTP_200_OK)
 
     def test_colaborador_y_usuario_sin_persona_no_mutan_persona(self):
         url = reverse("v1:personas-detail", kwargs={"pk": self.beneficiario.persona.pk})
@@ -2644,7 +2643,7 @@ class RbacApiTests(APITestCase):
         self.assertEqual(self.beneficiario.persona.telefono, "4")
         self.assertEqual(self.beneficiario.persona.nombres, "Ben")
 
-    def test_adulto_activo_sin_asignacion_ni_consejo_es_indeterminable(self):
+    def test_adulto_activo_sin_asignacion_puede_editar_su_propio_contacto(self):
         user = get_user_model().objects.create_user("unassigned", email="unassigned@example.test", password="testpass123")
         persona = Persona.objects.create(
             usuario=user, rut="20.000.024-2", nombres="Sin", apellidos="Asignacion",
@@ -2660,7 +2659,7 @@ class RbacApiTests(APITestCase):
         response = self.client.patch(
             reverse("v1:personas-detail", kwargs={"pk": persona.pk}), {"telefono": "99"}, format="json"
         )
-        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
 
     def _valid_pdf(self, name="certificado.pdf"):
         stream = BytesIO()
@@ -3123,7 +3122,7 @@ class RbacApiTests(APITestCase):
         )
         _, apoderado_permissions = self._get_detail_permissions("v1:apoderados-detail", self.rel.apoderado_id)
 
-        self.assertEqual(persona_permissions, {"can_edit": True, "can_edit_identity": False, "can_edit_contact": True, "can_replace_photo": True, "can_download_photo": True})
+        self.assertEqual(persona_permissions, {"can_edit": True, "can_edit_identity": True, "can_edit_contact": True, "can_replace_photo": True, "can_download_photo": True})
         self.assertEqual(
             beneficiario_permissions,
             {"can_edit": False, "can_edit_identity": False, "can_edit_contact": False, "can_edit_profile_data": False, "can_download_photo": True, "can_manage_progression": False, "can_reassign_unit": False, "can_add_apoderado": False},
@@ -3394,7 +3393,7 @@ class RbacApiTests(APITestCase):
         self.assertEqual(shared.nombres, "Compartido")
         self.assertEqual(relation.parentesco, Parentesco.MADRE)
 
-    def test_persona_patch_no_bypassea_apoderado_hibrido(self):
+    def test_persona_patch_permite_autoedicion_apoderado_hibrido(self):
         persona = self.user_apo.persona
         Beneficiario.objects.create(
             persona=persona, rama_actual=self.rama, unidad=self.unidad,
@@ -3402,10 +3401,10 @@ class RbacApiTests(APITestCase):
         )
         self._auth("apo")
         url = reverse("v1:personas-detail", kwargs={"pk": persona.pk})
-        response = self.client.patch(url, {"direccion": "No autorizado"}, format="json")
-        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        response = self.client.patch(url, {"direccion": "Actualizada"}, format="json")
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
         persona.refresh_from_db()
-        self.assertEqual(persona.direccion, "Dir")
+        self.assertEqual(persona.direccion, "Actualizada")
 
     def test_patch_legacy_apoderado_rechaza_forma_no_committee(self):
         self._auth("apo")

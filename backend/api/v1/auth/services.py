@@ -129,6 +129,25 @@ def reset_password(*, raw_token, password):
     PasswordResetToken.objects.filter(usuario_id=user.pk, used_at__isnull=True, revoked_at__isnull=True).exclude(pk=token.pk).update(revoked_at=now)
 
 
+@transaction.atomic
+def change_password(*, user, current_password, password):
+    """Rotate an authenticated user's password and invalidate all sessions."""
+    locked_user = get_user_model().objects.select_for_update().get(pk=user.pk)
+    if not locked_user.check_password(current_password):
+        raise ValidationError("La contraseña actual no es válida.")
+    if locked_user.check_password(password):
+        raise ValidationError("La nueva contraseña debe ser diferente.")
+    from django.contrib.auth.password_validation import validate_password
+    validate_password(password, user=locked_user)
+    locked_user.set_password(password)
+    locked_user.full_clean(exclude=["password"])
+    locked_user.save(update_fields=["password"])
+    mark_password_changed(locked_user)
+    PasswordResetToken.objects.filter(
+        usuario_id=locked_user.pk, used_at__isnull=True, revoked_at__isnull=True
+    ).update(revoked_at=timezone.now())
+
+
 def password_reset_token_status(*, raw_token):
     """Check availability without consuming; reset_password remains authoritative."""
     digest = _digest(raw_token)

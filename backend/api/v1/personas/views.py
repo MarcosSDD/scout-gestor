@@ -274,7 +274,9 @@ class PersonaRetrieveUpdateView(_FileWriteThrottleMixin, GenericAPIView):
             raise PermissionDenied("No tiene permisos para editar la identidad de esta persona")
         if fields & contact_fields and not can_edit_persona_contact(request.user, instance):
             raise PermissionDenied("No tiene permisos para editar el contacto de esta persona")
-        serializer = PersonaWriteSerializer(instance, data=request.data, partial=True)
+        serializer = PersonaWriteSerializer(
+            instance, data=request.data, partial=True, context={"request": request}
+        )
         serializer.is_valid(raise_exception=True)
         instance = serializer.save()
         payload = _detail(PersonaDetailSerializer, instance, request)

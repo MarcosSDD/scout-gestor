@@ -187,5 +187,16 @@ class ResetPasswordSerializer(serializers.Serializer):
         return attrs
 
 
+class ChangePasswordSerializer(serializers.Serializer):
+    current_password = serializers.CharField(write_only=True, trim_whitespace=False)
+    password = serializers.CharField(write_only=True, min_length=8, max_length=128, trim_whitespace=False)
+    password_confirmation = serializers.CharField(write_only=True, min_length=8, max_length=128, trim_whitespace=False)
+
+    def validate(self, attrs):
+        if attrs["password"] != attrs["password_confirmation"]:
+            raise serializers.ValidationError({"password_confirmation": "Las contraseñas no coinciden"})
+        return attrs
+
+
 class ResetPasswordTokenValidationSerializer(serializers.Serializer):
     token = serializers.CharField(min_length=32, max_length=128, trim_whitespace=True)

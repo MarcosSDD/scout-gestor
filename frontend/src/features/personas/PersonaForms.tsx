@@ -17,7 +17,6 @@ import { FormActions } from "../forms/FormActions";
 import { applyDrfErrors } from "../forms/applyDrfErrors";
 import { FormErrorSummary } from "../forms/FormErrorSummary";
 import { FormField } from "../forms/FormField";
-import { FormFileInput } from "../forms/FormFileInput";
 import { DropzoneFileInput } from "../forms/DropzoneFileInput";
 import { FormSelect } from "../forms/FormSelect";
 import { AsyncOptionSelect } from "../forms/AsyncOptionSelect";
@@ -156,6 +155,7 @@ export function PersonaFormPage() {
       email: "",
     },
   });
+  const selectedPhoto = useWatch({ control: form.control, name: "foto" });
   const persona = query.data?.data;
   const permissions = query.data?.meta?.permissions;
   const backendDenied = permissions?.can_edit === false;
@@ -165,6 +165,7 @@ export function PersonaFormPage() {
   useEffect(() => {
     if (!persona) return;
     form.reset({
+      rut: persona.rut,
       nombres: persona.nombres ?? "",
       apellidos: persona.apellidos ?? "",
       fecha_nacimiento: persona.fecha_nacimiento ?? "",
@@ -226,6 +227,7 @@ export function PersonaFormPage() {
     const payload = {
       ...(canIdentity
         ? {
+            ...(values.rut ? { rut: values.rut } : {}),
             nombres: values.nombres,
             apellidos: values.apellidos,
             fecha_nacimiento: values.fecha_nacimiento,
@@ -251,6 +253,7 @@ export function PersonaFormPage() {
       setGlobalErrors(
         applyDrfErrors(apiError.error.details, form.setError, [
           "nombres",
+          "rut",
           "apellidos",
           "fecha_nacimiento",
           "sexo",
@@ -274,6 +277,11 @@ export function PersonaFormPage() {
         <div className="form-grid">
           {canIdentity ? (
             <>
+              <FormField
+                label="RUT"
+                {...form.register("rut")}
+                error={errors.rut?.message}
+              />
               <FormField
                 label="Nombres"
                 {...form.register("nombres")}
@@ -325,13 +333,19 @@ export function PersonaFormPage() {
             </>
           ) : null}
           {canPhoto ? (
-            <FormFileInput
+            <DropzoneFileInput
               label="Foto"
               name="foto"
-              accept="image/jpeg,image/png,image/webp"
+              accept={{
+                "image/jpeg": [".jpg", ".jpeg"],
+                "image/png": [".png"],
+                "image/webp": [".webp"],
+              }}
+              maxSize={2 * 1024 * 1024}
+              file={selectedPhoto instanceof File ? selectedPhoto : undefined}
+              kind="image"
               hint="JPG, PNG o WebP; máximo 2 MB."
-              onChange={(event) => {
-                const file = event.currentTarget.files?.[0];
+              onFileChange={(file) => {
                 form.setValue("foto", file, {
                   shouldDirty: true,
                   shouldValidate: true,

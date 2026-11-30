@@ -69,6 +69,46 @@ class PasswordResetApiTests(TestCase):
         )
         self.assertEqual(self.client.post("/api/v1/auth/reset-password/", {"token": token.token_hash, "password": "x", "password_confirmation": "x"}).status_code, 400)
 
+    def test_authenticated_change_revokes_sessions_and_pending_reset_tokens(self):
+        login = self.client.post(
+            "/api/v1/auth/token/",
+            {"email": self.user.email, "password": "Old-password-123"},
+            format="json",
+        )
+        access = login.data["data"]["access"]
+        refresh = login.data["data"]["refresh"]
+        self.request_service()
+        raw_reset_token = self.token_from_mail()
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {access}")
+        response = self.client.post(
+            "/api/v1/auth/change-password/",
+            {
+                "current_password": "Old-password-123",
+                "password": "Changed-password-123",
+                "password_confirmation": "Changed-password-123",
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn("password", response.content.decode().lower())
+        self.client.credentials()
+        self.assertEqual(self.client.get("/api/v1/auth/me/", HTTP_AUTHORIZATION=f"Bearer {access}").status_code, 401)
+        self.assertEqual(self.client.post("/api/v1/auth/token/refresh/", {"refresh": refresh}, format="json").status_code, 400)
+        self.assertEqual(self.client.post("/api/v1/auth/reset-password/", {"token": raw_reset_token, "password": "Other-password-123", "password_confirmation": "Other-password-123"}, format="json").status_code, 400)
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password("Changed-password-123"))
+
+    def test_authenticated_change_rejects_wrong_current_password(self):
+        self.client.force_authenticate(self.user)
+        response = self.client.post(
+            "/api/v1/auth/change-password/",
+            {"current_password": "wrong", "password": "Changed-password-123", "password_confirmation": "Changed-password-123"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 400)
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password("Old-password-123"))
+
     def test_public_validation_is_body_only_and_no_store(self):
         self.request_service()
         raw = self.token_from_mail()

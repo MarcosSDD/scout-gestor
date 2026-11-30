@@ -12,6 +12,7 @@ export type NewPasswordPayload = {
   password: string
   password_confirmation: string
 }
+export type ChangePasswordPayload = NewPasswordPayload & { current_password: string }
 
 export type PasswordResetTokenCheck = {
   valid: boolean
@@ -70,5 +71,10 @@ export async function resetPassword(
     ...payload,
     token,
   })
+  return data
+}
+
+export async function changePassword(payload: ChangePasswordPayload): Promise<ApiSuccess<unknown>> {
+  const { data } = await httpClient.post<ApiSuccess<unknown>>('/auth/change-password/', payload)
   return data
 }

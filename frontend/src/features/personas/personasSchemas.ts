@@ -24,6 +24,7 @@ const fotoSchema = z
     "La foto no puede superar 2 MB.",
   );
 export const personaSchema = z.object({
+  rut: z.string().trim().max(12).optional(),
   nombres: z.string().trim().min(1, "Ingresa los nombres.").max(100).optional(),
   apellidos: z
     .string()

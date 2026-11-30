@@ -209,6 +209,7 @@ REST_FRAMEWORK = {
         "invitation_send": os.getenv("INVITATION_SEND_RATE", "10/hour"),
         "password_reset_request": os.getenv("PASSWORD_RESET_REQUEST_RATE", "5/hour"),
         "password_reset_confirm": os.getenv("PASSWORD_RESET_CONFIRM_RATE", "10/hour"),
+        "password_change": os.getenv("PASSWORD_CHANGE_RATE", "5/hour"),
         "file_upload": "20/hour",
     },
 }

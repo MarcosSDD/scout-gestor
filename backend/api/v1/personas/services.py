@@ -263,6 +263,9 @@ def assert_generic_persona_patch_allowed(*, user, persona: Persona) -> Persona:
     writes must use their composed policy, including for hybrid identities.
     """
     locked = Persona.objects.select_for_update().get(pk=persona.pk)
+    actor_persona = Persona.objects.filter(usuario_id=getattr(user, "pk", None)).only("pk").first()
+    if actor_persona and actor_persona.pk == locked.pk and locked.estado == EstadoPersona.ACTIVO:
+        return locked
     has_guardian = Apoderado.objects.filter(persona_id=locked.pk).exists()
     has_beneficiary = Beneficiario.objects.filter(persona_id=locked.pk).exists()
     if has_guardian or has_beneficiary:

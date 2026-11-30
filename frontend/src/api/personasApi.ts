@@ -88,6 +88,13 @@ export type PersonaDetail = {
   email?: string;
   foto_disponible?: boolean;
   updated_at?: string;
+  vinculaciones?: Array<{
+    grupo: string;
+    rama: string;
+    rol: string;
+    unidad: string;
+    cargo: string | null;
+  }> | null;
 };
 export type AdultoDetail = {
   id: number;

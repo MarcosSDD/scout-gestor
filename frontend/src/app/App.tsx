@@ -10,6 +10,7 @@ import {
 import { LoginPage } from "../features/auth/LoginPage";
 import { ForgotPasswordPage } from "../features/auth/ForgotPasswordPage";
 import { ResetPasswordPage } from "../features/auth/ResetPasswordPage";
+import { ChangePasswordPage } from "../features/auth/ChangePasswordPage";
 import { RequireAuth } from "../features/auth/RequireAuth";
 import { useAuth } from "../features/auth/useAuth";
 import { DashboardPage } from "../features/dashboard/DashboardPage";
@@ -350,6 +351,7 @@ function App() {
           </RequireAuth>
         }
       />
+      <Route path="/app/perfil/cambiar-contrasena" element={<RequireAuth><AppPage navItemId="perfil"><ChangePasswordPage /></AppPage></RequireAuth>} />
       <Route
         path="/app/unidades/:unidadId"
         element={

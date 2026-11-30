@@ -13,12 +13,13 @@ from api.v1.auth.serializers import (
     serialize_user,
     UpdatePasswordSerializer,
     ForgotPasswordSerializer, ResetPasswordSerializer, ResetPasswordTokenValidationSerializer,
+    ChangePasswordSerializer,
 )
 from api.v1.responses import success_response
 from api.v1.personas.services import confirm_account_invitation, invitation_status
 from api.v1.auth.services import (
     TOKEN_UNAVAILABLE_MESSAGE, password_reset_token_status,
-    request_password_reset, reset_password,
+    request_password_reset, reset_password, change_password,
 )
 
 
@@ -136,6 +137,25 @@ class ResetPasswordView(NoStoreTokenViewMixin, APIView):
             details = {"detail": exc.messages[0], "token": exc.messages}
             raise serializers.ValidationError(details) from exc
         return success_response(data=None, message="Contraseña restablecida")
+
+
+class ChangePasswordView(NoStoreTokenViewMixin, APIView):
+    permission_classes = [IsAuthenticated]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "password_change"
+
+    def post(self, request):
+        serializer = ChangePasswordSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            change_password(
+                user=request.user,
+                current_password=serializer.validated_data["current_password"],
+                password=serializer.validated_data["password"],
+            )
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError({"detail": exc.messages[0]}) from exc
+        return success_response(data=None, message="Contraseña actualizada. Inicia sesión nuevamente.")
 
 
 class ValidateResetPasswordTokenView(NoStoreTokenViewMixin, APIView):

@@ -541,6 +541,11 @@ def can_edit_persona_identity(user, persona: Persona) -> bool:
     """Return whether the actor may edit identity and status fields."""
     if is_full_access(user):
         return True
+    # A linked account is always authoritative for its own legal identity.  This
+    # does not grant any authority over profiles, assignments, or third parties.
+    user_persona = get_user_persona(user)
+    if user_persona and user_persona.pk == persona.pk and persona.estado == EstadoPersona.ACTIVO:
+        return True
     return _covers_persona_scopes(user, get_persona_write_scopes(persona), identity=True)
 
 
@@ -548,6 +553,8 @@ def can_edit_persona_contact(user, persona: Persona) -> bool:
     if is_full_access(user):
         return True
     user_persona = get_user_persona(user)
+    if user_persona and user_persona.pk == persona.pk and persona.estado == EstadoPersona.ACTIVO:
+        return True
     if user_persona and user_persona.pk == persona.pk and hasattr(user_persona, "apoderado"):
         return True
     return _covers_persona_scopes(user, get_persona_write_scopes(persona), identity=False)

@@ -4,6 +4,7 @@ import {
   FiCalendar,
   FiCheckCircle,
   FiCheckSquare,
+  FiKey,
   FiCreditCard,
   FiEdit2,
   FiFlag,
@@ -145,8 +146,8 @@ export function PersonaDetailPage({
       permissions={permissions}
       backTo={own ? "/app" : "/app/personas"}
       backLabel={own ? "inicio" : "personas"}
-      actions={
-        permissions?.can_edit
+      actions={[
+        ...(permissions?.can_edit
           ? [
               {
                 label: "Editar persona",
@@ -156,8 +157,9 @@ export function PersonaDetailPage({
                 icon: <FiEdit2 />,
               },
             ]
-          : []
-      }
+          : []),
+        ...(own ? [{ label: "Cambiar contraseña", to: "/app/perfil/cambiar-contrasena", icon: <FiKey />, variant: "secondary" as const }] : []),
+      ]}
       items={personItems(data)}
     />
   );
@@ -749,6 +751,13 @@ function PersonInformationLayout({
     id: number;
     foto_disponible?: boolean;
     updated_at?: string;
+    vinculaciones?: Array<{
+      grupo: string;
+      rama: string;
+      rol: string;
+      unidad: string;
+      cargo: string | null;
+    }> | null;
   };
   permissions?: DetailPermissions;
   backTo: string;
@@ -794,6 +803,20 @@ function PersonInformationLayout({
             icon={<FiInfo />}
           />
           <DetailFields items={items} />
+          {data.vinculaciones?.length ? (
+            <>
+              <SectionHeader id="person-membership-title" title="Mi vinculación scout" icon={<FiBriefcase />} />
+              {data.vinculaciones.map((vinculacion, index) => (
+                <DetailFields key={`${vinculacion.unidad}-${index}`} items={[
+                  { label: "Grupo", value: vinculacion.grupo, icon: <FiFlag /> },
+                  { label: "Rama", value: vinculacion.rama, icon: <FiGitBranch /> },
+                  { label: "Rol", value: vinculacion.rol, icon: <FiUserCheck /> },
+                  { label: "Unidad", value: vinculacion.unidad, icon: <FiGrid /> },
+                  { label: "Cargo en la unidad", value: vinculacion.cargo, icon: <FiBriefcase /> },
+                ]} />
+              ))}
+            </>
+          ) : null}
         </section>
       ) : null}
     </section>
