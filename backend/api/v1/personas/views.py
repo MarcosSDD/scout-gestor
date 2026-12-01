@@ -175,14 +175,57 @@ def _boolean_query_param(request, name):
     raise ValidationError({name: "Debe ser true o false"})
 
 
-def _multipart_nested_persona_payload(request, *, beneficiary_key="beneficiario"):
+def _inject_persona_media(request, data, *, target="beneficiario"):
+    """Move multipart image controls into the selected nested persona block.
+
+    Multipart clients send files (and restore flags) as top-level parts, while
+    the composed serializers deliberately keep persona data nested.  Keeping
+    this operation here prevents the different composed endpoints from
+    drifting in what they accept.
+    """
+    media = {
+        name: request.FILES[name] for name in ("foto", "portada") if name in request.FILES
+    }
+    media.update({
+        name: request.data[name]
+        for name in ("restaurar_foto", "restaurar_portada")
+        if name in request.data
+    })
+    if media:
+        duplicate = set(media) & set(data.get(target, {}))
+        if duplicate:
+            raise ValidationError({
+                field: "No duplique este campo entre el bloque JSON y las partes multipart"
+                for field in sorted(duplicate)
+            })
+        data.setdefault(target, {}).update(media)
+
+
+def _authorize_persona_media(user, persona, fields):
+    """Apply the dedicated authorization policy for private media writes."""
+    if fields & {"foto", "restaurar_foto"} and not can_replace_persona_photo(user, persona):
+        raise PermissionDenied("No tiene permisos para editar esta foto")
+    if fields & {"portada", "restaurar_portada"} and not can_replace_persona_portada(user, persona):
+        raise PermissionDenied("No tiene permisos para editar esta portada")
+
+
+def _multipart_nested_persona_payload(
+    request,
+    *,
+    beneficiary_key="beneficiario",
+    media_target=None,
+    json_keys=None,
+):
     """Normalize the public multipart contract into nested serializer data.
 
     JSON parts are named ``persona``/``beneficiario`` and image parts remain
-    top-level as ``foto`` and ``portada``.
+    top-level as ``foto`` and ``portada``.  ``apoderado`` is only an object in
+    the composed alta with a new guardian; the alta with an existing guardian
+    sends the guardian id as a scalar part instead.
     """
-    data = {key: value for key, value in request.data.items() if key not in {"persona", beneficiary_key, "foto", "portada"}}
-    keys = ("persona", beneficiary_key, "apoderado")
+    media_names = {"foto", "portada", "restaurar_foto", "restaurar_portada"}
+    data = {key: value for key, value in request.data.items() if key not in {"persona", beneficiary_key} | media_names}
+    keys = json_keys if json_keys is not None else ("persona", beneficiary_key, "apoderado")
     for key in keys:
         raw = request.data.get(key)
         if raw is not None:
@@ -193,9 +236,7 @@ def _multipart_nested_persona_payload(request, *, beneficiary_key="beneficiario"
             if not isinstance(value, dict):
                 raise ValidationError({key: "Debe contener un objeto JSON valido"})
             data[key] = value
-    files = {name: request.FILES[name] for name in ("foto", "portada") if name in request.FILES}
-    if files:
-        data.setdefault(beneficiary_key, {}).update(files)
+    _inject_persona_media(request, data, target=media_target or beneficiary_key)
     return data
 
 
@@ -289,19 +330,22 @@ class PersonaRetrieveUpdateView(_FileWriteThrottleMixin, GenericAPIView):
         allowed_fields = {
             "rut", "nombres", "apellidos", "fecha_nacimiento", "sexo",
             "direccion", "telefono", "email", "foto", "portada", "estado",
+            "restaurar_foto", "restaurar_portada",
         }
         _reject_unexpected_fields(request, allowed_fields)
         if "estado" in fields:
             raise PermissionDenied("El estado no puede modificarse por este endpoint")
 
         identity_fields = {"rut", "nombres", "apellidos", "fecha_nacimiento", "sexo"}
-        contact_fields = {"direccion", "telefono", "email", "foto", "portada"}
+        contact_fields = {
+            "direccion", "telefono", "email", "foto", "portada",
+            "restaurar_foto", "restaurar_portada",
+        }
         if fields & identity_fields and not can_edit_persona_identity(request.user, instance):
             raise PermissionDenied("No tiene permisos para editar la identidad de esta persona")
         if fields & contact_fields and not can_edit_persona_contact(request.user, instance):
             raise PermissionDenied("No tiene permisos para editar el contacto de esta persona")
-        if "portada" in fields and not can_replace_persona_portada(request.user, instance):
-            raise PermissionDenied("No tiene permisos para editar esta portada")
+        _authorize_persona_media(request.user, instance, fields)
         serializer = PersonaWriteSerializer(
             instance, data=request.data, partial=True, context={"request": request}
         )
@@ -588,12 +632,14 @@ class AdultoEdicionView(_FileWriteThrottleMixin, GenericAPIView):
                 elif not isinstance(value, dict):
                     raise ValidationError({field: "Debe contener un objeto JSON"})
                 data[field] = value
-            photo = request.FILES.get("foto")
-            if photo is not None:
-                persona = data.setdefault("persona", {})
-                persona["foto"] = photo
+            _inject_persona_media(request, data, target="persona")
         serializer = AdultoEdicionSerializer(data=data)
         serializer.is_valid(raise_exception=True)
+        _authorize_persona_media(
+            request.user,
+            adulto.persona,
+            set(data.get("persona", {})),
+        )
         try:
             updated = edit_adulto_compuesto(user=request.user, adulto=adulto, data=serializer.validated_data)
         except DjangoPermissionDenied as exc:
@@ -687,7 +733,11 @@ class AltaBeneficiarioApoderadoExistenteView(_ListResponseMixin, GenericAPIView)
     parser_classes = [JSONParser, MultiPartParser, FormParser]
 
     def post(self, request):
-        payload = _multipart_nested_persona_payload(request) if request.content_type.startswith("multipart/") else request.data
+        payload = (
+            _multipart_nested_persona_payload(request, json_keys=("beneficiario",))
+            if request.content_type.startswith("multipart/")
+            else request.data
+        )
         serializer = AltaBeneficiarioConApoderadoExistenteSerializer(data=payload)
         serializer.is_valid(raise_exception=True)
         unidad = serializer.validated_data["unidad"]
@@ -848,13 +898,22 @@ class BeneficiarioEdicionView(GenericAPIView):
         if permissions["can_edit_profile_data"]:
             data["beneficiario"]["fecha_ingreso"] = beneficiary.fecha_ingreso
         data["contexto"] = {"unidad": {"id": beneficiary.unidad_id, "nombre": beneficiary.unidad.nombre if beneficiary.unidad else None}, "rama": {"id": beneficiary.rama_actual_id, "nombre": beneficiary.rama_actual.nombre if beneficiary.rama_actual else None}}
-        return success_response(data=data, meta={"permissions": {"can_edit": permissions["can_edit"], "can_edit_identity": permissions["can_edit_identity"], "can_edit_contact": permissions["can_edit_contact"], "can_replace_portada": can_replace_persona_portada(request.user, persona), "can_download_portada": can_view_persona_portada(request.user, persona), "can_edit_profile_data": permissions["can_edit_profile_data"], "can_reassign_unit": permissions["can_reassign_unit"]}})
+        return success_response(data=data, meta={"permissions": {"can_edit": permissions["can_edit"], "can_edit_identity": permissions["can_edit_identity"], "can_edit_contact": permissions["can_edit_contact"], "can_replace_photo": can_replace_persona_photo(request.user, persona), "can_replace_portada": can_replace_persona_portada(request.user, persona), "can_download_portada": can_view_persona_portada(request.user, persona), "can_edit_profile_data": permissions["can_edit_profile_data"], "can_reassign_unit": permissions["can_reassign_unit"]}})
 
     def patch(self, request, pk):
         beneficiary = self._get(pk)
-        payload = _multipart_nested_persona_payload(request) if request.content_type.startswith("multipart/") else request.data
+        payload = (
+            _multipart_nested_persona_payload(request, media_target="persona")
+            if request.content_type.startswith("multipart/")
+            else request.data
+        )
         serializer = BeneficiarioEdicionSerializer(data=payload)
         serializer.is_valid(raise_exception=True)
+        _authorize_persona_media(
+            request.user,
+            beneficiary.persona,
+            set(payload.get("persona", {})),
+        )
         try:
             updated = edit_beneficiario_compuesto(user=request.user, beneficiario=beneficiary, data=serializer.validated_data)
         except DjangoPermissionDenied as exc:

@@ -48,3 +48,11 @@ class OwnPersonaPatchTests(TestCase):
             f"/api/v1/personas/{self.persona.pk}/", {"nombres": "Cambio"}, format="json"
         )
         self.assertEqual(response.status_code, 403)
+
+    def test_guardian_cannot_replace_or_restore_portada_on_generic_endpoint(self):
+        response = self.client.patch(
+            f"/api/v1/personas/{self.persona.pk}/",
+            {"restaurar_portada": True},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 403)

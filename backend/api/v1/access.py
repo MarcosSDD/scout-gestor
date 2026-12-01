@@ -593,6 +593,21 @@ def can_view_persona_photo(user, persona: Persona) -> bool:
     if is_full_access(user):
         return True
 
+    # A beneficiary without an active unit has no valid operational scope.
+    # Reject it before the self/guardian/group fallbacks so a group
+    # representative cannot use a stale beneficiary association to download
+    # private images.  This branch is intentionally limited to beneficiaries;
+    # generic Persona, adult, and guardian policies remain unchanged.
+    if hasattr(persona, "beneficiario"):
+        beneficiario = persona.beneficiario
+        if not (
+            beneficiario.unidad_id
+            and Unidad.objects.filter(pk=beneficiario.unidad_id, estado=EstadoUnidad.ACTIVA).exists()
+        ):
+            return False
+        if beneficiario.unidad_id in _active_editable_unit_ids(user):
+            return True
+
     user_persona = get_user_persona(user)
     if not user_persona:
         return False
@@ -759,6 +774,7 @@ def get_beneficiario_detail_permissions(user, beneficiario: Beneficiario) -> dic
         "can_edit_contact": can_edit_contact,
         "can_edit_profile_data": can_edit_profile_data,
         "can_download_photo": can_view_persona_photo(user, beneficiario.persona),
+        "can_download_portada": can_view_persona_portada(user, beneficiario.persona),
         "can_manage_progression": can_edit_profile_data,
         "can_reassign_unit": bool(beneficiario.unidad_id) and (
             is_full_access(user)

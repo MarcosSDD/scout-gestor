@@ -10,7 +10,7 @@ from PIL import Image
 
 from catalogos.models import ComposicionPermitida, Distrito, Rama, Zona
 from organizacion.models import GrupoScout, TipoGrupo
-from personas.models import Adulto, Persona, RolAdulto, SexoPersona
+from personas.models import Adulto, Beneficiario, Persona, RolAdulto, SexoPersona
 from unidades.models import AdultoUnidadRol, RolAdultoUnidad, Unidad
 
 
@@ -201,6 +201,80 @@ class AdultoEdicionApiTests(TestCase):
         self.adulto.persona.refresh_from_db()
         self.assertEqual(self.adulto.persona.telefono, "777")
         self.assertTrue(self.adulto.persona.foto)
+
+    def test_patch_multipart_portada_sola_y_restore(self):
+        image = Image.new("RGB", (1, 1), color="blue")
+        content = BytesIO()
+        image.save(content, format="PNG")
+        response = self.client.patch(
+            f"/api/v1/personas/adultos/{self.adulto.pk}/edicion/",
+            {"portada": SimpleUploadedFile("portada.png", content.getvalue(), content_type="image/png")},
+            format="multipart",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.adulto.persona.refresh_from_db()
+        self.assertTrue(self.adulto.persona.portada)
+
+        response = self.client.patch(
+            f"/api/v1/personas/adultos/{self.adulto.pk}/edicion/",
+            {"restaurar_portada": "true"},
+            format="multipart",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.adulto.persona.refresh_from_db()
+        self.assertFalse(self.adulto.persona.portada)
+
+    def test_beneficiario_multipart_imagen_y_restore_van_a_persona(self):
+        persona = Persona.objects.create(
+            rut="55555555-5", nombres="Beneficiario", apellidos="Prueba",
+            fecha_nacimiento=date(2012, 1, 1), sexo=SexoPersona.MASCULINO,
+            direccion="Direccion beneficiario", telefono="555", email="beneficiario@example.test",
+        )
+        beneficiary = Beneficiario.objects.create(
+            persona=persona, rama_actual=self.unidad.rama, unidad=self.unidad,
+            fecha_ingreso=date(2024, 1, 1),
+        )
+        image = Image.new("RGB", (1, 1), color="red")
+        content = BytesIO()
+        image.save(content, format="PNG")
+        response = self.client.patch(
+            f"/api/v1/personas/beneficiarios/{beneficiary.pk}/edicion/",
+            {"foto": SimpleUploadedFile("beneficiario.png", content.getvalue(), content_type="image/png")},
+            format="multipart",
+        )
+        self.assertEqual(response.status_code, 200, response.data)
+        persona.refresh_from_db()
+        self.assertTrue(persona.foto)
+
+        response = self.client.patch(
+            f"/api/v1/personas/beneficiarios/{beneficiary.pk}/edicion/",
+            {"restaurar_foto": "true"},
+            format="multipart",
+        )
+        self.assertEqual(response.status_code, 200)
+        persona.refresh_from_db()
+        self.assertFalse(persona.foto)
+
+    def test_persona_generica_portada_y_restore(self):
+        image = Image.new("RGB", (1, 1), color="yellow")
+        content = BytesIO()
+        image.save(content, format="PNG")
+        response = self.client.patch(
+            f"/api/v1/personas/{self.adulto.persona.pk}/",
+            {"portada": SimpleUploadedFile("generica.png", content.getvalue(), content_type="image/png")},
+            format="multipart",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.adulto.persona.refresh_from_db()
+        self.assertTrue(self.adulto.persona.portada)
+        response = self.client.patch(
+            f"/api/v1/personas/{self.adulto.persona.pk}/",
+            {"restaurar_portada": "true"},
+            format="multipart",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.adulto.persona.refresh_from_db()
+        self.assertFalse(self.adulto.persona.portada)
 
     def test_get_oculta_direccion_a_editor_operativo(self):
         user = get_user_model().objects.create_user(username="asistente", password="password")

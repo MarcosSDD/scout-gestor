@@ -491,7 +491,8 @@ class BeneficiarioEdicionSerializer(serializers.Serializer):
         def to_internal_value(self, data):
             unknown = set(data) - {
                 "rut", "nombres", "apellidos", "fecha_nacimiento", "sexo",
-                "direccion", "telefono", "email", "portada", "restaurar_foto", "restaurar_portada",
+                "direccion", "telefono", "email", "foto", "portada",
+                "restaurar_foto", "restaurar_portada",
             }
             if unknown:
                 raise serializers.ValidationError({

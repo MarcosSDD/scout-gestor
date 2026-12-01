@@ -766,6 +766,7 @@ function PersonInformationLayout({
   data: PersonFields & {
     id: number;
     foto_disponible?: boolean;
+    portada_disponible?: boolean;
     updated_at?: string;
     vinculaciones?: Array<{
       grupo: string;
@@ -790,6 +791,12 @@ function PersonInformationLayout({
     canDownload: permissions?.can_download_photo,
     version: data.updated_at,
   });
+  const coverSrc = useAuthorizedPersonaCover({
+    personaId: data.id,
+    available: data.portada_disponible,
+    canDownload: permissions?.can_download_portada,
+    version: data.updated_at,
+  });
   return (
     <section
       className={`home-feed ${styles.page}`}
@@ -800,6 +807,8 @@ function PersonInformationLayout({
         name={name}
         role={role}
         headingAs="h1"
+        coverSrc={coverSrc}
+        coverFallbackSrc="/images/login-bg.jpg"
         avatarSrc={photoSrc}
         avatarAlt={`Foto de ${name}`}
         avatarFallbackSrc="/images/avatar-default.svg"

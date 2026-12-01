@@ -2,7 +2,7 @@ import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import type { ReactNode } from "react";
 
-import { downloadPrivatePhoto } from "../../api/privateFileApi";
+import { downloadPrivatePersonaCover, downloadPrivatePhoto } from "../../api/privateFileApi";
 import {
   getAdulto,
   getApoderado,
@@ -20,6 +20,7 @@ import {
   ApoderadoDetailPage,
   BeneficiarioDetailPage,
   OwnPersonaPage,
+  PersonaDetailPage,
 } from "./PersonaDetailPages";
 import { AdultosPage, ApoderadosPage, BeneficiariosPage, PersonasPage } from "./PersonasPages";
 import { cardAuth } from "./cardTestAuth";
@@ -60,6 +61,7 @@ vi.mock("../unidades/useStructuralQueries", () => ({
   })),
 }));
 vi.mock("../../api/privateFileApi", () => ({
+  downloadPrivatePersonaCover: vi.fn(),
   downloadPrivatePhoto: vi.fn(),
   revokePrivateFile: vi.fn(),
 }));
@@ -829,6 +831,69 @@ describe("PersonasPage", () => {
       screen.getByText("Tu cuenta no tiene una persona asociada."),
     ).toBeInTheDocument();
     expect(screen.queryByText("Ficha no encontrada")).not.toBeInTheDocument();
+  });
+
+  it("downloads and renders the authorized cover on an own profile", async () => {
+    const { getPersona } = await import("../../api/personasApi");
+    vi.mocked(getPersona).mockResolvedValue({
+      success: true,
+      message: "OK",
+      data: {
+        ...persona,
+        portada_disponible: true,
+        updated_at: "2026-12-01T10:38:35Z",
+      },
+      meta: {
+        permissions: {
+          can_edit: true,
+          can_download_photo: true,
+          can_download_portada: true,
+        },
+      },
+    });
+    vi.mocked(downloadPrivatePersonaCover).mockResolvedValue({
+      url: "blob:portada-propia",
+      filename: "portada.png",
+    });
+    vi.mocked(downloadPrivatePhoto).mockResolvedValue({
+      url: "blob:foto-propia",
+      filename: "foto.png",
+    });
+
+    renderWithQueryClient(
+      detailRoute(
+        "/app/perfil",
+        "/app/perfil",
+        <PersonaDetailPage own forcedId={42} />,
+      ),
+    );
+
+    await waitFor(() =>
+      expect(downloadPrivatePersonaCover).toHaveBeenCalledWith(42),
+    );
+    expect(document.querySelector('img[src="blob:portada-propia"]')).toBeInTheDocument();
+  });
+
+  it("does not request a cover when its download capability is denied", async () => {
+    const { getPersona } = await import("../../api/personasApi");
+    vi.mocked(getPersona).mockResolvedValue({
+      success: true,
+      message: "OK",
+      data: { ...persona, portada_disponible: true },
+      meta: { permissions: { can_edit: true, can_download_portada: false } },
+    });
+
+    renderWithQueryClient(
+      detailRoute(
+        "/app/perfil",
+        "/app/perfil",
+        <PersonaDetailPage own forcedId={42} />,
+      ),
+    );
+
+    await screen.findByRole("heading", { name: "Ana María Rojas Soto" });
+    expect(downloadPrivatePersonaCover).not.toHaveBeenCalled();
+    expect(document.querySelector('img[src="/images/login-bg.jpg"]')).toBeInTheDocument();
   });
 
   it("announces an unavailable private photo when the authorized download fails", async () => {
