@@ -40,6 +40,7 @@ const unitRoleLabels: Record<RolUnidad, string> = {
 };
 const fieldPaths = [
   "persona.nombres",
+  "persona.nombre_social",
   "persona.rut",
   "persona.apellidos",
   "persona.fecha_nacimiento",
@@ -115,6 +116,9 @@ export function AdultoEdicionPage() {
   const canCreateAssignment = Boolean(
     permissions?.can_manage_adult_assignments,
   );
+  const canEditNombreSocial = ["DIRIGENTE", "GUIADORA"].includes(
+    query.data?.data?.adulto?.rol_principal ?? "",
+  );
   const destinations = useAdultoAsignacionOpcionesQuery(
     id,
     canCreateAssignment,
@@ -179,6 +183,9 @@ export function AdultoEdicionPage() {
           ? {
               rut: data.persona?.rut ?? "",
               nombres: data.persona?.nombres ?? "",
+              ...(canEditNombreSocial
+                ? { nombre_social: data.persona?.nombre_social ?? "" }
+                : {}),
               apellidos: data.persona?.apellidos ?? "",
               fecha_nacimiento: data.persona?.fecha_nacimiento ?? "",
               sexo: ["M", "F", "NB", "OT"].includes(data.persona?.sexo ?? "")
@@ -208,7 +215,7 @@ export function AdultoEdicionPage() {
       restaurar_foto: false,
       restaurar_portada: false,
     });
-  }, [canContact, canIdentity, canRole, form, query.data]);
+  }, [canContact, canEditNombreSocial, canIdentity, canRole, form, query.data]);
   useEffect(
     () => () => {
       if (preview) URL.revokeObjectURL(preview);
@@ -266,6 +273,9 @@ export function AdultoEdicionPage() {
       ...(canIdentity && dirty.persona?.rut ? { rut: values.persona.rut } : {}),
       ...(canIdentity && dirty.persona?.nombres
         ? { nombres: values.persona.nombres }
+        : {}),
+      ...(canIdentity && canEditNombreSocial && dirty.persona?.nombre_social
+        ? { nombre_social: values.persona.nombre_social }
         : {}),
       ...(canIdentity && dirty.persona?.apellidos
         ? { apellidos: values.persona.apellidos }
@@ -346,6 +356,13 @@ export function AdultoEdicionPage() {
                 {...form.register("persona.nombres")}
                 error={errors.persona?.nombres?.message}
               />
+              {canEditNombreSocial ? (
+                <FormField
+                  label="Nombre social (opcional)"
+                  {...form.register("persona.nombre_social")}
+                  error={errors.persona?.nombre_social?.message}
+                />
+              ) : null}
               <FormField
                 label="Apellidos"
                 {...form.register("persona.apellidos")}

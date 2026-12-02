@@ -38,7 +38,7 @@ const rolUnidadHints: Record<RolUnidad, string> = {
 // Flat multipart contract: server errors map directly to these declared fields.
 const adultoAltaFieldPaths = [
   "unidad", "rol_unidad", "rut", "nombres", "apellidos", "fecha_nacimiento", "sexo",
-  "direccion", "telefono", "email", "certificado_inhabilidades", "certificado_vigencia_hasta",
+  "nombre_social", "direccion", "telefono", "email", "certificado_inhabilidades", "certificado_vigencia_hasta",
 ] as const satisfies readonly Path<AdultoAltaFormValues>[];
 
 function summaryErrors(
@@ -66,6 +66,7 @@ export function AdultoAltaPage() {
       rol_unidad: "ASISTENTE",
       rut: "",
       nombres: "",
+      nombre_social: "",
       apellidos: "",
       fecha_nacimiento: "",
       sexo: "M",
@@ -104,6 +105,7 @@ export function AdultoAltaPage() {
     setGlobalErrors([]);
       const {
         email,
+        nombre_social,
         enviar_invitacion,
       certificado_inhabilidades,
       certificado_vigencia_hasta,
@@ -115,6 +117,7 @@ export function AdultoAltaPage() {
     try {
       const result = await mutation.mutateAsync({
         ...payload,
+        ...(nombre_social ? { nombre_social } : {}),
         ...(email ? { email } : {}),
         ...(enviar_invitacion ? { enviar_invitacion: true } : {}),
         ...certificate,
@@ -204,6 +207,7 @@ export function AdultoAltaPage() {
           <div className="form-grid">
             <FormField label="RUT" {...form.register("rut")} error={errors.rut?.message} />
             <FormField label="Nombres" {...form.register("nombres")} error={errors.nombres?.message} />
+            <FormField label="Nombre social (opcional)" {...form.register("nombre_social")} error={errors.nombre_social?.message} />
             <FormField label="Apellidos" {...form.register("apellidos")} error={errors.apellidos?.message} />
             <FormField
               label="Fecha de nacimiento"

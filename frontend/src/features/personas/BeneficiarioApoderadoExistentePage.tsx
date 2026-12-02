@@ -62,6 +62,7 @@ function applyServerErrors(
   const allowed = new Set([
     "beneficiario.rut",
     "beneficiario.nombres",
+    "beneficiario.nombre_social",
     "beneficiario.apellidos",
     "beneficiario.fecha_nacimiento",
     "beneficiario.sexo",
@@ -115,6 +116,7 @@ export function BeneficiarioApoderadoExistentePage() {
       beneficiario: {
         rut: "",
         nombres: "",
+        nombre_social: "",
         apellidos: "",
         fecha_nacimiento: "",
         sexo: "M",
@@ -149,10 +151,10 @@ export function BeneficiarioApoderadoExistentePage() {
     setGlobalErrors([]);
     try {
       const { relacion, beneficiario, apoderado } = values;
-      const { unidad, ...beneficiarioData } = beneficiario;
+      const { unidad, nombre_social, ...beneficiarioData } = beneficiario;
       const result = await mutation.mutateAsync({
         unidad,
-        beneficiario: beneficiarioData,
+        beneficiario: { ...beneficiarioData, ...(nombre_social ? { nombre_social } : {}) },
         apoderado,
         parentesco: relacion.parentesco,
         autoriza_salidas_terreno: relacion.autoriza_salidas_terreno,
@@ -230,6 +232,11 @@ export function BeneficiarioApoderadoExistentePage() {
               label="Nombres"
               {...form.register("beneficiario.nombres")}
               error={errors.beneficiario?.nombres?.message}
+            />
+            <FormField
+              label="Nombre social (opcional)"
+              {...form.register("beneficiario.nombre_social")}
+              error={errors.beneficiario?.nombre_social?.message}
             />
             <FormField
               label="Apellidos"

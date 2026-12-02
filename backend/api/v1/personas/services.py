@@ -85,6 +85,7 @@ def create_adulto_con_asignacion(*, user, data: dict) -> tuple[Adulto, AdultoUni
     persona = Persona(
         usuario=account,
         rut=rut, nombres=data["nombres"], apellidos=data["apellidos"],
+        nombre_social=data.get("nombre_social"),
         fecha_nacimiento=data["fecha_nacimiento"], sexo=data["sexo"],
         direccion=data["direccion"], telefono=data["telefono"], email=data.get("email", ""),
         foto=data.get("foto"),
@@ -203,7 +204,7 @@ def issue_account_invitation(*, persona: Persona, created_by=None) -> str:
         try:
             send_account_invitation(
                 recipient=persona.email,
-                name=f"{persona.nombres} {persona.apellidos}",
+                name=persona.nombre_social or f"{persona.nombres} {persona.apellidos}",
                 confirmation_url=url,
                 expires_at=invitation.expires_at,
             )
@@ -532,7 +533,7 @@ def edit_beneficiario_compuesto(*, user, beneficiario: Beneficiario, data: dict)
         persona_data["foto"] = None
     if persona_data.pop("restaurar_portada", False):
         persona_data["portada"] = None
-    identity_fields = {"rut", "nombres", "apellidos", "fecha_nacimiento", "sexo"}
+    identity_fields = {"rut", "nombres", "nombre_social", "apellidos", "fecha_nacimiento", "sexo"}
     contact_fields = {"direccion", "telefono", "email", "foto", "portada"}
     if persona_data.keys() & identity_fields and not can_edit_persona_identity(locked_user, target_persona):
         raise PermissionDenied("No tiene permisos para editar la identidad de esta persona")
@@ -1056,7 +1057,9 @@ def edit_adulto_compuesto(*, user, adulto: Adulto, data: dict) -> Adulto:
         persona_data["portada"] = None
     assignment_data = data.get("asignacion")
     existing_assignment_data = data.get("asignaciones", [])
-    identity_fields = {"rut", "nombres", "apellidos", "fecha_nacimiento", "sexo"}
+    if "nombre_social" in persona_data and target.rol_principal not in {"DIRIGENTE", "GUIADORA"}:
+        raise PermissionDenied("El nombre social no puede modificarse para este perfil")
+    identity_fields = {"rut", "nombres", "nombre_social", "apellidos", "fecha_nacimiento", "sexo"}
     contact_fields = {"direccion", "telefono", "email", "foto", "portada"}
     if persona_data.keys() & identity_fields and not can_edit_persona_identity(locked_user, target_persona):
         raise PermissionDenied("No tiene permisos para editar la identidad de esta persona")

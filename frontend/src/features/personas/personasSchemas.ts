@@ -50,6 +50,7 @@ export const beneficiarioEdicionSchema = z
     persona: z
       .object({
         nombres: z.string().trim().min(1, "Ingresa los nombres.").max(100).optional(),
+        nombre_social: z.string().trim().max(120).optional(),
         apellidos: z.string().trim().min(1, "Ingresa los apellidos.").max(100).optional(),
         fecha_nacimiento: z.string().optional(),
         sexo: z.union([z.literal(""), z.enum(["M", "F", "NB", "OT"])]).optional(),
@@ -92,7 +93,7 @@ const apoderadoEdicionRelacionSchema = apoderadoEdicionRelacionFieldsSchema
   });
 export const apoderadoEdicionSchema = z
   .object({
-    persona: beneficiarioEdicionSchema.shape.persona,
+    persona: beneficiarioEdicionSchema.shape.persona.omit({ nombre_social: true }),
     relaciones: z.array(apoderadoEdicionRelacionSchema),
   })
   .strict();
@@ -123,12 +124,15 @@ const identitySchema = z.object({
   telefono: z.string().trim().min(1, "Ingresa el teléfono.").max(30),
   email: z.union([z.literal(""), z.email("Ingresa un correo válido.")]).optional(),
 });
+const beneficiarioIdentitySchema = identitySchema.extend({
+  nombre_social: z.string().trim().max(120).optional(),
+});
 const beneficiarioImagenesSchema = {
   foto: imagenSchema.optional(),
   portada: imagenSchema.optional(),
 };
 export const beneficiarioAltaSchema = z.object({
-  beneficiario: identitySchema.extend({
+  beneficiario: beneficiarioIdentitySchema.extend({
     fecha_ingreso: z.string().min(1, "Indica la fecha de ingreso."),
     unidad: z.number().int().positive("Selecciona una unidad."),
     ...beneficiarioImagenesSchema,
@@ -149,7 +153,7 @@ export const beneficiarioAltaSchema = z.object({
   }),
 });
 export const beneficiarioExistenteAltaSchema = z.object({
-  beneficiario: identitySchema.extend({
+  beneficiario: beneficiarioIdentitySchema.extend({
     fecha_ingreso: z.string().min(1, "Indica la fecha de ingreso."),
     unidad: z.number().int().positive("Selecciona una unidad."),
     ...beneficiarioImagenesSchema,
@@ -276,6 +280,7 @@ export const adultoAltaSchema = z
     }),
     rut: z.string().trim().min(1, "Ingresa el RUT.").max(12),
     nombres: z.string().trim().min(1, "Ingresa los nombres.").max(120),
+    nombre_social: z.string().trim().max(120).optional(),
     apellidos: z.string().trim().min(1, "Ingresa los apellidos.").max(120),
     fecha_nacimiento: z.string().min(1, "Indica la fecha de nacimiento."),
     sexo: z.enum(["M", "F"], { message: "Selecciona el sexo." }),

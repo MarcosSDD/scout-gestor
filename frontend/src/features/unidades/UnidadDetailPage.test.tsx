@@ -43,7 +43,7 @@ describe("UnidadDetailPage", () => {
     vi.mocked(getAdultoUnidadRoles).mockResolvedValue({ success: true, message: "OK", data: [], meta: emptyMeta });
     vi.mocked(getSubgrupo).mockResolvedValue({
       success: true, message: "OK",
-      data: { id: 12, nombre: "Patrulla Águila", unidad: 7, unidad_nombre: "Manada Amanecer", lider_juvenil: null },
+      data: { id: 12, nombre: "Patrulla Águila", unidad: 7, unidad_nombre: "Manada Amanecer", lider_juvenil: 5 },
       meta: { permissions: { can_assign_leader: true } },
     });
     vi.mocked(getSubgrupoMiembros).mockResolvedValue({ success: true, message: "OK", data: [], meta: emptyMeta });
@@ -122,7 +122,7 @@ describe("UnidadDetailPage", () => {
     });
     vi.mocked(getSubgrupos).mockResolvedValue({
       success: true, message: "OK",
-      data: [{ id: 12, nombre: "Patrulla Águila", unidad: 7, unidad_nombre: "Manada Amanecer", lider_juvenil: null }],
+      data: [{ id: 12, nombre: "Patrulla Águila", unidad: 7, unidad_nombre: "Manada Amanecer", lider_juvenil: 5 }],
       meta: { count: 1, next: null, previous: null },
     });
     vi.mocked(getSubgrupoMiembros).mockResolvedValue({
@@ -137,7 +137,11 @@ describe("UnidadDetailPage", () => {
     expect(await screen.findByText("1 integrante")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Editar subgrupo" })).toHaveAttribute("href", "/app/unidades/subgrupos/12/editar");
     expect(screen.getByRole("link", { name: "Agregar integrante" })).toHaveAttribute("href", "/app/unidades/7/subgrupos/12/miembros/nuevo");
-    expect(await screen.findByText("Ana Soto")).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: "Ana Soto" })).toHaveAttribute(
+      "href",
+      "/app/personas/beneficiarios/5",
+    );
+    expect(screen.getByText("Líder")).toBeInTheDocument();
     expect(await screen.findByRole("link", { name: "Reasignar" })).toHaveAttribute("href", "/app/unidades/miembros/40/reasignar");
   });
 

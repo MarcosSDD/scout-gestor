@@ -12,6 +12,7 @@ import {
   FiPlus,
   FiRepeat,
   FiSliders,
+  FiStar,
   FiUser,
   FiUserCheck,
   FiUserPlus,
@@ -355,7 +356,9 @@ function SubgroupOperation({
           {memberList.map((member) => (
             <li key={member.id}>
               <MemberOperation
+                beneficiarioId={member.beneficiario}
                 memberId={member.id}
+                isLeader={member.beneficiario === subgroup.data?.data.lider_juvenil}
                 name={member.beneficiario_persona_nombre}
               />
             </li>
@@ -366,12 +369,31 @@ function SubgroupOperation({
   );
 }
 
-function MemberOperation({ memberId, name }: { memberId: number; name: string }) {
+function MemberOperation({
+  beneficiarioId,
+  memberId,
+  isLeader,
+  name,
+}: {
+  beneficiarioId: number;
+  memberId: number;
+  isLeader: boolean;
+  name: string;
+}) {
   const member = useMiembroQuery(memberId);
   return (
     <div className={styles.memberRow}>
       <span className={styles.memberChip} aria-hidden="true"><FiUser /></span>
-      <span className={styles.memberName}>{name}</span>
+      <div className={styles.memberIdentity}>
+        <Link className={styles.memberName} to={`/app/personas/beneficiarios/${beneficiarioId}`}>
+          {name}
+        </Link>
+        {isLeader ? (
+          <span className={styles.leaderBadge}>
+            <FiStar aria-hidden="true" /> Líder
+          </span>
+        ) : null}
+      </div>
       {member.data?.meta?.permissions?.can_reassign ? (
         <Link
           className={`${styles.rowAction} ${styles.rowActionTertiary}`}

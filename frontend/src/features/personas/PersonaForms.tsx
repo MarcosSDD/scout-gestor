@@ -401,6 +401,7 @@ export function PersonaFormPage() {
 const altaFieldPaths = [
   "beneficiario.rut",
   "beneficiario.nombres",
+  "beneficiario.nombre_social",
   "beneficiario.apellidos",
   "beneficiario.fecha_nacimiento",
   "beneficiario.sexo",
@@ -477,6 +478,7 @@ export function NuevoBeneficiarioPage() {
       beneficiario: {
         rut: "",
         nombres: "",
+        nombre_social: "",
         apellidos: "",
         fecha_nacimiento: "",
         sexo: "M",
@@ -517,10 +519,10 @@ export function NuevoBeneficiarioPage() {
     setGlobalErrors([]);
     try {
       const { relacion, beneficiario, apoderado } = values;
-      const { unidad, ...beneficiarioData } = beneficiario;
+      const { unidad, nombre_social, ...beneficiarioData } = beneficiario;
       const result = await mutation.mutateAsync({
         unidad,
-        beneficiario: beneficiarioData,
+        beneficiario: { ...beneficiarioData, ...(nombre_social ? { nombre_social } : {}) },
         apoderado: { ...apoderado },
         parentesco: relacion.parentesco,
         autoriza_salidas_terreno: relacion.autoriza_salidas_terreno,
@@ -598,6 +600,11 @@ export function NuevoBeneficiarioPage() {
               label="Nombres"
               {...form.register("beneficiario.nombres")}
               error={errors.beneficiario?.nombres?.message}
+            />
+            <FormField
+              label="Nombre social (opcional)"
+              {...form.register("beneficiario.nombre_social")}
+              error={errors.beneficiario?.nombre_social?.message}
             />
             <FormField
               label="Apellidos"
@@ -800,6 +807,7 @@ export function BeneficiarioFormPage() {
         ...(canIdentity
           ? {
               nombres: data.persona?.nombres ?? "",
+              nombre_social: data.persona?.nombre_social ?? "",
               apellidos: data.persona?.apellidos ?? "",
               fecha_nacimiento: data.persona?.fecha_nacimiento ?? "",
               sexo: ["M", "F", "NB", "OT"].includes(data.persona?.sexo ?? "")
@@ -851,6 +859,9 @@ export function BeneficiarioFormPage() {
     const persona = {
       ...(canIdentity && dirty.persona?.nombres
         ? { nombres: values.persona.nombres }
+        : {}),
+      ...(canIdentity && dirty.persona?.nombre_social
+        ? { nombre_social: values.persona.nombre_social }
         : {}),
       ...(canIdentity && dirty.persona?.apellidos
         ? { apellidos: values.persona.apellidos }
@@ -953,6 +964,11 @@ export function BeneficiarioFormPage() {
                   label="Nombres"
                   {...form.register("persona.nombres")}
                   error={errors.persona?.nombres?.message}
+                />
+                <FormField
+                  label="Nombre social (opcional)"
+                  {...form.register("persona.nombre_social")}
+                  error={errors.persona?.nombre_social?.message}
                 />
                 <FormField
                   label="Apellidos"

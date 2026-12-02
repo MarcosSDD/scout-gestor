@@ -36,6 +36,11 @@ class ModelValidationMixin:
             raise serializers.ValidationError(details) from exc
 
 
+def _persona_nombre_visible(persona):
+    """Return the name intended for visual labels, preserving legal names separately."""
+    return persona.nombre_social or f"{persona.nombres} {persona.apellidos}"
+
+
 class PersonaListSerializer(serializers.ModelSerializer):
     nombre_completo = serializers.SerializerMethodField()
 
@@ -48,7 +53,7 @@ class PersonaListSerializer(serializers.ModelSerializer):
         )
 
     def get_nombre_completo(self, obj):
-        return f"{obj.nombres} {obj.apellidos}"
+        return _persona_nombre_visible(obj)
 
 
 class PersonaDetailSerializer(serializers.ModelSerializer):
@@ -62,6 +67,7 @@ class PersonaDetailSerializer(serializers.ModelSerializer):
             "id",
             "rut",
             "nombres",
+            "nombre_social",
             "apellidos",
             "fecha_nacimiento",
             "sexo",
@@ -150,6 +156,7 @@ class PersonaWriteSerializer(ModelValidationMixin, serializers.ModelSerializer):
         fields = (
             "rut",
             "nombres",
+            "nombre_social",
             "apellidos",
             "fecha_nacimiento",
             "sexo",
@@ -225,6 +232,7 @@ class AltaAdultoSerializer(serializers.Serializer):
     rol_unidad = serializers.ChoiceField(choices=RolAdultoUnidad.choices)
     rut = serializers.CharField(max_length=12)
     nombres = serializers.CharField(max_length=120)
+    nombre_social = serializers.CharField(max_length=120, required=False, allow_blank=True, allow_null=True)
     apellidos = serializers.CharField(max_length=120)
     fecha_nacimiento = serializers.DateField()
     sexo = serializers.ChoiceField(choices=(
@@ -296,7 +304,7 @@ class AdultoListSerializer(serializers.ModelSerializer):
         )
 
     def get_persona_nombre(self, obj):
-        return f"{obj.persona.nombres} {obj.persona.apellidos}"
+        return _persona_nombre_visible(obj.persona)
 
 class AdultoDetailSerializer(serializers.ModelSerializer):
     persona = PersonaDetailSerializer(read_only=True)
@@ -405,7 +413,7 @@ class BeneficiarioListSerializer(serializers.ModelSerializer):
         )
 
     def get_persona_nombre(self, obj):
-        return f"{obj.persona.nombres} {obj.persona.apellidos}"
+        return _persona_nombre_visible(obj.persona)
 
 
 class BeneficiarioDetailSerializer(serializers.ModelSerializer):
@@ -477,6 +485,7 @@ class BeneficiarioEdicionSerializer(serializers.Serializer):
     class PersonaSerializer(serializers.Serializer):
         rut = serializers.CharField(max_length=12, required=False)
         nombres = serializers.CharField(max_length=120, required=False)
+        nombre_social = serializers.CharField(max_length=120, required=False, allow_blank=True, allow_null=True)
         apellidos = serializers.CharField(max_length=120, required=False)
         fecha_nacimiento = serializers.DateField(required=False)
         sexo = serializers.ChoiceField(choices=Persona._meta.get_field("sexo").choices, required=False)
@@ -490,7 +499,7 @@ class BeneficiarioEdicionSerializer(serializers.Serializer):
 
         def to_internal_value(self, data):
             unknown = set(data) - {
-                "rut", "nombres", "apellidos", "fecha_nacimiento", "sexo",
+                "rut", "nombres", "nombre_social", "apellidos", "fecha_nacimiento", "sexo",
                 "direccion", "telefono", "email", "foto", "portada",
                 "restaurar_foto", "restaurar_portada",
             }
@@ -638,6 +647,7 @@ class AdultoEdicionPersonaSerializer(serializers.Serializer):
 
     rut = serializers.CharField(max_length=12, required=False)
     nombres = serializers.CharField(max_length=120, required=False)
+    nombre_social = serializers.CharField(max_length=120, required=False, allow_blank=True, allow_null=True)
     apellidos = serializers.CharField(max_length=120, required=False)
     fecha_nacimiento = serializers.DateField(required=False)
     sexo = serializers.ChoiceField(choices=Persona._meta.get_field("sexo").choices, required=False)
@@ -651,7 +661,7 @@ class AdultoEdicionPersonaSerializer(serializers.Serializer):
 
     def to_internal_value(self, data):
         unknown = set(data) - {
-            "rut", "nombres", "apellidos", "fecha_nacimiento", "sexo",
+            "rut", "nombres", "nombre_social", "apellidos", "fecha_nacimiento", "sexo",
             "direccion", "telefono", "email", "foto", "portada", "restaurar_foto", "restaurar_portada",
         }
         if unknown:
@@ -806,7 +816,7 @@ class RegistroProgresionScoutListSerializer(serializers.ModelSerializer):
         )
 
     def get_beneficiario_persona_nombre(self, obj):
-        return f"{obj.beneficiario.persona.nombres} {obj.beneficiario.persona.apellidos}"
+        return _persona_nombre_visible(obj.beneficiario.persona)
 
 
 class RegistroProgresionScoutWriteSerializer(ModelValidationMixin, serializers.ModelSerializer):
@@ -878,7 +888,7 @@ class ApoderadoListSerializer(serializers.ModelSerializer):
         )
 
     def get_persona_nombre(self, obj):
-        return f"{obj.persona.nombres} {obj.persona.apellidos}"
+        return _persona_nombre_visible(obj.persona)
 
 
 class ApoderadoDetailSerializer(serializers.ModelSerializer):
@@ -956,10 +966,10 @@ class ApoderadoBeneficiarioListSerializer(serializers.ModelSerializer):
         )
 
     def get_apoderado_persona_nombre(self, obj):
-        return f"{obj.apoderado.persona.nombres} {obj.apoderado.persona.apellidos}"
+        return _persona_nombre_visible(obj.apoderado.persona)
 
     def get_beneficiario_persona_nombre(self, obj):
-        return f"{obj.beneficiario.persona.nombres} {obj.beneficiario.persona.apellidos}"
+        return _persona_nombre_visible(obj.beneficiario.persona)
 
     def get_beneficiario_persona_estado(self, obj):
         return obj.beneficiario.persona.estado
@@ -1060,7 +1070,7 @@ class AltaPersonaSerializer(ModelValidationMixin, serializers.ModelSerializer):
     class Meta:
         model = Persona
         fields = (
-            "rut", "nombres", "apellidos", "fecha_nacimiento", "sexo",
+            "rut", "nombres", "nombre_social", "apellidos", "fecha_nacimiento", "sexo",
             "direccion", "telefono", "email",
         )
 
@@ -1146,7 +1156,7 @@ class ApoderadoAltaOptionSerializer(serializers.Serializer):
     nombre_completo = serializers.SerializerMethodField()
 
     def get_nombre_completo(self, obj):
-        return f"{obj.persona.nombres} {obj.persona.apellidos}"
+        return _persona_nombre_visible(obj.persona)
 
 
 class AltaApoderadoRelacionSerializer(serializers.Serializer):

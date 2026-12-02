@@ -328,15 +328,23 @@ class PersonaRetrieveUpdateView(_FileWriteThrottleMixin, GenericAPIView):
                 raise PermissionDenied("No tiene permisos para editar esta persona")
             raise ValidationError({"non_field_errors": "Debe enviar al menos un campo para actualizar"})
         allowed_fields = {
-            "rut", "nombres", "apellidos", "fecha_nacimiento", "sexo",
+            "rut", "nombres", "nombre_social", "apellidos", "fecha_nacimiento", "sexo",
             "direccion", "telefono", "email", "foto", "portada", "estado",
             "restaurar_foto", "restaurar_portada",
         }
         _reject_unexpected_fields(request, allowed_fields)
         if "estado" in fields:
             raise PermissionDenied("El estado no puede modificarse por este endpoint")
+        if "nombre_social" in fields:
+            is_beneficiario = hasattr(instance, "beneficiario")
+            is_adult_leader = (
+                hasattr(instance, "adulto")
+                and instance.adulto.rol_principal in {"DIRIGENTE", "GUIADORA"}
+            )
+            if not (is_beneficiario or is_adult_leader):
+                raise PermissionDenied("El nombre social no puede modificarse para este perfil")
 
-        identity_fields = {"rut", "nombres", "apellidos", "fecha_nacimiento", "sexo"}
+        identity_fields = {"rut", "nombres", "nombre_social", "apellidos", "fecha_nacimiento", "sexo"}
         contact_fields = {
             "direccion", "telefono", "email", "foto", "portada",
             "restaurar_foto", "restaurar_portada",

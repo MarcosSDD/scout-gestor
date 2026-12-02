@@ -66,6 +66,7 @@ class Persona(TimeStampedModel):
     )
     rut = models.CharField(max_length=12, unique=True, validators=[validar_rut])
     nombres = models.CharField(max_length=120)
+    nombre_social = models.CharField(max_length=120, null=True, blank=True)
     apellidos = models.CharField(max_length=120)
     fecha_nacimiento = models.DateField()
     sexo = models.CharField(max_length=2, choices=SexoPersona.choices)
@@ -87,6 +88,7 @@ class Persona(TimeStampedModel):
 
     def save(self, *args, **kwargs):
         self.rut = normalizar_rut(self.rut)
+        self.nombre_social = (self.nombre_social.strip() or None) if self.nombre_social else None
         validate_and_sync_persona_user_email(self)
         super().save(*args, **kwargs)
 

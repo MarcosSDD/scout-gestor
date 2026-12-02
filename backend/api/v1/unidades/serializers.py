@@ -127,7 +127,8 @@ class AdultoUnidadRolListSerializer(serializers.ModelSerializer):
         )
 
     def get_adulto_persona_nombre(self, obj):
-        return f"{obj.adulto.persona.nombres} {obj.adulto.persona.apellidos}"
+        persona = obj.adulto.persona
+        return persona.nombre_social or f"{persona.nombres} {persona.apellidos}"
 
 
 class AdultoUnidadRolWriteSerializer(ModelValidationMixin, serializers.ModelSerializer):
@@ -217,7 +218,8 @@ class SubgrupoMiembroListSerializer(serializers.ModelSerializer):
         )
 
     def get_beneficiario_persona_nombre(self, obj):
-        return f"{obj.beneficiario.persona.nombres} {obj.beneficiario.persona.apellidos}"
+        persona = obj.beneficiario.persona
+        return persona.nombre_social or f"{persona.nombres} {persona.apellidos}"
 
 
 class SubgrupoMiembroWriteSerializer(ModelValidationMixin, serializers.ModelSerializer):

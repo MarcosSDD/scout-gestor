@@ -69,6 +69,7 @@ function idFromParam(value?: string) {
 }
 type PersonFields = {
   nombres?: string;
+  nombre_social?: string | null;
   apellidos?: string;
   estado?: string;
   rut?: string;
@@ -79,8 +80,8 @@ type PersonFields = {
   email?: string;
 };
 
-function personName(person: Pick<PersonFields, "nombres" | "apellidos">) {
-  return [person.nombres, person.apellidos].filter(Boolean).join(" ");
+function personName(person: Pick<PersonFields, "nombres" | "nombre_social" | "apellidos">) {
+  return person.nombre_social?.trim() || [person.nombres, person.apellidos].filter(Boolean).join(" ");
 }
 
 function personItems(person: PersonFields): DetailItem[] {

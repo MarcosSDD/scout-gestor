@@ -58,7 +58,7 @@ def serialize_user(user):
         "is_superuser": user.is_superuser,
         "persona_id": persona.id if persona else None,
         "persona_nombre_completo": (
-            f"{persona.nombres} {persona.apellidos}".strip() if persona else None
+            persona.nombre_social or f"{persona.nombres} {persona.apellidos}" if persona else None
         ),
         "responsable_grupo_ids": get_responsable_grupo_ids(user),
         "unidad_roles": unidad_roles,

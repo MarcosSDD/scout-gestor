@@ -78,6 +78,7 @@ export type ApoderadoBeneficiarioPayload = {
 export type PersonaDetail = {
   id: number;
   nombres?: string;
+  nombre_social?: string | null;
   apellidos?: string;
   estado?: string;
   rut?: string;
@@ -118,6 +119,7 @@ export type AdultoEdicion = {
     PersonaDetail,
     | "rut"
     | "nombres"
+    | "nombre_social"
     | "apellidos"
     | "fecha_nacimiento"
     | "sexo"
@@ -182,6 +184,7 @@ export type BeneficiarioEdicion = {
   persona?: Pick<
     PersonaDetail,
     | "nombres"
+    | "nombre_social"
     | "apellidos"
     | "fecha_nacimiento"
     | "sexo"
