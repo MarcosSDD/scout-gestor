@@ -3,7 +3,7 @@ from django.db.models import Q
 from django.http import FileResponse
 from django.shortcuts import get_object_or_404
 from rest_framework import status
-from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.exceptions import APIException, PermissionDenied, ValidationError
 from rest_framework.generics import GenericAPIView
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.parsers import FormParser, MultiPartParser
@@ -18,7 +18,7 @@ from api.v1.access import (
     get_alta_adulto_unidades_qs, get_alta_adulto_roles_permitidos, allowed_alta_adulto_roles,
     get_unidad_roles,
     get_editable_unidad_ids,
-    get_manageable_grupos_qs, get_responsable_grupo_ids, is_full_access,
+    get_manageable_grupos_qs, get_responsable_grupo_ids, is_full_access, can_relevar_responsable_unidad,
 )
 from api.v1.responses import success_response
 from api.v1.unidades.permissions import CanManageAdultAssignment
@@ -28,12 +28,14 @@ from api.v1.unidades.serializers import (
     OpcionDestinoMembresiaSerializer, OpcionPersonaSerializer, SubgrupoListSerializer, SubgrupoMiembroListSerializer,
     SubgrupoMiembroReasignacionSerializer, SubgrupoMiembroWriteSerializer,
     SubgrupoWriteSerializer, UnidadBrandingSerializer, UnidadDetailSerializer, UnidadListSerializer, UnidadWriteSerializer,
+    ResponsableRelevoSerializer,
 )
 from personas.models import Beneficiario, EstadoPersona
 from unidades.models import AdultoUnidadRol, EstadoUnidad, RolAdultoUnidad, Subgrupo, SubgrupoMiembro, Unidad
 from unidades.services import (
     create_adulto_unidad_rol, create_subgrupo, create_subgrupo_miembro, create_unidad,
     reassign_subgrupo_miembro, update_adulto_unidad_rol, update_subgrupo, update_unidad, update_unidad_branding,
+    ResponsableRelevoConflict, relevar_responsable_unidad,
 )
 from unidades.selectors import unidad_detail_summary
 
@@ -239,7 +241,12 @@ class AdultoUnidadRolRetrieveUpdateView(GenericAPIView):
 
     def get(self, request, pk):
         instance = get_object_or_404(self.get_queryset(), pk=pk)
-        return success_response(data=AdultoUnidadRolListSerializer(instance).data, meta=_meta(request.user, instance.unidad, "adulto"))
+        meta = _meta(request.user, instance.unidad, "adulto")
+        meta["permissions"]["can_edit_role"] = bool(
+            meta["permissions"]["can_edit_role"]
+            or can_relevar_responsable_unidad(request.user, instance.unidad)
+        )
+        return success_response(data=AdultoUnidadRolListSerializer(instance).data, meta=meta)
 
     def patch(self, request, pk):
         instance = get_object_or_404(self.get_queryset(), pk=pk)
@@ -251,6 +258,47 @@ class AdultoUnidadRolRetrieveUpdateView(GenericAPIView):
         serializer.is_valid(raise_exception=True)
         instance = _service(update_adulto_unidad_rol, user=request.user, asignacion=instance, data=serializer.validated_data)
         return success_response(data=AdultoUnidadRolListSerializer(instance).data, message="Asignacion actualizada")
+
+
+class ResponsableRelevoView(GenericAPIView):
+    """Shared handoff command used by structural and adult-profile clients."""
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, pk):
+        unidad = get_object_or_404(Unidad.objects.select_related("grupo"), pk=pk)
+        serializer = ResponsableRelevoSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        from personas.models import Adulto
+
+        nuevo = Adulto.objects.filter(pk=data["nuevo_responsable_adulto_id"]).first()
+        if nuevo is None:
+            error = APIException("El contexto de responsables cambio; vuelva a cargar la unidad.", code="conflict")
+            error.status_code = status.HTTP_409_CONFLICT
+            raise error
+        try:
+            incoming, outgoing = relevar_responsable_unidad(
+                user=request.user,
+                unidad=unidad,
+                nuevo_adulto=nuevo,
+                responsable_actual_id=data.get("responsable_actual_adulto_id"),
+                confirmar=data["confirmar"],
+            )
+        except ResponsableRelevoConflict as exc:
+            error = APIException(str(exc), code="conflict")
+            error.status_code = status.HTTP_409_CONFLICT
+            raise error from exc
+        except DjangoValidationError as exc:
+            raise ValidationError(exc.message_dict if hasattr(exc, "message_dict") else {"non_field_errors": exc.messages}) from exc
+        return success_response(
+            data={
+                "unidad": unidad.pk,
+                "responsable": AdultoUnidadRolListSerializer(incoming).data,
+                "saliente": AdultoUnidadRolListSerializer(outgoing).data,
+            },
+            message="Responsable de unidad relevado",
+        )
 
 
 class SubgrupoListCreateView(_ListResponseMixin, GenericAPIView):

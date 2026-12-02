@@ -14,6 +14,7 @@ import { FormSelect } from "../forms/FormSelect";
 import { allowDirtyNavigation } from "../forms/useDirtyNavigationGuard";
 import { useUnsavedChanges } from "../forms/useUnsavedChanges";
 import { BackLink } from "../ui/BackLink";
+import { ConfirmationDialog } from "../ui/ConfirmationDialog";
 import styles from "./AdultoEdicionPage.module.css";
 import {
   adultoEdicionCompuestaSchema,
@@ -21,7 +22,11 @@ import {
 } from "./personasSchemas";
 import { useAdultoEdicionMutation } from "./usePersonasMutations";
 import { useAdultoEdicionQuery } from "./usePersonasQueries";
-import { useAdultoAsignacionOpcionesQuery } from "../unidades/useStructuralQueries";
+import {
+  useAdultoAsignacionOpcionesQuery,
+  useAdultoRolesQuery,
+  useResponsableRelevoCommand,
+} from "../unidades/useStructuralQueries";
 
 const idFromParam = (value?: string) =>
   Number.isInteger(Number(value)) && Number(value) > 0 ? Number(value) : 0;
@@ -116,6 +121,7 @@ export function AdultoEdicionPage() {
   const canCreateAssignment = Boolean(
     permissions?.can_manage_adult_assignments,
   );
+  const handoffUnitIds = query.data?.meta?.responsable_relevo_unidad_ids ?? [];
   const canEditNombreSocial = ["DIRIGENTE", "GUIADORA"].includes(
     query.data?.data?.adulto?.rol_principal ?? "",
   );
@@ -124,6 +130,7 @@ export function AdultoEdicionPage() {
     canCreateAssignment,
   );
   const mutation = useAdultoEdicionMutation(id);
+  const relevo = useResponsableRelevoCommand();
   const navigate = useNavigate();
   const [globalErrors, setGlobalErrors] = useState<string[]>([]);
   const [preview, setPreview] = useState<string | null>(null);
@@ -162,6 +169,14 @@ export function AdultoEdicionPage() {
     assignmentOptions.find((unit) => unit.id === Number(selectedUnitId)) ??
     (changingUnit ? assignmentOptions[0] : undefined);
   const currentAssignment = query.data?.data.asignaciones?.[0];
+  const canHandoffResponsibility = Boolean(
+    currentAssignment && handoffUnitIds.includes(currentAssignment.unidad),
+  );
+  const unitRoles = useAdultoRolesQuery({ unidad_id: currentAssignment?.unidad });
+  const currentResponsible = (unitRoles.data?.data ?? []).find(
+    (assignment) => assignment.rol === "RESPONSABLE",
+  );
+  const [confirmingHandoff, setConfirmingHandoff] = useState(false);
   const editableRoles =
     query.data?.meta?.catalogos?.roles_principales ??
     (query.data?.meta?.roles_editables ?? []).map((value) => ({
@@ -256,7 +271,7 @@ export function AdultoEdicionPage() {
       </Page>
     );
   const hasEditableSection =
-    canIdentity || canContact || canPhoto || canRole || canCreateAssignment;
+    canIdentity || canContact || canPhoto || canRole || canCreateAssignment || canHandoffResponsibility;
   if (!hasEditableSection)
     return (
       <Page returnTo={returnTo}>
@@ -474,7 +489,7 @@ export function AdultoEdicionPage() {
             </div>
           </fieldset>
         ) : null}
-        {canCreateAssignment ? (
+        {canCreateAssignment || canHandoffResponsibility ? (
           <details className={styles.assignments}>
             <summary>Asignaciones de unidad</summary>
             <div className={styles.assignmentsContent}>
@@ -487,7 +502,7 @@ export function AdultoEdicionPage() {
                         label="Cargo en la unidad"
                         options={unitRoleOptions}
                         {...form.register(`asignaciones.${index}.rol`)}
-                        disabled={changingUnit}
+                        disabled={changingUnit || !canCreateAssignment}
                         error={errors.asignaciones?.[index]?.rol?.message}
                       />
                     </div>
@@ -496,6 +511,11 @@ export function AdultoEdicionPage() {
               ) : (
                 <p>Este adulto no tiene asignaciones de unidad vigentes.</p>
               )}
+              {canHandoffResponsibility && currentAssignment && currentAssignment.rol !== "RESPONSABLE" ? (
+                <button type="button" className="secondary-link" onClick={() => setConfirmingHandoff(true)}>
+                  Designar como responsable de esta unidad
+                </button>
+              ) : null}
               <section
                 className={styles.newAssignment}
                 aria-labelledby="nueva-asignacion-title"
@@ -556,7 +576,7 @@ export function AdultoEdicionPage() {
           </details>
         ) : null}
         <FormActions
-          isSubmitting={mutation.isPending}
+          isSubmitting={mutation.isPending || relevo.isPending}
           submitLabel="Guardar cambios"
         >
           <Link className="secondary-link" to={returnTo}>
@@ -564,6 +584,35 @@ export function AdultoEdicionPage() {
           </Link>
         </FormActions>
       </form>
+      {confirmingHandoff && currentAssignment && currentResponsible ? (
+        <ConfirmationDialog
+          open
+          title="Cambiar responsable de la unidad"
+          confirmLabel="Confirmar cambio"
+          pendingLabel="Cambiando…"
+          isPending={relevo.isPending}
+          onCancel={() => setConfirmingHandoff(false)}
+          onConfirm={() => relevo.mutate({
+                  unidadId: currentAssignment.unidad,
+                  nuevoResponsableAdultoId: id,
+                  responsableActualAdultoId: currentResponsible.adulto,
+                }, {
+                  onSuccess: () => {
+                    toast.success("Responsable de unidad relevado.");
+                    setConfirmingHandoff(false);
+                    allowDirtyNavigation();
+                    navigate(returnTo);
+                  },
+                  onError: (error) => {
+                    const apiError = toApiError(error);
+                    setGlobalErrors([apiError.error.message]);
+                    setConfirmingHandoff(false);
+                  },
+                })}
+        >
+          <p>{query.data.data.persona?.nombre_social || query.data.data.persona?.nombres || "Esta persona"} será responsable. {currentResponsible.adulto_persona_nombre} pasará a Asistente.</p>
+        </ConfirmationDialog>
+      ) : null}
     </Page>
   );
 }

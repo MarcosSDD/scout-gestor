@@ -1,0 +1,110 @@
+.dialog {
+  width: min(calc(100vw - 32px), 510px);
+  max-width: none;
+  border: 0;
+  border-radius: 18px;
+  background: transparent;
+  padding: 0;
+  color: #172019;
+}
+
+.dialog::backdrop {
+  background: rgb(12 27 15 / 70%);
+  backdrop-filter: blur(3px);
+}
+
+.panel {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid #d7e4d5;
+  border-radius: inherit;
+  background: #fffdf8;
+  box-shadow: 0 24px 70px rgb(8 25 11 / 42%);
+  padding: 30px;
+}
+
+.panel::before {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 6px;
+  background: linear-gradient(90deg, #1d6b39, #75a843);
+  content: "";
+}
+
+.icon {
+  display: grid;
+  width: 46px;
+  height: 46px;
+  margin-bottom: 17px;
+  border-radius: 14px;
+  background: #fff1cf;
+  color: #805d00;
+  font-size: 23px;
+  place-items: center;
+}
+
+.eyebrow {
+  margin: 0 0 5px;
+  color: #52733a;
+  font-size: .72rem;
+  font-weight: 800;
+  letter-spacing: .09em;
+  text-transform: uppercase;
+}
+
+.content h2 {
+  margin: 0;
+  font-family: var(--font-sans, Montserrat, sans-serif);
+  font-size: 1.25rem;
+  line-height: 1.25;
+}
+
+.message {
+  margin-top: 10px;
+  color: #4d5a50;
+  line-height: 1.55;
+}
+
+.message p { margin: 0; }
+
+.actions {
+  display: flex;
+  flex-wrap: wrap-reverse;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 25px;
+}
+
+.actions button {
+  min-height: 42px;
+  border-radius: 8px;
+  padding: 0 16px;
+  font-family: var(--font-body, Roboto, sans-serif);
+  font-size: .875rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.cancel {
+  border: 1px solid #c8d5c8;
+  background: #fff;
+  color: #36513c;
+}
+
+.confirm {
+  border: 1px solid #1f6636;
+  background: #286f3d;
+  color: #fff;
+}
+
+.cancel:hover { background: #f2f7f0; }
+.confirm:hover { background: #1d5c31; }
+.actions button:focus-visible { outline: 3px solid #86b948; outline-offset: 2px; }
+.actions button:disabled { cursor: wait; opacity: .65; }
+
+@media (max-width: 480px) {
+  .panel { padding: 25px 20px 20px; }
+  .actions button { width: 100%; }
+}

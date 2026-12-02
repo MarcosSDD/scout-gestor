@@ -8,6 +8,10 @@ from personas.models import Adulto, Beneficiario, EstadoPersona, SexoPersona
 from unidades.models import AdultoUnidadRol, RolAdultoUnidad, Subgrupo, SubgrupoMiembro, Unidad
 
 
+class ResponsableRelevoConflict(ValidationError):
+    """The confirmation was based on a no-longer-current unit context."""
+
+
 def _save(instance, user):
     instance.full_clean()
     instance._history_user = user
@@ -215,3 +219,53 @@ def update_adulto_unidad_rol(*, user, asignacion, data):
             return _save(asignacion, user)
     except IntegrityError as exc:
         raise ValidationError({"rol": "No fue posible actualizar el rol; la unidad ya tiene una persona responsable."}) from exc
+
+
+@transaction.atomic
+def relevar_responsable_unidad(
+    *, user, unidad, nuevo_adulto, responsable_actual_id=None, confirmar=False
+):
+    """Atomically replace a unit's responsible adult.
+
+    The unit row is the serialization point.  Both assignment rows are locked
+    before authorization is evaluated, so a confirmation cannot accidentally
+    overwrite a concurrent handoff.  The incoming adult must already belong to
+    the unit; this command is a handoff, not an assignment bypass.
+    """
+    from api.v1.access import can_relevar_responsable_unidad
+
+    locked_user = user.__class__.objects.select_for_update().get(pk=user.pk)
+    locked_unit = Unidad.objects.select_for_update().select_related("grupo").get(pk=unidad.pk)
+    try:
+        locked_incoming_adult = Adulto.objects.select_for_update().select_related("persona").get(pk=nuevo_adulto.pk)
+    except Adulto.DoesNotExist as exc:
+        raise ResponsableRelevoConflict("El contexto de responsables cambio; vuelva a cargar la unidad.") from exc
+    assignments = list(
+        AdultoUnidadRol.objects.select_for_update()
+        .select_related("adulto__persona")
+        .filter(unidad_id=locked_unit.pk)
+        .order_by("pk")
+    )
+    current = next((row for row in assignments if row.rol == RolAdultoUnidad.RESPONSABLE), None)
+    incoming = next((row for row in assignments if row.adulto_id == locked_incoming_adult.pk), None)
+
+    # Re-check all authority while the relevant rows are locked.
+    if not can_relevar_responsable_unidad(locked_user, locked_unit):
+        raise PermissionDenied("No tiene permisos para relevar al responsable de esta unidad")
+    if current is None or incoming is None or incoming.rol == RolAdultoUnidad.RESPONSABLE:
+        raise ResponsableRelevoConflict("El contexto de responsables cambio; vuelva a cargar la unidad.")
+    if responsable_actual_id is not None and current.adulto_id != responsable_actual_id:
+        raise ResponsableRelevoConflict("El responsable vigente cambio; confirme nuevamente el relevo.")
+    if not confirmar:
+        raise ResponsableRelevoConflict("El relevo requiere confirmacion explicita.")
+    if locked_unit.estado != "ACTIVA":
+        raise ValidationError({"unidad": "Solo se puede relevar una unidad activa."})
+    current.rol = RolAdultoUnidad.ASISTENTE
+    current.full_clean()
+    current._history_user = locked_user
+    current.save()
+    incoming.rol = RolAdultoUnidad.RESPONSABLE
+    incoming.full_clean()
+    incoming._history_user = locked_user
+    incoming.save()
+    return incoming, current

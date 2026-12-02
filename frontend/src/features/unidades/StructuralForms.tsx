@@ -28,6 +28,7 @@ import { DropzoneFileInput } from "../forms/DropzoneFileInput";
 import { FormSelect } from "../forms/FormSelect";
 import { UnsavedChangesDialog } from "../forms/UnsavedChangesDialog";
 import { BackLink } from "../ui/BackLink";
+import { ConfirmationDialog } from "../ui/ConfirmationDialog";
 import { useUnsavedChanges } from "../forms/useUnsavedChanges";
 import { allowDirtyNavigation } from "../forms/useDirtyNavigationGuard";
 import { PaginatedOptionPicker } from "./PaginatedOptionPicker";
@@ -47,6 +48,7 @@ import {
 import {
   useAdultoRolCommand,
   useAdultoRolQuery,
+  useAdultoRolesQuery,
   useMiembroCommand,
   useMiembroQuery,
   useOptionQuery,
@@ -55,6 +57,7 @@ import {
   useSubgrupoQuery,
   useUnidadCommand,
   useUnidadBrandingCommand,
+  useResponsableRelevoCommand,
 } from "./useStructuralQueries";
 import { useUnidadDetailQuery } from "./useUnidadesQuery";
 import styles from "./StructuralForms.module.css";
@@ -642,6 +645,7 @@ export function AdultoRolFormPage() {
   const editing = id > 0;
   const detail = useAdultoRolQuery(id);
   const command = useAdultoRolCommand();
+  const relevo = useResponsableRelevoCommand();
   const navigate = useNavigate();
   const form = useForm<AdultoUnidadFormValues>({
     resolver: zodResolver(adultoUnidadSchema),
@@ -652,6 +656,13 @@ export function AdultoRolFormPage() {
     unidad_id: editing ? detail.data?.data.unidad : asId(unidadId),
   });
   const adult = useWatch({ control: form.control, name: "adulto" });
+  const unitRoles = useAdultoRolesQuery({
+    unidad_id: editing ? detail.data?.data.unidad : asId(unidadId),
+  });
+  const [confirmingHandoff, setConfirmingHandoff] = useState(false);
+  const currentResponsible = (unitRoles.data?.data ?? []).find(
+    (assignment) => assignment.rol === "RESPONSABLE",
+  );
   useEffect(() => {
     const assignment = detail.data?.data;
     if (assignment)
@@ -680,6 +691,15 @@ export function AdultoRolFormPage() {
         className="domain-form"
         noValidate
         onSubmit={form.handleSubmit(async (values) => {
+          if (
+            editing &&
+            values.rol === "RESPONSABLE" &&
+            currentResponsible &&
+            currentResponsible.adulto !== values.adulto
+          ) {
+            setConfirmingHandoff(true);
+            return;
+          }
           try {
             const response = (await command.mutateAsync({
               id: editing ? id : undefined,
@@ -737,8 +757,33 @@ export function AdultoRolFormPage() {
             error={form.formState.errors.rol?.message}
           />
         </div>
-        <FormActions isSubmitting={command.isPending} submitLabel="Guardar" />
+        <FormActions isSubmitting={command.isPending || relevo.isPending} submitLabel="Guardar" />
       </form>
+      <ConfirmationDialog
+        open={confirmingHandoff}
+        title="Cambiar responsable de la unidad"
+        confirmLabel="Confirmar cambio"
+        pendingLabel="Cambiando…"
+        isPending={relevo.isPending}
+        onCancel={() => setConfirmingHandoff(false)}
+        onConfirm={() => {
+          if (!currentResponsible) return;
+          relevo.mutate({
+            unidadId: detail.data?.data.unidad ?? asId(unidadId),
+            nuevoResponsableAdultoId: detail.data?.data.adulto ?? adult,
+            responsableActualAdultoId: currentResponsible.adulto,
+          }, {
+            onSuccess: (response) => {
+              toast.success("Responsable de unidad relevado.");
+              allowDirtyNavigation();
+              navigate(`/app/unidades/${response.data.unidad}`);
+            },
+            onError: (error) => server.handle(error),
+          });
+        }}
+      >
+        <p>{detail.data?.data.adulto_persona_nombre ?? "Esta persona"} será responsable. {currentResponsible?.adulto_persona_nombre ?? "El responsable actual"} pasará a Asistente.</p>
+      </ConfirmationDialog>
     </Page>
   );
 }

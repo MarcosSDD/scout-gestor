@@ -6,14 +6,23 @@ import { vi } from "vitest";
 import { renderWithQueryClient } from "../../test/renderWithQueryClient";
 import { AdultoEdicionPage } from "./AdultoEdicionPage";
 import { useAdultoEdicionQuery } from "./usePersonasQueries";
-import { useAdultoAsignacionOpcionesQuery } from "../unidades/useStructuralQueries";
+import {
+  useAdultoAsignacionOpcionesQuery,
+  useAdultoRolesQuery,
+  useResponsableRelevoCommand,
+} from "../unidades/useStructuralQueries";
 
 const mutation = vi.hoisted(() => ({ mutateAsync: vi.fn(), isPending: false }));
+const relevo = vi.hoisted(() => ({ mutate: vi.fn(), isPending: false }));
 
 vi.mock("../../api/errors", () => ({ toApiError: (error: unknown) => error }));
 vi.mock("./usePersonasQueries", () => ({ useAdultoEdicionQuery: vi.fn() }));
 vi.mock("./usePersonasMutations", () => ({ useAdultoEdicionMutation: vi.fn(() => mutation) }));
-vi.mock("../unidades/useStructuralQueries", () => ({ useAdultoAsignacionOpcionesQuery: vi.fn() }));
+vi.mock("../unidades/useStructuralQueries", () => ({
+  useAdultoAsignacionOpcionesQuery: vi.fn(),
+  useAdultoRolesQuery: vi.fn(),
+  useResponsableRelevoCommand: vi.fn(() => relevo),
+}));
 
 const edition = {
   isLoading: false,
@@ -72,6 +81,8 @@ describe("AdultoEdicionPage", () => {
     mutation.isPending = false;
     vi.mocked(useAdultoEdicionQuery).mockReturnValue(edition as never);
     vi.mocked(useAdultoAsignacionOpcionesQuery).mockReturnValue(destinations as never);
+    vi.mocked(useAdultoRolesQuery).mockReturnValue({ data: { data: [] } } as never);
+    vi.mocked(useResponsableRelevoCommand).mockReturnValue(relevo as never);
   });
 
   it("muestra únicamente los campos permitidos y consulta destinos solo con capacidad", () => {

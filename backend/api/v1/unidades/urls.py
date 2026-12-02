@@ -3,6 +3,7 @@ from django.urls import path
 from api.v1.unidades.views import (
     AdultoUnidadRolListCreateView,
     AdultoUnidadRolRetrieveUpdateView,
+    ResponsableRelevoView,
     SubgrupoListCreateView,
     SubgrupoMiembroListCreateView,
     SubgrupoMiembroRetrieveUpdateView,
@@ -33,6 +34,7 @@ urlpatterns = [
         AdultoUnidadRolRetrieveUpdateView.as_view(),
         name="unidades-adultos-roles-detail",
     ),
+    path("<int:pk>/responsable/relevo/", ResponsableRelevoView.as_view(), name="unidades-responsable-relevo"),
     path("subgrupos/", SubgrupoListCreateView.as_view(), name="subgrupos-list"),
     path("subgrupos/<int:pk>/", SubgrupoRetrieveUpdateView.as_view(), name="subgrupos-detail"),
     path("subgrupos-miembros/", SubgrupoMiembroListCreateView.as_view(), name="subgrupos-miembros-list"),

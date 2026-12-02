@@ -55,6 +55,16 @@ def get_editable_unidad_ids(user):
     )
 
 
+def can_relevar_responsable_unidad(user, unidad: Unidad) -> bool:
+    """Whether the actor may explicitly hand off this unit's responsibility."""
+    if is_full_access(user) or can_manage_group_data(user, unidad.grupo_id):
+        return True
+    return get_unidad_roles(user).filter(
+        unidad_id=unidad.pk,
+        rol=RolAdultoUnidad.RESPONSABLE,
+    ).exists()
+
+
 def can_create_beneficiario_alta(user, unidad: Unidad, *, eligible_unit_ids=None) -> bool:
     """Creation authority for the composed beneficiary/guardian alta.
 

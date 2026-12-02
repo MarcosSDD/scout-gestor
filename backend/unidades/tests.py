@@ -11,7 +11,7 @@ from organizacion.models import GrupoScout, TipoGrupo
 from personas.models import Adulto, Persona, RolAdulto, SexoPersona
 from unidades.models import AdultoUnidadRol, RolAdultoUnidad, Unidad
 from api.v1.personas.services import create_adulto_con_asignacion
-from unidades.services import update_adulto_unidad_rol
+from unidades.services import ResponsableRelevoConflict, relevar_responsable_unidad, update_adulto_unidad_rol
 
 
 class AdultoUnidadRolTests(TestCase):
@@ -69,6 +69,40 @@ class AdultoUnidadRolTests(TestCase):
         AdultoUnidadRol.objects.create(unidad=self.unidad, adulto=adulto_1, rol=RolAdultoUnidad.RESPONSABLE)
         with self.assertRaises(IntegrityError):
             AdultoUnidadRol.objects.create(unidad=self.unidad, adulto=adulto_2, rol=RolAdultoUnidad.RESPONSABLE)
+
+    def test_relevo_atomico_promueve_y_deja_saliente_como_asistente(self):
+        actor = get_user_model().objects.create_user(username="staff", is_staff=True)
+        saliente = self._crear_adulto("44444444-4", SexoPersona.MASCULINO)
+        entrante = self._crear_adulto("55555555-5", SexoPersona.MASCULINO)
+        AdultoUnidadRol.objects.create(unidad=self.unidad, adulto=saliente, rol=RolAdultoUnidad.RESPONSABLE)
+        AdultoUnidadRol.objects.create(unidad=self.unidad, adulto=entrante, rol=RolAdultoUnidad.ASISTENTE)
+
+        relevar_responsable_unidad(
+            user=actor, unidad=self.unidad, nuevo_adulto=entrante,
+            responsable_actual_id=saliente.pk, confirmar=True,
+        )
+        self.assertEqual(
+            AdultoUnidadRol.objects.get(unidad=self.unidad, adulto=saliente).rol,
+            RolAdultoUnidad.ASISTENTE,
+        )
+        self.assertEqual(
+            AdultoUnidadRol.objects.get(unidad=self.unidad, adulto=entrante).rol,
+            RolAdultoUnidad.RESPONSABLE,
+        )
+
+    def test_relevo_exige_confirmacion_y_contexto_vigente(self):
+        actor = get_user_model().objects.create_user(username="staff", is_staff=True)
+        saliente = self._crear_adulto("66666666-6", SexoPersona.MASCULINO)
+        entrante = self._crear_adulto("77777777-7", SexoPersona.MASCULINO)
+        AdultoUnidadRol.objects.create(unidad=self.unidad, adulto=saliente, rol=RolAdultoUnidad.RESPONSABLE)
+        AdultoUnidadRol.objects.create(unidad=self.unidad, adulto=entrante, rol=RolAdultoUnidad.ASISTENTE)
+        with self.assertRaises(ResponsableRelevoConflict):
+            relevar_responsable_unidad(user=actor, unidad=self.unidad, nuevo_adulto=entrante, confirmar=False)
+        with self.assertRaises(ResponsableRelevoConflict):
+            relevar_responsable_unidad(
+                user=actor, unidad=self.unidad, nuevo_adulto=entrante,
+                responsable_actual_id=999999, confirmar=True,
+            )
 
 
 class ConcurrentResponsibleAssignmentTests(TransactionTestCase):

@@ -61,6 +61,7 @@ from api.v1.access import (
     can_view_operational_persona_pii,
     can_edit_progresion,
     can_manage_group_data,
+    can_relevar_responsable_unidad,
     get_editable_unidad_ids,
     get_responsable_grupo_ids,
     is_full_access,
@@ -113,6 +114,7 @@ from personas.models import (
     RegistroProgresionScout,
 )
 from unidades.models import AdultoUnidadRol, EstadoUnidad, RolAdultoUnidad
+from unidades.services import ResponsableRelevoConflict
 
 
 class AltaConflict(APIException):
@@ -572,13 +574,19 @@ class AdultoEdicionView(_FileWriteThrottleMixin, GenericAPIView):
             data["adulto"]["rol_principal"] = adulto.rol_principal
 
         catalogos = {}
-        if permissions["can_manage_adult_assignments"]:
+        assignment_manager = permissions["can_manage_adult_assignments"]
+        assignments = adulto.asignaciones_unidad.filter(
+            unidad__estado=EstadoUnidad.ACTIVA,
+        ).select_related("unidad").order_by("pk")
+        handoff_unit_ids = [
+            assignment.unidad_id
+            for assignment in assignments
+            if can_relevar_responsable_unidad(request.user, assignment.unidad)
+        ]
+        if assignment_manager or handoff_unit_ids:
             from api.v1.access import is_full_access
             from unidades.models import AdultoUnidadRol, RolAdultoUnidad
-            assignments = adulto.asignaciones_unidad.filter(
-                unidad__estado=EstadoUnidad.ACTIVA,
-            ).select_related("unidad").order_by("pk")
-            if not is_full_access(request.user):
+            if assignment_manager and not is_full_access(request.user):
                 responsible_group_ids = set(get_responsable_grupo_ids(request.user))
                 editable_unit_ids = set(get_editable_unidad_ids(request.user))
                 assignments = [
@@ -586,6 +594,8 @@ class AdultoEdicionView(_FileWriteThrottleMixin, GenericAPIView):
                     if assignment.unidad.grupo_id in responsible_group_ids
                     or assignment.unidad_id in editable_unit_ids
                 ]
+            elif not assignment_manager:
+                assignments = [assignment for assignment in assignments if assignment.unidad_id in handoff_unit_ids]
             data["asignaciones"] = [
                 {
                     "id": assignment.pk,
@@ -614,8 +624,8 @@ class AdultoEdicionView(_FileWriteThrottleMixin, GenericAPIView):
                 "can_replace_photo": can_photo,
                 "can_replace_portada": can_portada,
                 "can_edit_role": role_allowed,
-                "can_manage_adult_assignments": permissions["can_manage_adult_assignments"],
-            }, "catalogos": catalogos},
+                "can_manage_adult_assignments": assignment_manager,
+            }, "catalogos": catalogos, "responsable_relevo_unidad_ids": handoff_unit_ids},
         )
 
     def patch(self, request, pk):
@@ -626,7 +636,7 @@ class AdultoEdicionView(_FileWriteThrottleMixin, GenericAPIView):
         # normalize that representation before strict serializer validation.
         if request.content_type and request.content_type.startswith("multipart/"):
             data = {}
-            for field in ("persona", "adulto", "asignacion", "asignaciones"):
+            for field in ("persona", "adulto", "asignacion", "asignaciones", "relevo"):
                 raw = request.data.get(field)
                 if raw is None:
                     continue
@@ -650,6 +660,10 @@ class AdultoEdicionView(_FileWriteThrottleMixin, GenericAPIView):
         )
         try:
             updated = edit_adulto_compuesto(user=request.user, adulto=adulto, data=serializer.validated_data)
+        except ResponsableRelevoConflict as exc:
+            conflict = APIException(str(exc), code="conflict")
+            conflict.status_code = status.HTTP_409_CONFLICT
+            raise conflict from exc
         except DjangoPermissionDenied as exc:
             raise PermissionDenied(str(exc)) from exc
         except DjangoValidationError as exc:

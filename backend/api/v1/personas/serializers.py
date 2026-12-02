@@ -718,6 +718,20 @@ class AdultoEdicionAdultoSerializer(serializers.Serializer):
         return super().to_internal_value(data)
 
 
+class AdultoEdicionRelevoSerializer(serializers.Serializer):
+    """Handoff context when editing the incoming adult's profile."""
+
+    unidad = serializers.PrimaryKeyRelatedField(queryset=Unidad.objects.all())
+    responsable_actual_adulto_id = serializers.IntegerField(min_value=1, required=False)
+    confirmar = serializers.BooleanField(default=False)
+
+    def to_internal_value(self, data):
+        unknown = set(data) - {"unidad", "responsable_actual_adulto_id", "confirmar"}
+        if unknown:
+            raise serializers.ValidationError({field: "Este campo no puede modificarse por este endpoint" for field in sorted(unknown)})
+        return super().to_internal_value(data)
+
+
 class AdultoEdicionSerializer(serializers.Serializer):
     """Strict contract for the single atomic adult profile edit."""
 
@@ -725,9 +739,10 @@ class AdultoEdicionSerializer(serializers.Serializer):
     adulto = AdultoEdicionAdultoSerializer(required=False)
     asignacion = AdultoEdicionAsignacionSerializer(required=False, allow_null=True)
     asignaciones = AdultoEdicionAsignacionExistenteSerializer(many=True, required=False)
+    relevo = AdultoEdicionRelevoSerializer(required=False)
 
     def to_internal_value(self, data):
-        unknown = set(data) - {"persona", "adulto", "asignacion", "asignaciones"}
+        unknown = set(data) - {"persona", "adulto", "asignacion", "asignaciones", "relevo"}
         if unknown:
             raise serializers.ValidationError({field: "Este campo no puede modificarse por este endpoint" for field in sorted(unknown)})
         return super().to_internal_value(data)

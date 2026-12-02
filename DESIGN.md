@@ -606,6 +606,30 @@ Referencia actual: diálogo de cambios sin guardar de máximo 32rem, radio 20 px
 
 Propuesta: diálogos con título accesible, foco inicial apropiado, foco contenido y restauración al cerrar. Escape cuando sea seguro; cancelación clara y acción destructiva explícita. Usar top layer nativo cuando corresponda, no escalar arbitrariamente z-index.
 
+**Implementación actual para confirmaciones:** usar `frontend/src/features/ui/ConfirmationDialog.tsx` en vez de crear overlays, `z-index` o diálogos locales. Renderiza un `<dialog>` nativo mediante portal a `document.body`, por lo que cubre shell, header y sidebar usando la top layer del navegador. Está destinado a acciones consecuentes y reversibles solo mediante una nueva operación, como el relevo de responsable.
+
+```tsx
+<ConfirmationDialog
+  open={isOpen}
+  title="Cambiar responsable de la unidad"
+  confirmLabel="Confirmar cambio"
+  pendingLabel="Cambiando…"
+  isPending={mutation.isPending}
+  onCancel={() => setIsOpen(false)}
+  onConfirm={submitChange}
+>
+  <p>Explicar con claridad qué cambiará y sus consecuencias.</p>
+</ConfirmationDialog>
+```
+
+Reglas de uso:
+
+- Abrirlo solo después de que el backend o el estado local haya determinado el contexto autorizado; el diálogo no sustituye la autorización del servidor.
+- Entregar siempre un título, descripción concreta, acción de cancelación y etiquetas que describan la consecuencia.
+- Reflejar el estado pendiente mediante `isPending`, bloquear ambas acciones mientras se guarda y cerrar solo ante cancelación o éxito.
+- No usarlo para errores informativos, carga, formularios completos ni para navegar: usar los estados y componentes específicos de cada caso.
+- Mantener Escape y clic sobre backdrop como cancelación únicamente cuando la operación todavía no está pendiente.
+
 Alertas: icono + título/mensaje; `role="alert"` para errores urgentes y `role="status"` para actualizaciones no urgentes. Carga: skeleton fiel al espacio del contenido o indicador acompañado de texto; respetar movimiento reducido y no anunciar cada bloque decorativo.
 
 ## 9. Modo oscuro — especificación propuesta, no implementada

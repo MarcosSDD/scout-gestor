@@ -24,6 +24,7 @@ import {
   getSubgrupos,
   getUnidadOptions,
   patchAdultoUnidadRol,
+  relevarResponsableUnidad,
   patchSubgrupo,
   patchUnidad,
   reassignSubgrupoMiembro,
@@ -259,6 +260,27 @@ export function useAdultoRolCommand() {
       values: { unidad: number; adulto: number; rol: string };
     }) =>
       id ? patchAdultoUnidadRol(id, values.rol) : createAdultoUnidadRol(values),
+    onSuccess: () => invalidate(client),
+  });
+}
+export function useResponsableRelevoCommand() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      unidadId,
+      nuevoResponsableAdultoId,
+      responsableActualAdultoId,
+    }: {
+      unidadId: number;
+      nuevoResponsableAdultoId: number;
+      responsableActualAdultoId?: number;
+    }) => relevarResponsableUnidad(unidadId, {
+      nuevo_responsable_adulto_id: nuevoResponsableAdultoId,
+      ...(responsableActualAdultoId
+        ? { responsable_actual_adulto_id: responsableActualAdultoId }
+        : {}),
+      confirmar: true,
+    }),
     onSuccess: () => invalidate(client),
   });
 }

@@ -1057,6 +1057,7 @@ def edit_adulto_compuesto(*, user, adulto: Adulto, data: dict) -> Adulto:
         persona_data["portada"] = None
     assignment_data = data.get("asignacion")
     existing_assignment_data = data.get("asignaciones", [])
+    handoff_data = data.get("relevo")
     if "nombre_social" in persona_data and target.rol_principal not in {"DIRIGENTE", "GUIADORA"}:
         raise PermissionDenied("El nombre social no puede modificarse para este perfil")
     identity_fields = {"rut", "nombres", "nombre_social", "apellidos", "fecha_nacimiento", "sexo"}
@@ -1197,6 +1198,20 @@ def edit_adulto_compuesto(*, user, adulto: Adulto, data: dict) -> Adulto:
                 touched_groups.add(assignment.unidad.grupo_id)
             for group_id in touched_groups:
                 GrupoScout.objects.get(pk=group_id).recalcular_minimo_miembros()
+
+        if handoff_data:
+            # Keep the canonical command in unidades: structural forms and
+            # this composed editor therefore share locks, authorization and
+            # the optimistic confirmation contract.
+            from unidades.services import relevar_responsable_unidad
+
+            relevar_responsable_unidad(
+                user=locked_user,
+                unidad=handoff_data["unidad"],
+                nuevo_adulto=target,
+                responsable_actual_id=handoff_data.get("responsable_actual_adulto_id"),
+                confirmar=handoff_data["confirmar"],
+            )
 
         new_name = new_file.name if new_file else None
         new_portada_name = new_portada.name if new_portada else None

@@ -278,6 +278,21 @@ export async function patchAdultoUnidadRol(id: number, rol: string) {
   );
   return data;
 }
+export async function relevarResponsableUnidad(
+  unidadId: number,
+  payload: {
+    nuevo_responsable_adulto_id: number;
+    responsable_actual_adulto_id?: number;
+    confirmar: boolean;
+  },
+) {
+  const { data } = await httpClient.post<ApiSuccess<{
+    unidad: number;
+    responsable: AdultoUnidadRol;
+    saliente: AdultoUnidadRol;
+  }>>(`/unidades/${unidadId}/responsable/relevo/`, payload);
+  return data;
+}
 async function options<T extends Opcion>(
   path: string,
   params: OptionParams,

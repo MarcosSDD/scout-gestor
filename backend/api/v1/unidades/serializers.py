@@ -160,6 +160,24 @@ class AdultoUnidadRolWriteSerializer(ModelValidationMixin, serializers.ModelSeri
         return instance
 
 
+class ResponsableRelevoSerializer(serializers.Serializer):
+    """Explicit optimistic-concurrency contract for a unit handoff."""
+
+    nuevo_responsable_adulto_id = serializers.IntegerField(min_value=1)
+    responsable_actual_adulto_id = serializers.IntegerField(min_value=1, required=False)
+    confirmar = serializers.BooleanField(default=False)
+
+    def to_internal_value(self, data):
+        unknown = set(data) - {
+            "nuevo_responsable_adulto_id", "responsable_actual_adulto_id", "confirmar"
+        }
+        if unknown:
+            raise serializers.ValidationError({
+                field: "Este campo no puede modificarse por este endpoint" for field in sorted(unknown)
+            })
+        return super().to_internal_value(data)
+
+
 class SubgrupoListSerializer(serializers.ModelSerializer):
     unidad_nombre = serializers.CharField(source="unidad.nombre", read_only=True)
 
