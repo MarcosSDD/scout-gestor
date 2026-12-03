@@ -4,7 +4,7 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { getGrupo, getGrupoEstructura } from "../../api/gruposApi";
 import { renderWithQueryClient } from "../../test/renderWithQueryClient";
 import { GrupoDetailPage } from "./GrupoDetailPage";
-import { AuthContext } from "../auth/AuthContext";
+import { AuthContext } from "../auth/session/AuthContext";
 
 const auth = {
   status: "authenticated" as const,

@@ -6,17 +6,17 @@ import { toast } from "react-toastify";
 
 import { toApiError } from "../../api/errors";
 import type { RolUnidad } from "../../api/unidadesApi";
-import { applyDrfErrors } from "../forms/applyDrfErrors";
-import { FormActions } from "../forms/FormActions";
-import { FormErrorSummary } from "../forms/FormErrorSummary";
-import { FormSelect } from "../forms/FormSelect";
-import { allowDirtyNavigation } from "../forms/useDirtyNavigationGuard";
-import { useUnsavedChanges } from "../forms/useUnsavedChanges";
+import { applyDrfErrors } from "../../shared/forms/applyDrfErrors";
+import { FormActions } from "../../shared/forms/FormActions";
+import { FormErrorSummary } from "../../shared/forms/FormErrorSummary";
+import { FormSelect } from "../../shared/forms/FormSelect";
+import { allowDirtyNavigation } from "../../shared/forms/useDirtyNavigationGuard";
+import { useUnsavedChanges } from "../../shared/forms/useUnsavedChanges";
 import {
   useAdultoAsignacionOpcionesQuery,
   useAdultoRolCommand,
 } from "../unidades/useStructuralQueries";
-import { BackLink } from "../ui/BackLink";
+import { BackLink } from "../../shared/ui/BackLink";
 import {
   asignacionAdultoSchema,
   type AsignacionAdultoFormValues,

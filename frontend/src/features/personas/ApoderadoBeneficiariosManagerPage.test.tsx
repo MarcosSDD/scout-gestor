@@ -19,7 +19,7 @@ const mutation = vi.hoisted(() => ({
 }));
 
 vi.mock("../../api/errors", () => ({ toApiError: (error: unknown) => error }));
-vi.mock("../forms/AsyncOptionSelect", () => ({
+vi.mock("../../shared/forms/AsyncOptionSelect", () => ({
   AsyncOptionSelect: ({
     label,
     onChange,

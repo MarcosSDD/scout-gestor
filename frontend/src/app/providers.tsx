@@ -4,7 +4,7 @@ import { ToastContainer } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
 
 import "../api/authInterceptor";
-import { AuthProvider } from "../features/auth/AuthProvider";
+import { AuthProvider } from "../features/auth/session/AuthProvider";
 import { queryClient } from "./queryClient";
 
 export function AppProviders({ children }: PropsWithChildren) {

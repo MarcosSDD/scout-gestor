@@ -3,9 +3,9 @@ import { Link, useParams } from "react-router-dom";
 import type { GrupoEstructuraUnidad } from "../../api/gruposApi";
 import { GrupoStateCard } from "./GrupoStateCard";
 import { useGrupoEstructuraQuery, useGrupoQuery } from "./useGruposQueries";
-import { useAuth } from "../auth/useAuth";
-import { isAdminUser, isGrupoResponsable } from "../auth/rbac";
-import { BackLink } from "../ui/BackLink";
+import { useAuth } from "../auth/hooks/useAuth";
+import { isAdminUser, isGrupoResponsable } from "../auth/guards/rbac";
+import { BackLink } from "../../shared/ui/BackLink";
 
 export function GrupoDetailPage() {
   const { user } = useAuth();

@@ -2,7 +2,7 @@ import userEvent from "@testing-library/user-event";
 import { screen, waitFor } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { vi } from "vitest";
-import { AuthContext } from "../auth/AuthContext";
+import { AuthContext } from "../auth/session/AuthContext";
 import { renderWithQueryClient } from "../../test/renderWithQueryClient";
 import {
   applyAltaServerErrors,

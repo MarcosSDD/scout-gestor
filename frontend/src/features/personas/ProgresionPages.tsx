@@ -4,16 +4,16 @@ import { useForm, useWatch } from "react-hook-form";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { toast } from "react-toastify";
 import { toApiError } from "../../api/errors";
-import { BackLink } from "../ui/BackLink";
-import { FormActions } from "../forms/FormActions";
-import { applyDrfErrors } from "../forms/applyDrfErrors";
-import { FormCheckboxGroup } from "../forms/FormCheckboxGroup";
-import { FormErrorSummary } from "../forms/FormErrorSummary";
-import { FormField } from "../forms/FormField";
-import { FormSelect } from "../forms/FormSelect";
-import { FormTextarea } from "../forms/FormTextarea";
-import { useUnsavedChanges } from "../forms/useUnsavedChanges";
-import { allowDirtyNavigation } from "../forms/useDirtyNavigationGuard";
+import { BackLink } from "../../shared/ui/BackLink";
+import { FormActions } from "../../shared/forms/FormActions";
+import { applyDrfErrors } from "../../shared/forms/applyDrfErrors";
+import { FormCheckboxGroup } from "../../shared/forms/FormCheckboxGroup";
+import { FormErrorSummary } from "../../shared/forms/FormErrorSummary";
+import { FormField } from "../../shared/forms/FormField";
+import { FormSelect } from "../../shared/forms/FormSelect";
+import { FormTextarea } from "../../shared/forms/FormTextarea";
+import { useUnsavedChanges } from "../../shared/forms/useUnsavedChanges";
+import { allowDirtyNavigation } from "../../shared/forms/useDirtyNavigationGuard";
 import { progresionSchema, type ProgresionFormValues } from "./personasSchemas";
 import {
   useAreasDesarrolloQuery,

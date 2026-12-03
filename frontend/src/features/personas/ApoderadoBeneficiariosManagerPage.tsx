@@ -6,11 +6,11 @@ import { toast } from "react-toastify";
 import { FiLink, FiUserCheck, FiUserPlus } from "react-icons/fi";
 import type { ApoderadoBeneficiarioListItem } from "../../api/personasApi";
 import { toApiError } from "../../api/errors";
-import { AsyncOptionSelect } from "../forms/AsyncOptionSelect";
-import { FormActions } from "../forms/FormActions";
-import { FormField } from "../forms/FormField";
-import { FormSelect } from "../forms/FormSelect";
-import { DetailState } from "../details/DetailState";
+import { AsyncOptionSelect } from "../../shared/forms/AsyncOptionSelect";
+import { FormActions } from "../../shared/forms/FormActions";
+import { FormField } from "../../shared/forms/FormField";
+import { FormSelect } from "../../shared/forms/FormSelect";
+import { DetailState } from "../../shared/details/DetailState";
 import { ApoderadoBeneficiariosList } from "./ApoderadoBeneficiariosList";
 import { Page, AccordionSection } from "./ApoderadoAltaPage";
 import {
@@ -27,8 +27,8 @@ import {
   beneficiarioExistenteAltaSchema,
   type BeneficiarioExistenteAltaFormValues,
 } from "./personasSchemas";
-import { useUnsavedChanges } from "../forms/useUnsavedChanges";
-import { allowDirtyNavigation } from "../forms/useDirtyNavigationGuard";
+import { useUnsavedChanges } from "../../shared/forms/useUnsavedChanges";
+import { allowDirtyNavigation } from "../../shared/forms/useDirtyNavigationGuard";
 import styles from "./ApoderadoAltaPage.module.css";
 
 const relationOptions = [

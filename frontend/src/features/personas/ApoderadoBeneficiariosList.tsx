@@ -3,8 +3,8 @@ import { Link } from "react-router-dom";
 import { FiCalendar, FiCheckCircle, FiGrid, FiGitBranch, FiUserCheck, FiUsers } from "react-icons/fi";
 
 import type { ApoderadoBeneficiarioListItem } from "../../api/personasApi";
-import { DetailFields } from "../details/DetailFields";
-import { SectionHeader } from "../details/SectionHeader";
+import { DetailFields } from "../../shared/details/DetailFields";
+import { SectionHeader } from "../../shared/details/SectionHeader";
 import { useApoderadoBeneficiariosQuery } from "./usePersonasQueries";
 import styles from "./PersonaDetailPage.module.css";
 import managerStyles from "./ApoderadoAltaPage.module.css";

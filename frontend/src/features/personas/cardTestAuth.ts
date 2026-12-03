@@ -1,4 +1,4 @@
-import type { AuthContextValue } from "../auth/AuthContext";
+import type { AuthContextValue } from "../auth/session/AuthContext";
 
 export const cardAuth: AuthContextValue = {
   status: "authenticated",

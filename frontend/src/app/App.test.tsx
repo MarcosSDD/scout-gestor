@@ -4,7 +4,7 @@ import { MemoryRouter, Outlet } from 'react-router-dom'
 import App from './App'
 
 import { useHealthQuery } from '../features/health/useHealthQuery'
-import { AuthContext, type AuthContextValue } from '../features/auth/AuthContext'
+import { AuthContext, type AuthContextValue } from '../features/auth/session/AuthContext'
 import { renderWithQueryClient } from '../test/renderWithQueryClient'
 
 vi.mock('../features/health/useHealthQuery', () => ({

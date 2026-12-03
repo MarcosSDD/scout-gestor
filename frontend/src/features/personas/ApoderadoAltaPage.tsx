@@ -19,14 +19,14 @@ import { toApiError } from "../../api/errors";
 import {
   AsyncOptionSelect,
   type AsyncOption,
-} from "../forms/AsyncOptionSelect";
-import { FormActions } from "../forms/FormActions";
-import { FormErrorSummary } from "../forms/FormErrorSummary";
-import { FormField } from "../forms/FormField";
-import { FormSelect } from "../forms/FormSelect";
-import { useUnsavedChanges } from "../forms/useUnsavedChanges";
-import { allowDirtyNavigation } from "../forms/useDirtyNavigationGuard";
-import { BackLink } from "../ui/BackLink";
+} from "../../shared/forms/AsyncOptionSelect";
+import { FormActions } from "../../shared/forms/FormActions";
+import { FormErrorSummary } from "../../shared/forms/FormErrorSummary";
+import { FormField } from "../../shared/forms/FormField";
+import { FormSelect } from "../../shared/forms/FormSelect";
+import { useUnsavedChanges } from "../../shared/forms/useUnsavedChanges";
+import { allowDirtyNavigation } from "../../shared/forms/useDirtyNavigationGuard";
+import { BackLink } from "../../shared/ui/BackLink";
 import {
   apoderadoAltaSchema,
   type ApoderadoAltaFormValues,

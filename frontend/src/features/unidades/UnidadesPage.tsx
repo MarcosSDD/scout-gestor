@@ -3,12 +3,12 @@ import type { UnidadesQueryParams } from "../../api/unidadesApi";
 import {
   DataListPage,
   type ListFilter,
-} from "../data-list/DataListPage";
-import { useListSearchParams } from "../data-list/useListSearchParams";
+} from "../../shared/data-list/DataListPage";
+import { useListSearchParams } from "../../shared/data-list/useListSearchParams";
 import { useUnidadesQuery } from "./useUnidadesQuery";
-import { useAuth } from "../auth/useAuth";
-import { isAdminUser, isGrupoResponsable } from "../auth/rbac";
-import { CircularActionLink } from "../ui/CircularActionLink";
+import { useAuth } from "../auth/hooks/useAuth";
+import { isAdminUser, isGrupoResponsable } from "../auth/guards/rbac";
+import { CircularActionLink } from "../../shared/ui/CircularActionLink";
 import { UnidadBrandingCard } from "./UnidadBrandingCard";
 import styles from "./UnidadesPage.module.css";
 import { branchAppearances, getBranchAppearance } from "./branchAppearance";

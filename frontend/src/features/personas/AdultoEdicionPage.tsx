@@ -6,15 +6,15 @@ import { toast } from "react-toastify";
 
 import { toApiError } from "../../api/errors";
 import type { RolUnidad } from "../../api/unidadesApi";
-import { FormActions } from "../forms/FormActions";
-import { FormErrorSummary } from "../forms/FormErrorSummary";
-import { FormField } from "../forms/FormField";
-import { DropzoneFileInput } from "../forms/DropzoneFileInput";
-import { FormSelect } from "../forms/FormSelect";
-import { allowDirtyNavigation } from "../forms/useDirtyNavigationGuard";
-import { useUnsavedChanges } from "../forms/useUnsavedChanges";
-import { BackLink } from "../ui/BackLink";
-import { ConfirmationDialog } from "../ui/ConfirmationDialog";
+import { FormActions } from "../../shared/forms/FormActions";
+import { FormErrorSummary } from "../../shared/forms/FormErrorSummary";
+import { FormField } from "../../shared/forms/FormField";
+import { DropzoneFileInput } from "../../shared/forms/DropzoneFileInput";
+import { FormSelect } from "../../shared/forms/FormSelect";
+import { allowDirtyNavigation } from "../../shared/forms/useDirtyNavigationGuard";
+import { useUnsavedChanges } from "../../shared/forms/useUnsavedChanges";
+import { BackLink } from "../../shared/ui/BackLink";
+import { ConfirmationDialog } from "../../shared/ui/ConfirmationDialog";
 import styles from "./AdultoEdicionPage.module.css";
 import {
   adultoEdicionCompuestaSchema,

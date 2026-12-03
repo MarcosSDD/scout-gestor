@@ -3,7 +3,7 @@ import { MemoryRouter } from "react-router-dom";
 
 import { downloadPrivatePhoto, revokePrivateFile } from "../../api/privateFileApi";
 import type { PersonaCardMeta } from "../../api/personasApi";
-import { AuthContext } from "../auth/AuthContext";
+import { AuthContext } from "../auth/session/AuthContext";
 import { PersonaListCard } from "./PersonaListCard";
 import { cardAuth } from "./cardTestAuth";
 

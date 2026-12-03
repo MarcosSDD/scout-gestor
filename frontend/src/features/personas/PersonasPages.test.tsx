@@ -14,7 +14,7 @@ import {
 } from "../../api/personasApi";
 import { getRamas } from "../../api/catalogosApi";
 import { renderWithQueryClient as renderQuery } from "../../test/renderWithQueryClient";
-import { AuthContext } from "../auth/AuthContext";
+import { AuthContext } from "../auth/session/AuthContext";
 import {
   AdultoDetailPage,
   ApoderadoDetailPage,

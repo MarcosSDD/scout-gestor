@@ -26,7 +26,7 @@ vi.mock("./usePersonasQueries", () => ({
 vi.mock("./usePersonasMutations", () => ({
   useBeneficiarioExistenteAltaMutation: vi.fn(() => mutation),
 }));
-vi.mock("../forms/AsyncOptionSelect", () => ({
+vi.mock("../../shared/forms/AsyncOptionSelect", () => ({
   AsyncOptionSelect: ({
     label,
     value,

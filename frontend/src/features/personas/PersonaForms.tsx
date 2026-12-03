@@ -10,19 +10,19 @@ import {
 import { toast } from "react-toastify";
 import { FiEdit3, FiGitBranch, FiGrid, FiMapPin, FiUsers } from "react-icons/fi";
 import { toApiError } from "../../api/errors";
-import { BackLink } from "../ui/BackLink";
-import { DetailFields } from "../details/DetailFields";
-import { SectionHeader } from "../details/SectionHeader";
-import { FormActions } from "../forms/FormActions";
-import { applyDrfErrors } from "../forms/applyDrfErrors";
-import { FormErrorSummary } from "../forms/FormErrorSummary";
-import { FormField } from "../forms/FormField";
-import { DropzoneFileInput } from "../forms/DropzoneFileInput";
-import { FormSelect } from "../forms/FormSelect";
-import { AsyncOptionSelect } from "../forms/AsyncOptionSelect";
-import { useUnsavedChanges } from "../forms/useUnsavedChanges";
-import { allowDirtyNavigation } from "../forms/useDirtyNavigationGuard";
-import { useAuth } from "../auth/useAuth";
+import { BackLink } from "../../shared/ui/BackLink";
+import { DetailFields } from "../../shared/details/DetailFields";
+import { SectionHeader } from "../../shared/details/SectionHeader";
+import { FormActions } from "../../shared/forms/FormActions";
+import { applyDrfErrors } from "../../shared/forms/applyDrfErrors";
+import { FormErrorSummary } from "../../shared/forms/FormErrorSummary";
+import { FormField } from "../../shared/forms/FormField";
+import { DropzoneFileInput } from "../../shared/forms/DropzoneFileInput";
+import { FormSelect } from "../../shared/forms/FormSelect";
+import { AsyncOptionSelect } from "../../shared/forms/AsyncOptionSelect";
+import { useUnsavedChanges } from "../../shared/forms/useUnsavedChanges";
+import { allowDirtyNavigation } from "../../shared/forms/useDirtyNavigationGuard";
+import { useAuth } from "../auth/hooks/useAuth";
 import {
   asignacionSchema,
   beneficiarioEdicionSchema,

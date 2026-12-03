@@ -15,7 +15,7 @@ const mutation = vi.hoisted(() => ({
 vi.mock("../../api/errors", () => ({ toApiError: (error: unknown) => error }));
 vi.mock("./usePersonasQueries", () => ({ useApoderadoAltaBeneficiariosPageLoader: vi.fn(), useApoderadosBeneficiarioQuery: vi.fn(), useApoderadosPageLoader: vi.fn(), useBeneficiarioDetailQuery: vi.fn() }));
 vi.mock("./usePersonasMutations", () => ({ useApoderadoAltaMutation: vi.fn(() => mutation), useApoderadoBeneficiarioMutation: vi.fn(() => ({ mutateAsync: vi.fn(), isPending: false })), useBajaApoderadoBeneficiarioMutation: vi.fn(() => ({ mutateAsync: vi.fn(), isPending: false })) }));
-vi.mock("../forms/AsyncOptionSelect", () => ({
+vi.mock("../../shared/forms/AsyncOptionSelect", () => ({
   AsyncOptionSelect: ({ label, onChange, error }: {
     label: string;
     onChange: (id: number, option: { value: number; label: string }) => void;

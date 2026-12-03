@@ -20,19 +20,19 @@ import {
 import { toast } from "react-toastify";
 import { getRamas } from "../../api/catalogosApi";
 import { toApiError } from "../../api/errors";
-import { applyDrfErrors } from "../forms/applyDrfErrors";
-import { FormActions } from "../forms/FormActions";
-import { FormErrorSummary } from "../forms/FormErrorSummary";
-import { FormField } from "../forms/FormField";
-import { DropzoneFileInput } from "../forms/DropzoneFileInput";
-import { FormSelect } from "../forms/FormSelect";
-import { UnsavedChangesDialog } from "../forms/UnsavedChangesDialog";
-import { BackLink } from "../ui/BackLink";
-import { ConfirmationDialog } from "../ui/ConfirmationDialog";
-import { useUnsavedChanges } from "../forms/useUnsavedChanges";
-import { allowDirtyNavigation } from "../forms/useDirtyNavigationGuard";
+import { applyDrfErrors } from "../../shared/forms/applyDrfErrors";
+import { FormActions } from "../../shared/forms/FormActions";
+import { FormErrorSummary } from "../../shared/forms/FormErrorSummary";
+import { FormField } from "../../shared/forms/FormField";
+import { DropzoneFileInput } from "../../shared/forms/DropzoneFileInput";
+import { FormSelect } from "../../shared/forms/FormSelect";
+import { UnsavedChangesDialog } from "../../shared/forms/UnsavedChangesDialog";
+import { BackLink } from "../../shared/ui/BackLink";
+import { ConfirmationDialog } from "../../shared/ui/ConfirmationDialog";
+import { useUnsavedChanges } from "../../shared/forms/useUnsavedChanges";
+import { allowDirtyNavigation } from "../../shared/forms/useDirtyNavigationGuard";
 import { PaginatedOptionPicker } from "./PaginatedOptionPicker";
-import { AsyncOptionSelect } from "../forms/AsyncOptionSelect";
+import { AsyncOptionSelect } from "../../shared/forms/AsyncOptionSelect";
 import {
   adultoUnidadSchema,
   miembroSchema,

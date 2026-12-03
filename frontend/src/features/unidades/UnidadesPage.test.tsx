@@ -4,7 +4,7 @@ import { MemoryRouter } from "react-router-dom";
 import { getUnidades } from "../../api/unidadesApi";
 import { renderWithQueryClient } from "../../test/renderWithQueryClient";
 import { UnidadesPage } from "./UnidadesPage";
-import { AuthContext } from "../auth/AuthContext";
+import { AuthContext } from "../auth/session/AuthContext";
 
 vi.mock("../../api/unidadesApi", () => ({ getUnidades: vi.fn() }));
 

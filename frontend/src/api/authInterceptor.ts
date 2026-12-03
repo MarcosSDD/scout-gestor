@@ -1,7 +1,7 @@
 import axios, { type InternalAxiosRequestConfig } from 'axios'
 
-import { clearAuthSession, getStoredRefreshToken, setAuthTokens } from '../features/auth/authSession'
-import { notifySessionExpired } from '../features/auth/sessionEvents'
+import { clearAuthSession, getStoredRefreshToken, setAuthTokens } from '../features/auth/session/authSession'
+import { notifySessionExpired } from '../features/auth/session/sessionEvents'
 import type { RefreshTokenData, RefreshTokenResponse } from '../features/auth/authTypes'
 import { httpClient } from './httpClient'
 

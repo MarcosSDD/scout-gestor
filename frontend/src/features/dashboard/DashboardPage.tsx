@@ -1,7 +1,7 @@
 import { useContext, useMemo, useState } from "react";
 
 import type { ApiError } from "../../api/types";
-import { AuthContext } from "../auth/AuthContext";
+import { AuthContext } from "../auth/session/AuthContext";
 import { BirthdayAlerts } from "./BirthdayAlerts";
 import { DashboardErrorState } from "./DashboardErrorState";
 import { KpiCard } from "./KpiCard";

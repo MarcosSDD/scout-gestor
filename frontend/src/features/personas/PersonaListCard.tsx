@@ -2,8 +2,8 @@ import { useEffect, useState } from "react";
 
 import type { PersonaCardMeta } from "../../api/personasApi";
 import { downloadPrivatePhoto, revokePrivateFile } from "../../api/privateFileApi";
-import { useAuth } from "../auth/useAuth";
-import { PersonCard } from "../ui/PersonCard";
+import { useAuth } from "../auth/hooks/useAuth";
+import { PersonCard } from "../../shared/ui/PersonCard";
 
 type Props = {
   personaId: number;

@@ -1,21 +1,21 @@
 import { lazy, Suspense, type ReactNode } from "react";
 import { Navigate, Route, Routes, useMatch } from "react-router-dom";
 
-import { AppShell } from "../app-shell/AppShell";
+import { AppShell } from "./layouts/AppShell";
 import {
   canSeeNavItem,
   getNavItemById,
   type ShellNavItemId,
-} from "../app-shell/navigation";
-import { LoginPage } from "../features/auth/LoginPage";
-import { ForgotPasswordPage } from "../features/auth/ForgotPasswordPage";
-import { ResetPasswordPage } from "../features/auth/ResetPasswordPage";
-import { ChangePasswordPage } from "../features/auth/ChangePasswordPage";
-import { RequireAuth } from "../features/auth/RequireAuth";
-import { useAuth } from "../features/auth/useAuth";
+} from "./layouts/navigation";
+import { LoginPage } from "../features/auth/pages/LoginPage";
+import { ForgotPasswordPage } from "../features/auth/pages/ForgotPasswordPage";
+import { ResetPasswordPage } from "../features/auth/pages/ResetPasswordPage";
+import { ChangePasswordPage } from "../features/auth/pages/ChangePasswordPage";
+import { RequireAuth } from "../features/auth/guards/RequireAuth";
+import { useAuth } from "../features/auth/hooks/useAuth";
 import { DashboardPage } from "../features/dashboard/DashboardPage";
-import { ForbiddenPage } from "../features/errors/ForbiddenPage";
-import { NotFoundPage } from "../features/errors/NotFoundPage";
+import { ForbiddenPage } from "./pages/ForbiddenPage";
+import { NotFoundPage } from "./pages/NotFoundPage";
 import { GrupoDetailPage } from "../features/grupos/GrupoDetailPage";
 import { GruposPage } from "../features/grupos/GruposPage";
 import { HealthPage } from "../features/health/HealthPage";
@@ -50,7 +50,7 @@ import {
   ProgresionFormPage,
   ProgresionesPage,
 } from "../features/personas/ProgresionPages";
-import { PlaceholderPage } from "../features/placeholders/PlaceholderPage";
+import { PlaceholderPage } from "./pages/PlaceholderPage";
 import { UnidadDetailPage } from "../features/unidades/UnidadDetailPage";
 function StructuralPage({
   page,

@@ -2,8 +2,8 @@ import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 
 import { toApiError } from "../../api/errors";
-import loginStyles from "../auth/LoginPage.module.css";
-import { NewPasswordForm, type NewPasswordValues } from "../auth/NewPasswordForm";
+import loginStyles from "../auth/pages/LoginPage.module.css";
+import { NewPasswordForm, type NewPasswordValues } from "../auth/components/NewPasswordForm";
 import { useInvitationConfirmationQuery, useUpdateInvitationPasswordMutation } from "./useInvitationQueries";
 import styles from "./InvitationConfirmationPage.module.css";
 

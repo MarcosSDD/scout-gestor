@@ -1,7 +1,7 @@
 import { useContext, useEffect, useState } from "react";
 
 import { downloadPrivateUnidadImage, revokePrivateFile } from "../../api/privateFileApi";
-import { AuthContext } from "../auth/AuthContext";
+import { AuthContext } from "../auth/session/AuthContext";
 
 /** Private unit image URL, revoked when its authorization scope changes. */
 export function useAuthorizedUnidadImage({

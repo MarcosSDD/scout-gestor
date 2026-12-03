@@ -14,8 +14,8 @@ import { toApiError } from "../../api/errors";
 import {
   DataListPage,
   type ListFilter,
-} from "../data-list/DataListPage";
-import { useListSearchParams } from "../data-list/useListSearchParams";
+} from "../../shared/data-list/DataListPage";
+import { useListSearchParams } from "../../shared/data-list/useListSearchParams";
 import {
   useAdultosQuery,
   useApoderadosQuery,
@@ -23,7 +23,7 @@ import {
   usePersonasQuery,
 } from "./usePersonasQueries";
 import { useUnidadOptionsQuery } from "../unidades/useStructuralQueries";
-import { CircularActionLink } from "../ui/CircularActionLink";
+import { CircularActionLink } from "../../shared/ui/CircularActionLink";
 import { PersonaListCard } from "./PersonaListCard";
 import styles from "./PersonasPages.module.css";
 

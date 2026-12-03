@@ -2,18 +2,18 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useState, type ReactNode } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { useNavigate } from "react-router-dom";
-import { BackLink } from "../ui/BackLink";
+import { BackLink } from "../../shared/ui/BackLink";
 import { toast } from "react-toastify";
 
 import { toApiError } from "../../api/errors";
-import { AsyncOptionSelect } from "../forms/AsyncOptionSelect";
-import { FormActions } from "../forms/FormActions";
-import { FormErrorSummary } from "../forms/FormErrorSummary";
-import { FormField } from "../forms/FormField";
-import { DropzoneFileInput } from "../forms/DropzoneFileInput";
-import { FormSelect } from "../forms/FormSelect";
-import { useUnsavedChanges } from "../forms/useUnsavedChanges";
-import { allowDirtyNavigation } from "../forms/useDirtyNavigationGuard";
+import { AsyncOptionSelect } from "../../shared/forms/AsyncOptionSelect";
+import { FormActions } from "../../shared/forms/FormActions";
+import { FormErrorSummary } from "../../shared/forms/FormErrorSummary";
+import { FormField } from "../../shared/forms/FormField";
+import { DropzoneFileInput } from "../../shared/forms/DropzoneFileInput";
+import { FormSelect } from "../../shared/forms/FormSelect";
+import { useUnsavedChanges } from "../../shared/forms/useUnsavedChanges";
+import { allowDirtyNavigation } from "../../shared/forms/useDirtyNavigationGuard";
 import {
   useBeneficiarioAltaUnidadesQuery,
   useBeneficiarioAltaApoderadosPageLoader,

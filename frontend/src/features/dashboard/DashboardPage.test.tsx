@@ -5,7 +5,7 @@ import type { GrupoDashboardResponse } from "../../api/dashboardApi";
 import { getGrupos } from "../../api/gruposApi";
 import type { GruposResponse } from "../../api/gruposApi";
 import { renderWithQueryClient } from "../../test/renderWithQueryClient";
-import { AuthContext, type AuthContextValue } from "../auth/AuthContext";
+import { AuthContext, type AuthContextValue } from "../auth/session/AuthContext";
 import { DashboardPage } from "./DashboardPage";
 
 vi.mock("../../api/gruposApi", () => ({

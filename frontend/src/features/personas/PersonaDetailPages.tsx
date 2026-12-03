@@ -32,19 +32,19 @@ import {
 import type { DetailPermissions } from "../../api/types";
 import { toApiError } from "../../api/errors";
 
-import type { DetailItem } from "../details/DetailFields";
-import { DetailFields } from "../details/DetailFields";
-import { SectionHeader } from "../details/SectionHeader";
-import { DetailState } from "../details/DetailState";
-import { useDetailSection } from "../details/useDetailSection";
-import { BackLink } from "../ui/BackLink";
-import { PersonProfileHeaderCard } from "../ui/PersonProfileHeaderCard";
+import type { DetailItem } from "../../shared/details/DetailFields";
+import { DetailFields } from "../../shared/details/DetailFields";
+import { SectionHeader } from "../../shared/details/SectionHeader";
+import { DetailState } from "../../shared/details/DetailState";
+import { useDetailSection } from "../../shared/details/useDetailSection";
+import { BackLink } from "../../shared/ui/BackLink";
+import { PersonProfileHeaderCard } from "../../shared/ui/PersonProfileHeaderCard";
 import type {
   ProfileHeaderAction,
   ProfileHeaderNavigationItem,
-} from "../ui/ProfileHeaderCard";
-import { useAuth } from "../auth/useAuth";
-import { AuthContext } from "../auth/AuthContext";
+} from "../../shared/ui/ProfileHeaderCard";
+import { useAuth } from "../auth/hooks/useAuth";
+import { AuthContext } from "../auth/session/AuthContext";
 import { ApoderadoBeneficiariosList } from "./ApoderadoBeneficiariosList";
 import {
   useAdultoDetailQuery,
@@ -54,7 +54,7 @@ import {
   useBeneficiarioDetailQuery,
   usePersonaDetailQuery,
 } from "./usePersonasQueries";
-import { useAuthorizedPersonaCover, useAuthorizedPersonaPhoto } from "./useAuthorizedPersonaPhoto";
+import { useAuthorizedPersonaCover, useAuthorizedPersonaPhoto } from "./common/hooks/useAuthorizedPersonaPhoto";
 import {
   useAdultoRolQuery,
   useAdultoRolesQuery,

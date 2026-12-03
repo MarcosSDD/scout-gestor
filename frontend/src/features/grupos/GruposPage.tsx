@@ -4,7 +4,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import type { GruposQueryParams } from "../../api/gruposApi";
 import { GrupoStateCard } from "./GrupoStateCard";
 import { useGruposQuery } from "./useGruposQueries";
-import { FilterForm, type ListFilter } from "../data-list/FilterForm";
+import { FilterForm, type ListFilter } from "../../shared/data-list/FilterForm";
 
 const ESTADOS = ["ACTIVO", "OBSERVACION", "SUSPENDIDO", "DISUELTO"];
 

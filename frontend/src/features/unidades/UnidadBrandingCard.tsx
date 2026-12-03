@@ -1,4 +1,4 @@
-import { GroupCard, type GroupCardProps } from "../ui/GroupCard";
+import { GroupCard, type GroupCardProps } from "../../shared/ui/GroupCard";
 import { useAuthorizedUnidadImage } from "./useAuthorizedUnidadImage";
 
 type Props = GroupCardProps & {

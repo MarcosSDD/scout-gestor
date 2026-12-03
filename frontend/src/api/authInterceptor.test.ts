@@ -1,9 +1,9 @@
 import { AxiosError, type AxiosResponse, type InternalAxiosRequestConfig } from 'axios'
 
 import './authInterceptor'
-import { clearAuthSession, getAccessToken, getStoredRefreshToken, setAuthTokens } from '../features/auth/authSession'
+import { clearAuthSession, getAccessToken, getStoredRefreshToken, setAuthTokens } from '../features/auth/session/authSession'
 import { httpClient } from './httpClient'
-import { subscribeToSessionExpired } from '../features/auth/sessionEvents'
+import { subscribeToSessionExpired } from '../features/auth/session/sessionEvents'
 
 function axios401(config: InternalAxiosRequestConfig) {
   const response: AxiosResponse = {

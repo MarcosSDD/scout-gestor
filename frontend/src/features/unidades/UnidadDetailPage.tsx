@@ -20,14 +20,14 @@ import {
 } from "react-icons/fi";
 import { Link, useParams } from "react-router-dom";
 
-import { DetailView } from "../details/DetailView";
-import { useDetailSection } from "../details/useDetailSection";
+import { DetailView } from "../../shared/details/DetailView";
+import { useDetailSection } from "../../shared/details/useDetailSection";
 import {
   ProfileHeaderCard,
   type ProfileHeaderAction,
   type ProfileHeaderNavigationItem,
-} from "../ui/ProfileHeaderCard";
-import { BackLink } from "../ui/BackLink";
+} from "../../shared/ui/ProfileHeaderCard";
+import { BackLink } from "../../shared/ui/BackLink";
 import { branchAppearances, getBranchAppearance } from "./branchAppearance";
 import {
   formatComposicion,
