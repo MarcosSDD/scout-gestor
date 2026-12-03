@@ -131,6 +131,18 @@ const beneficiarioImagenesSchema = {
   foto: imagenSchema.optional(),
   portada: imagenSchema.optional(),
 };
+// The unified beneficiary form preserves this draft while an existing guardian
+// is selected. Strict identity validation is applied only in the "nuevo" mode.
+const apoderadoBorradorSchema = z.object({
+  rut: z.string().optional(),
+  nombres: z.string().optional(),
+  apellidos: z.string().optional(),
+  fecha_nacimiento: z.string().optional(),
+  sexo: z.string().optional(),
+  direccion: z.string().optional(),
+  telefono: z.string().optional(),
+  email: z.string().optional(),
+});
 export const beneficiarioAltaSchema = z.object({
   beneficiario: beneficiarioIdentitySchema.extend({
     fecha_ingreso: z.string().min(1, "Indica la fecha de ingreso."),
@@ -170,6 +182,42 @@ export const beneficiarioExistenteAltaSchema = z.object({
       context.addIssue({ code: "custom", path: ["fecha_autorizacion"], message: "Indica la fecha de autorización." });
   }),
 });
+/**
+ * One client-side form for both beneficiary creation flows. The server keeps
+ * separate commands because their authorization and payloads are distinct.
+ */
+export const beneficiarioAltaUnificadaSchema = z
+  .object({
+    beneficiario: beneficiarioIdentitySchema.extend({
+      fecha_ingreso: z.string().min(1, "Indica la fecha de ingreso."),
+      unidad: z.number().int().positive("Selecciona una unidad."),
+      ...beneficiarioImagenesSchema,
+    }),
+    modo_apoderado: z.enum(["nuevo", "existente"]),
+    apoderado: apoderadoBorradorSchema,
+    apoderado_existente: z.number().int().positive("Selecciona un apoderado.").optional(),
+    relacion: beneficiarioAltaSchema.shape.relacion,
+  })
+  .superRefine((value, context) => {
+    if (value.modo_apoderado === "existente") {
+      if (!value.apoderado_existente)
+        context.addIssue({
+          code: "custom",
+          path: ["apoderado_existente"],
+          message: "Selecciona un apoderado.",
+        });
+      return;
+    }
+    const result = beneficiarioAltaSchema.shape.apoderado.safeParse(value.apoderado);
+    if (!result.success)
+      result.error.issues.forEach((issue) =>
+        context.addIssue({
+          code: "custom",
+          path: ["apoderado", ...issue.path],
+          message: issue.message,
+        }),
+      );
+  });
 const altaApoderadoIdentitySchema = z
   .object({
     rut: z.string().trim().min(1, "Ingresa el RUT."),
@@ -333,6 +381,7 @@ export type BeneficiarioEdicionFormValues = z.output<typeof beneficiarioEdicionS
 export type ApoderadoEdicionFormValues = z.output<typeof apoderadoEdicionSchema>;
 export type BeneficiarioAltaFormValues = z.output<typeof beneficiarioAltaSchema>;
 export type BeneficiarioExistenteAltaFormValues = z.output<typeof beneficiarioExistenteAltaSchema>;
+export type BeneficiarioAltaUnificadaFormValues = z.output<typeof beneficiarioAltaUnificadaSchema>;
 export type ApoderadoAltaFormValues = z.output<typeof apoderadoAltaSchema>;
 export type AsignacionFormValues = z.output<typeof asignacionSchema>;
 export type AsignacionAdultoFormValues = z.output<typeof asignacionAdultoSchema>;

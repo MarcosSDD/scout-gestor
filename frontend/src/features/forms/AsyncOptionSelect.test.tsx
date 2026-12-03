@@ -4,7 +4,7 @@ import { useState } from "react";
 import { AsyncOptionSelect } from "./AsyncOptionSelect";
 
 vi.mock("react-select-async-paginate", () => ({
-  AsyncPaginate: ({ inputId, isDisabled, onChange, loadOptions, value }: {
+  AsyncPaginate: ({ inputId, isDisabled, onChange, loadOptions, value, menuPortalTarget, menuPosition }: {
     inputId: string;
     isDisabled: boolean;
     onChange: (option: { value: number; label: string }) => void;
@@ -14,10 +14,12 @@ vi.mock("react-select-async-paginate", () => ({
       additional: { page: number },
     ) => Promise<unknown>;
     value: { value: number; label: string } | null;
+    menuPortalTarget: HTMLElement;
+    menuPosition: string;
   }) => {
     const [open, setOpen] = useState(false);
     return (
-      <>
+      <div data-menu-portal={menuPortalTarget?.tagName} data-menu-position={menuPosition}>
         <input
           id={inputId}
           disabled={isDisabled}
@@ -32,7 +34,7 @@ vi.mock("react-select-async-paginate", () => ({
             Ana Scout
           </button>
         ) : null}
-      </>
+      </div>
     );
   },
 }));
@@ -56,6 +58,10 @@ describe("AsyncOptionSelect", () => {
 
     expect(screen.getByLabelText("Adulto")).toBeInTheDocument();
     expect(document.getElementById("adulto-field")).toBeInTheDocument();
+    expect(document.querySelector("[data-menu-portal='BODY']")).toHaveAttribute(
+      "data-menu-position",
+      "fixed",
+    );
   });
 
   it("loads options and returns the selected id", async () => {

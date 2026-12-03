@@ -47,6 +47,28 @@ class AdultoEdicionApiTests(TestCase):
         self.assertEqual(response.data["data"]["asignaciones"][0]["unidad_nombre"], self.unidad.nombre)
         self.assertEqual(len(response.data["meta"]["catalogos"]["cargos_unidad"]), 3)
 
+    def test_get_edicion_beneficiario_expone_nombre_social_con_permiso_de_identidad(self):
+        persona = Persona.objects.create(
+            rut="66666666-6",
+            nombres="Nombre legal",
+            nombre_social="Nombre preferido",
+            apellidos="Beneficiario",
+            fecha_nacimiento=date(2012, 1, 1),
+            sexo=SexoPersona.MASCULINO,
+        )
+        beneficiario = Beneficiario.objects.create(
+            persona=persona,
+            rama_actual=self.unidad.rama,
+            unidad=self.unidad,
+            fecha_ingreso=date(2024, 1, 1),
+        )
+
+        response = self.client.get(f"/api/v1/personas/beneficiarios/{beneficiario.pk}/edicion/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.data["meta"]["permissions"]["can_edit_identity"])
+        self.assertEqual(response.data["data"]["persona"]["nombre_social"], "Nombre preferido")
+
     def test_patch_actualiza_cargo_de_asignacion_existente(self):
         assignment = self.adulto.asignaciones_unidad.get()
         response = self.client.patch(

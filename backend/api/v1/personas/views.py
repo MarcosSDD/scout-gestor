@@ -913,7 +913,7 @@ class BeneficiarioEdicionView(GenericAPIView):
         persona = beneficiary.persona
         data = {"persona": {}, "beneficiario": {}}
         if permissions["can_edit_identity"]:
-            data["persona"].update({field: getattr(persona, field) for field in ("rut", "nombres", "apellidos", "fecha_nacimiento", "sexo")})
+            data["persona"].update({field: getattr(persona, field) for field in ("rut", "nombres", "nombre_social", "apellidos", "fecha_nacimiento", "sexo")})
         if permissions["can_edit_contact"]:
             data["persona"].update({field: getattr(persona, field) for field in ("direccion", "telefono", "email")})
             data["persona"]["portada_disponible"] = bool(persona.portada and can_view_persona_portada(request.user, persona))

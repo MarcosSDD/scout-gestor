@@ -8,7 +8,7 @@ import {
   useSearchParams,
 } from "react-router-dom";
 import { toast } from "react-toastify";
-import { FiEdit3, FiGitBranch, FiGrid, FiMapPin } from "react-icons/fi";
+import { FiEdit3, FiGitBranch, FiGrid, FiMapPin, FiUsers } from "react-icons/fi";
 import { toApiError } from "../../api/errors";
 import { BackLink } from "../ui/BackLink";
 import { DetailFields } from "../details/DetailFields";
@@ -36,7 +36,9 @@ import {
   type BeneficiarioEdicionFormValues,
   type ApoderadoEdicionFormValues,
   beneficiarioAltaSchema,
+  beneficiarioAltaUnificadaSchema,
   type BeneficiarioAltaFormValues,
+  type BeneficiarioAltaUnificadaFormValues,
   type CertificadoFormValues,
   type AdultoEdicionFormValues,
   type PersonaFormValues,
@@ -57,9 +59,14 @@ import {
   useRamasQuery,
   useUnidadesSeleccionPageLoader,
   useBeneficiarioAltaMutation,
+  useBeneficiarioExistenteAltaMutation,
   useAdultoMutation,
 } from "./usePersonasMutations";
-import { useBeneficiarioAltaUnidadesQuery } from "./usePersonasQueries";
+import {
+  useBeneficiarioAltaUnidadesQuery,
+  useBeneficiarioAltaApoderadosPageLoader,
+} from "./usePersonasQueries";
+import { AccordionSection } from "./ApoderadoAltaPage";
 import styles from "./PersonaForms.module.css";
 
 const idFromParam = (value?: string) =>
@@ -68,15 +75,24 @@ const idFromParam = (value?: string) =>
 const safeReturnTo = (value: string | null) =>
   value && value.startsWith("/app/") ? value : null;
 const errorsForSummary = (
-  errors: Record<string, { message?: string }>,
+  errors: Record<string, unknown>,
   global: string[],
-) => [
-  ...Object.entries(errors).map(([name, error]) => ({
-    name,
-    message: error.message,
-  })),
-  ...global.map((message) => ({ message })),
-];
+) => {
+  const result: { name?: string; message?: string }[] = [];
+  const visit = (value: unknown, path = "") => {
+    if (value && typeof value === "object" && !Array.isArray(value)) {
+      const record = value as Record<string, unknown>;
+      if (typeof record.message === "string")
+        result.push({ name: path, message: record.message });
+      else
+        Object.entries(record).forEach(([key, child]) =>
+          visit(child, path ? `${path}.${key}` : key),
+        );
+    }
+  };
+  visit(errors);
+  return [...result, ...global.map((message) => ({ message }))];
+};
 function FormPage({
   title,
   children,
@@ -410,6 +426,7 @@ const altaFieldPaths = [
   "beneficiario.direccion",
   "beneficiario.telefono",
   "beneficiario.email",
+  "apoderado_existente",
   "apoderado.rut",
   "apoderado.nombres",
   "apoderado.apellidos",
@@ -450,6 +467,8 @@ export function applyAltaServerErrors(
     const fieldPath =
       path === "unidad"
         ? "beneficiario.unidad"
+        : path === "apoderado"
+          ? "apoderado_existente"
         : path === "parentesco"
           ? "relacion.parentesco"
           : path === "autoriza_salidas_terreno"
@@ -467,13 +486,18 @@ export function applyAltaServerErrors(
   return global;
 }
 
-export function NuevoBeneficiarioPage() {
+export function NuevoBeneficiarioPage({
+  defaultGuardianMode = "nuevo",
+}: {
+  defaultGuardianMode?: "nuevo" | "existente";
+}) {
   const navigate = useNavigate();
   const units = useBeneficiarioAltaUnidadesQuery();
-  const mutation = useBeneficiarioAltaMutation();
+  const newGuardianMutation = useBeneficiarioAltaMutation();
+  const existingGuardianMutation = useBeneficiarioExistenteAltaMutation();
   const [globalErrors, setGlobalErrors] = useState<string[]>([]);
-  const form = useForm<BeneficiarioAltaFormValues>({
-    resolver: zodResolver(beneficiarioAltaSchema),
+  const form = useForm<BeneficiarioAltaUnificadaFormValues>({
+    resolver: zodResolver(beneficiarioAltaUnificadaSchema),
     defaultValues: {
       beneficiario: {
         rut: "",
@@ -497,6 +521,8 @@ export function NuevoBeneficiarioPage() {
         telefono: "",
         email: "",
       },
+      modo_apoderado: defaultGuardianMode,
+      apoderado_existente: undefined,
       relacion: {
         parentesco: "MADRE",
         autoriza_salidas_terreno: false,
@@ -510,26 +536,43 @@ export function NuevoBeneficiarioPage() {
     control: form.control,
     name: "beneficiario.unidad",
   });
+  const guardianMode = useWatch({ control: form.control, name: "modo_apoderado" });
+  const selectedGuardianId = useWatch({ control: form.control, name: "apoderado_existente" });
+  const loadApoderados = useBeneficiarioAltaApoderadosPageLoader(selectedUnitId);
   const selectedUnit = options.find((unit) => unit.id === selectedUnitId);
   const beneficiaryPhoto = useWatch({ control: form.control, name: "beneficiario.foto" });
   const beneficiaryCover = useWatch({ control: form.control, name: "beneficiario.portada" });
   const unsavedChangesDialog = useUnsavedChanges(form.formState.isDirty);
 
-  async function submit(values: BeneficiarioAltaFormValues) {
+  async function submit(values: BeneficiarioAltaUnificadaFormValues) {
     setGlobalErrors([]);
     try {
-      const { relacion, beneficiario, apoderado } = values;
+      const { relacion, beneficiario } = values;
       const { unidad, nombre_social, ...beneficiarioData } = beneficiario;
-      const result = await mutation.mutateAsync({
-        unidad,
-        beneficiario: { ...beneficiarioData, ...(nombre_social ? { nombre_social } : {}) },
-        apoderado: { ...apoderado },
+      const relationData = {
         parentesco: relacion.parentesco,
         autoriza_salidas_terreno: relacion.autoriza_salidas_terreno,
         ...(relacion.fecha_autorizacion
           ? { fecha_autorizacion: relacion.fecha_autorizacion }
           : {}),
-      });
+      };
+      const beneficiaryData = {
+        ...beneficiarioData,
+        ...(nombre_social ? { nombre_social } : {}),
+      };
+      const result = values.modo_apoderado === "existente"
+        ? await existingGuardianMutation.mutateAsync({
+            unidad,
+            beneficiario: beneficiaryData,
+            apoderado: values.apoderado_existente!,
+            ...relationData,
+          })
+        : await newGuardianMutation.mutateAsync({
+            unidad,
+            beneficiario: beneficiaryData,
+            apoderado: beneficiarioAltaSchema.shape.apoderado.parse(values.apoderado),
+            ...relationData,
+          });
       const id = result.data.beneficiario.id;
       toast.success("Beneficiario creado.");
       allowDirtyNavigation();
@@ -574,14 +617,6 @@ export function NuevoBeneficiarioPage() {
     <FormPage title="Nuevo beneficiario" returnTo="/app/personas/beneficiarios">
       {unsavedChangesDialog}
       <p>La rama se determina automáticamente desde la unidad autorizada.</p>
-      <p>
-        <Link
-          className="secondary-link"
-          to="/app/personas/beneficiarios/nuevo/apoderado-existente"
-        >
-          Usar un apoderado existente
-        </Link>
-      </p>
       <form
         className="domain-form"
         noValidate
@@ -660,6 +695,13 @@ export function NuevoBeneficiarioPage() {
                 label: `${unit.nombre} · ${unit.grupo_nombre} · ${unit.rama_nombre}`,
               }))}
               {...form.register("beneficiario.unidad", { valueAsNumber: true })}
+              onChange={(event) => {
+                form.setValue("beneficiario.unidad", Number(event.target.value), {
+                  shouldDirty: true,
+                  shouldValidate: true,
+                });
+                form.setValue("apoderado_existente", undefined, { shouldValidate: true });
+              }}
               error={errors.beneficiario?.unidad?.message}
               hint={
                 selectedUnit
@@ -685,7 +727,45 @@ export function NuevoBeneficiarioPage() {
               onFileChange={(file) => form.setValue("beneficiario.portada", file, { shouldDirty: true, shouldValidate: true })} />
           </div>
         </fieldset>
-        <fieldset>
+        <AccordionSection
+          title="Usar un apoderado existente"
+          icon={<FiUsers />}
+          isOpen={guardianMode === "existente"}
+          onToggle={() =>
+            form.setValue(
+              "modo_apoderado",
+              guardianMode === "existente" ? "nuevo" : "existente",
+              { shouldDirty: true, shouldValidate: true },
+            )
+          }
+        >
+          <fieldset>
+            <legend>Apoderado existente</legend>
+            <AsyncOptionSelect
+              name="apoderado_existente"
+              label="Buscar por nombre"
+              value={selectedGuardianId || null}
+              onChange={(id) => {
+                form.setValue("apoderado_existente", id, {
+                  shouldDirty: true,
+                  shouldValidate: true,
+                });
+                form.clearErrors("apoderado_existente");
+              }}
+              loadPage={loadApoderados}
+              cacheKey={selectedUnitId}
+              disabled={!selectedUnitId}
+              error={errors.apoderado_existente?.message}
+              placeholder="Escribe un nombre o apellido…"
+              hint={
+                selectedUnitId
+                  ? "Se muestran todos los apoderados activos, sin importar la unidad de sus beneficiarios actuales."
+                  : "Selecciona una unidad para buscar apoderados."
+              }
+            />
+          </fieldset>
+        </AccordionSection>
+        {guardianMode === "nuevo" ? <fieldset>
           <legend>Nuevo apoderado</legend>
           <div className="form-grid">
             <FormField
@@ -740,7 +820,7 @@ export function NuevoBeneficiarioPage() {
               error={errors.apoderado?.email?.message}
             />
           </div>
-        </fieldset>
+        </fieldset> : null}
         <fieldset>
           <legend>Relación y autorización</legend>
           <div className="form-grid">
@@ -772,7 +852,7 @@ export function NuevoBeneficiarioPage() {
           </div>
         </fieldset>
         <FormActions
-          isSubmitting={mutation.isPending}
+          isSubmitting={newGuardianMutation.isPending || existingGuardianMutation.isPending}
           submitLabel="Crear beneficiario"
         />
       </form>

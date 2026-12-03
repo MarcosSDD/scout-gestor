@@ -41,7 +41,6 @@ import {
   NuevoBeneficiarioPage,
 } from "../features/personas/PersonaForms";
 import { AdultoEdicionPage } from "../features/personas/AdultoEdicionPage";
-import { BeneficiarioApoderadoExistentePage } from "../features/personas/BeneficiarioApoderadoExistentePage";
 import { ApoderadoAltaPage } from "../features/personas/ApoderadoAltaPage";
 import { ApoderadoBeneficiariosManagerPage } from "../features/personas/ApoderadoBeneficiariosManagerPage";
 import { AdultoAltaPage } from "../features/personas/AdultoAltaPage";
@@ -288,7 +287,7 @@ function App() {
         <Route path="beneficiarios/nuevo" element={<NuevoBeneficiarioPage />} />
         <Route
           path="beneficiarios/nuevo/apoderado-existente"
-          element={<BeneficiarioApoderadoExistentePage />}
+          element={<NuevoBeneficiarioPage defaultGuardianMode="existente" />}
         />
         <Route
           path="beneficiarios/:beneficiarioId/editar"

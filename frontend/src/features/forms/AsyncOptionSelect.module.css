@@ -15,10 +15,13 @@
 }
 
 .root :global(.async-option-select__menu) {
-  z-index: 4;
   border: 1px solid #dbe4d5;
   border-radius: 12px;
   box-shadow: 0 8px 18px rgba(15, 35, 20, .12);
+}
+
+:global(.async-option-select__menu-portal) {
+  z-index: 90;
 }
 
 .root :global(.async-option-select__menu-list) { max-height: 280px; }

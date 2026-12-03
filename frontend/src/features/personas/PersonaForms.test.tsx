@@ -33,6 +33,10 @@ const altaMutation = vi.hoisted(() => ({
   mutateAsync: vi.fn().mockResolvedValue({ data: { beneficiario: { id: 77 } } }),
   isPending: false,
 }));
+const altaExistenteMutation = vi.hoisted(() => ({
+  mutateAsync: vi.fn().mockResolvedValue({ data: { beneficiario: { id: 78 } } }),
+  isPending: false,
+}));
 const beneficiarioEdicionMutation = vi.hoisted(() => ({
   mutateAsync: vi.fn().mockResolvedValue({}),
   isPending: false,
@@ -57,6 +61,7 @@ vi.mock("./usePersonasQueries", () => ({
   useApoderadoEdicionQuery: vi.fn(),
   useAdultoDetailQuery: vi.fn(),
   useBeneficiarioAltaUnidadesQuery: vi.fn(),
+  useBeneficiarioAltaApoderadosPageLoader: vi.fn(() => async () => ({ options: [], hasMore: false })),
 }));
 vi.mock("./usePersonasMutations", () => ({
   usePersonaMutation: vi.fn(() => personaMutation),
@@ -67,6 +72,7 @@ vi.mock("./usePersonasMutations", () => ({
   useRamasQuery: vi.fn(),
   useUnidadesSeleccionPageLoader: vi.fn(() => async () => ({ options: [], hasMore: false })),
   useBeneficiarioAltaMutation: vi.fn(() => altaMutation),
+  useBeneficiarioExistenteAltaMutation: vi.fn(() => altaExistenteMutation),
   useAdultoMutation: vi.fn(() => adultoMutation),
 }));
 
@@ -101,6 +107,7 @@ describe("PersonaFormPage", () => {
     };
     personaMutation.mutateAsync.mockResolvedValue({});
     altaMutation.mutateAsync.mockResolvedValue({ data: { beneficiario: { id: 77 } } });
+    altaExistenteMutation.mutateAsync.mockResolvedValue({ data: { beneficiario: { id: 78 } } });
     beneficiarioEdicionMutation.mutateAsync.mockResolvedValue({});
     apoderadoEdicionMutation.mutateAsync.mockResolvedValue({});
     adultoMutation.mutateAsync.mockResolvedValue({});
@@ -406,6 +413,24 @@ describe("PersonaFormPage", () => {
     expect(screen.queryByRole("button", { name: "Crear beneficiario" })).not.toBeInTheDocument();
   });
 
+  it("alterna el apoderado existente sin perder los datos del apoderado nuevo", async () => {
+    const user = userEvent.setup();
+    const router = createMemoryRouter(
+      [{ path: "/app/personas/beneficiarios/nuevo", element: <NuevoBeneficiarioPage /> }],
+      { initialEntries: ["/app/personas/beneficiarios/nuevo"] },
+    );
+    renderWithQueryClient(<RouterProvider router={router} />);
+
+    await user.type(screen.getAllByLabelText("Nombres")[1], "Ana");
+    expect(screen.getByText("Nuevo apoderado")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Usar un apoderado existente" }));
+    expect(screen.getByText("Apoderado existente")).toBeInTheDocument();
+    expect(screen.queryByText("Nuevo apoderado")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Usar un apoderado existente" }));
+    expect(screen.getAllByLabelText("Nombres")[1]).toHaveValue("Ana");
+  });
+
+
   it("mapea errores DRF anidados de RUT a cada input", () => {
     const setError = vi.fn();
     applyAltaServerErrors(
@@ -433,7 +458,7 @@ describe("PersonaFormPage", () => {
       data: {
         data: {
           persona: {
-            nombres: "Nina", apellidos: "Scout", fecha_nacimiento: "2012-01-01", sexo: "F",
+            nombres: "Nina", nombre_social: "Nina Sol", apellidos: "Scout", fecha_nacimiento: "2012-01-01", sexo: "F",
             direccion: "Calle privada", telefono: "+56911111111", email: "nina@example.test",
           },
           beneficiario: { fecha_ingreso: "2020-01-01" },
@@ -452,6 +477,7 @@ describe("PersonaFormPage", () => {
     renderWithQueryClient(<RouterProvider router={router} />);
 
     await vi.waitFor(() => expect(screen.getByLabelText("Nombres")).toHaveValue("Nina"));
+    expect(screen.getByLabelText("Nombre social (opcional)")).toHaveValue("Nina Sol");
     expect(screen.queryByLabelText("Correo")).not.toBeInTheDocument();
     expect(screen.getAllByText("Tropa").some((element) => element.tagName === "DD")).toBe(true);
     expect(screen.getAllByText("Pumas").some((element) => element.tagName === "DD")).toBe(true);

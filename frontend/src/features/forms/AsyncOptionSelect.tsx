@@ -91,6 +91,8 @@ export function AsyncOptionSelect({
         noOptionsMessage={() => "Sin coincidencias."}
         loadingMessage={() => "Cargando opciones…"}
         classNamePrefix="async-option-select"
+        menuPortalTarget={document.body}
+        menuPosition="fixed"
       />
       {hint ? <small id={hintId}>{hint}</small> : null}
       {error ? (
