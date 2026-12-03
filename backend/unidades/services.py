@@ -100,6 +100,10 @@ def create_subgrupo(*, user, data):
 @transaction.atomic
 def update_subgrupo(*, user, subgrupo, data):
     subgrupo = Subgrupo.objects.select_for_update().select_related("unidad").get(pk=subgrupo.pk)
+    from api.v1.access import can_edit_subgrupo
+
+    if not can_edit_subgrupo(user, subgrupo):
+        raise PermissionDenied("No tiene permisos para editar este subgrupo")
     for field, value in data.items():
         setattr(subgrupo, field, value)
     return _save(subgrupo, user)

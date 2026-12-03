@@ -11,7 +11,8 @@ from rest_framework.throttling import ScopedRateThrottle
 
 from api.v1.access import (
     ALTA_ADULTO_ROLES_COMPLETOS,
-    can_edit_unidad, can_manage_unidad_branding, can_manage_group_data, get_accessible_adultos_qs,
+    can_edit_subgrupo, can_edit_unidad, can_manage_unidad_branding, can_manage_group_data,
+    can_manage_unidad_memberships, get_accessible_adultos_qs,
     get_accessible_beneficiarios_qs,
     get_accessible_subgrupo_miembros_qs,
     get_accessible_subgrupos_qs, get_accessible_unidades_qs, get_alta_beneficiario_unidades_qs,
@@ -75,13 +76,9 @@ def _private_image_response(field_file):
     return response
 
 
-def _can_manage_memberships(user, unidad):
-    return can_manage_group_data(user, unidad.grupo_id) or unidad.id in set(get_editable_unidad_ids(user))
-
-
 def _meta(user, unidad, kind):
     group_manager = can_manage_group_data(user, unidad.grupo_id)
-    membership_manager = _can_manage_memberships(user, unidad)
+    membership_manager = can_manage_unidad_memberships(user, unidad)
     if kind == "unidad":
         permissions = {
             # Must match the authority used by PATCH and the list contract.
@@ -93,9 +90,9 @@ def _meta(user, unidad, kind):
         }
     elif kind == "subgrupo":
         permissions = {
-            "can_edit": group_manager,
+            "can_edit": membership_manager,
             "can_manage_memberships": membership_manager,
-            "can_assign_leader": group_manager,
+            "can_assign_leader": membership_manager,
         }
     elif kind == "miembro":
         permissions = {"can_reassign": membership_manager}
@@ -330,7 +327,7 @@ class SubgrupoRetrieveUpdateView(GenericAPIView):
 
     def patch(self, request, pk):
         instance = get_object_or_404(self.get_queryset(), pk=pk)
-        if not can_manage_group_data(request.user, instance.unidad.grupo_id):
+        if not can_edit_subgrupo(request.user, instance):
             raise PermissionDenied("No tiene permisos para editar este subgrupo")
         _reject_fields(request, {"nombre", "lider_juvenil"})
         serializer = SubgrupoWriteSerializer(instance, data=request.data, partial=True)
@@ -353,7 +350,7 @@ class SubgrupoMiembroListCreateView(_ListResponseMixin, GenericAPIView):
     def post(self, request):
         serializer = SubgrupoMiembroWriteSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        if not _can_manage_memberships(request.user, serializer.validated_data["subgrupo"].unidad):
+        if not can_manage_unidad_memberships(request.user, serializer.validated_data["subgrupo"].unidad):
             raise PermissionDenied("No tiene permisos para editar miembros de este subgrupo")
         instance = _service(create_subgrupo_miembro, user=request.user, data=serializer.validated_data)
         return success_response(data=SubgrupoMiembroListSerializer(instance).data, message="Miembro asignado", status_code=status.HTTP_201_CREATED)
@@ -375,7 +372,7 @@ class SubgrupoMiembroReasignacionView(GenericAPIView):
         serializer = SubgrupoMiembroReasignacionSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         destino = serializer.validated_data["subgrupo"]
-        if not _can_manage_memberships(request.user, miembro.subgrupo.unidad) or not _can_manage_memberships(request.user, destino.unidad):
+        if not can_manage_unidad_memberships(request.user, miembro.subgrupo.unidad) or not can_manage_unidad_memberships(request.user, destino.unidad):
             raise PermissionDenied("No tiene permisos sobre la unidad de origen o destino.")
         instance = _service(reassign_subgrupo_miembro, user=request.user, miembro=miembro, subgrupo=destino)
         return success_response(data=SubgrupoMiembroListSerializer(instance).data, message="Miembro reasignado")
@@ -452,14 +449,14 @@ class OpcionesBeneficiariosView(_ListResponseMixin, GenericAPIView):
         subgrupo_id = request.query_params.get("subgrupo_id")
         if subgrupo_id:
             subgrupo = get_object_or_404(get_accessible_subgrupos_qs(request.user).select_related("unidad"), pk=subgrupo_id)
-            if not can_manage_group_data(request.user, subgrupo.unidad.grupo_id):
+            if not can_edit_subgrupo(request.user, subgrupo):
                 raise PermissionDenied("No tiene permisos para asignar lideres en este subgrupo")
             queryset = Beneficiario.objects.select_related("persona").filter(
                 membresias_subgrupo__subgrupo=subgrupo, persona__estado=EstadoPersona.ACTIVO
             ).distinct()
         else:
             unidad = get_object_or_404(get_accessible_unidades_qs(request.user), pk=request.query_params.get("unidad_id"))
-            if not _can_manage_memberships(request.user, unidad):
+            if not can_manage_unidad_memberships(request.user, unidad):
                 raise PermissionDenied("No tiene permisos para esta unidad")
             queryset = Beneficiario.objects.select_related("persona").filter(
                 unidad=unidad, persona__estado=EstadoPersona.ACTIVO
@@ -540,7 +537,7 @@ class OpcionesAsignacionAdultoView(GenericAPIView):
 class OpcionesDestinosMembresiaView(_ListResponseMixin, GenericAPIView):
     def get(self, request):
         miembro = get_object_or_404(get_accessible_subgrupo_miembros_qs(request.user).select_related("subgrupo__unidad"), pk=request.query_params.get("miembro_id"))
-        if not _can_manage_memberships(request.user, miembro.subgrupo.unidad):
+        if not can_manage_unidad_memberships(request.user, miembro.subgrupo.unidad):
             raise PermissionDenied("No tiene permisos para esta membresia")
         if is_full_access(request.user):
             allowed = Q()

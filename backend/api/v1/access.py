@@ -707,6 +707,24 @@ def can_edit_unidad(user, unidad: Unidad, *, responsible_group_ids=None) -> bool
     return can_manage_group_data(user, unidad.grupo_id, responsible_group_ids=responsible_group_ids)
 
 
+def can_manage_unidad_memberships(user, unidad: Unidad, *, editable_unit_ids=None) -> bool:
+    """Whether the actor may manage memberships and subgroup structure in a unit."""
+    if can_manage_group_data(user, unidad.grupo_id):
+        return True
+    if editable_unit_ids is None:
+        editable_unit_ids = get_editable_unidad_ids(user)
+    return unidad.pk in set(editable_unit_ids)
+
+
+def can_edit_subgrupo(user, subgrupo: Subgrupo, *, editable_unit_ids=None) -> bool:
+    """Whether the actor may edit a subgroup in its assigned unit."""
+    return can_manage_unidad_memberships(
+        user,
+        subgrupo.unidad,
+        editable_unit_ids=editable_unit_ids,
+    )
+
+
 def can_manage_unidad_branding(user, unidad: Unidad) -> bool:
     """Only group and unit responsible roles may change unit images."""
     if is_full_access(user):

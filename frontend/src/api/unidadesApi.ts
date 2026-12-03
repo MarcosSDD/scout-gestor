@@ -106,6 +106,7 @@ export type OpcionDestinoMembresia = Opcion & {
 };
 export type StructuralPermissions = {
   can_edit?: boolean;
+  can_manage_memberships?: boolean;
   can_assign_leader?: boolean;
   can_reassign?: boolean;
   can_edit_role?: boolean;

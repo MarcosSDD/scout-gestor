@@ -295,7 +295,7 @@ function SubgroupOperation({
   const members = useMiembrosQuery({ subgrupo_id: subgroupId });
   const memberList = members.data?.data ?? [];
   const memberCount = members.isSuccess ? memberList.length : undefined;
-  const canAssignLeader = subgroup.data?.meta?.permissions?.can_assign_leader === true;
+  const canEditSubgroup = subgroup.data?.meta?.permissions?.can_edit === true;
   return (
     <article className={styles.operationCard}>
       <header className={styles.operationHeader}>
@@ -308,9 +308,9 @@ function SubgroupOperation({
             </p>
           ) : null}
         </div>
-        {canAssignLeader || canManageMemberships ? (
+        {canEditSubgroup || canManageMemberships ? (
           <div className={styles.operationActions}>
-            {canAssignLeader ? (
+            {canEditSubgroup ? (
               <Link
                 className={`${styles.rowAction} ${styles.rowActionTertiary}`}
                 to={`/app/unidades/subgrupos/${subgroupId}/editar`}

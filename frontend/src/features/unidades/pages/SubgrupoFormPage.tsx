@@ -51,7 +51,7 @@ export function SubgrupoFormPage() {
     return (
       <StructuralState message="El subgrupo no está disponible o no tienes acceso." />
     );
-  if (editing && !detail.data?.meta?.permissions?.can_assign_leader)
+  if (editing && !detail.data?.meta?.permissions?.can_edit)
     return (
       <StructuralState message="El backend no permite editar este subgrupo." />
     );

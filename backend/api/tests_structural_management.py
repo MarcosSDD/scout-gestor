@@ -21,7 +21,7 @@ from unidades.services import (
     create_adulto_unidad_rol, create_subgrupo_miembro, reassign_subgrupo_miembro,
     update_adulto_unidad_rol, update_unidad,
 )
-from api.v1.access import can_edit_unidad
+from api.v1.access import can_edit_subgrupo, can_edit_unidad
 from api.v1.personas.services import reassign_beneficiario
 
 
@@ -284,6 +284,7 @@ class StructuralAuthorizationTests(StructuralFixtureMixin, APITestCase):
         self.subgrupo = Subgrupo.objects.create(nombre="Equipo permisos", unidad=self.unidad)
         self.destino = Subgrupo.objects.create(nombre="Equipo destino permisos", unidad=self.destino_unidad)
         self.miembro = SubgrupoMiembro.objects.create(subgrupo=self.subgrupo, beneficiario=self.make_beneficiario("77777777-7", SexoPersona.MASCULINO, self.unidad))
+        self.miembro_destino = SubgrupoMiembro.objects.create(subgrupo=self.destino, beneficiario=self.make_beneficiario("76767676-7", SexoPersona.MASCULINO, self.destino_unidad))
         self.disponible = self.make_beneficiario("88888888-8", SexoPersona.MASCULINO, self.unidad)
         self.disponible_colaborador = self.make_beneficiario("15151515-1", SexoPersona.MASCULINO, self.unidad)
 
@@ -291,6 +292,8 @@ class StructuralAuthorizationTests(StructuralFixtureMixin, APITestCase):
         ConsejoGrupo.objects.create(grupo=self.grupo, responsable_grupo=self.manager.persona.adulto)
         self.asistente = self._user_with_adult("asistente", "10101010-1")
         AdultoUnidadRol.objects.create(unidad=self.unidad, adulto=self.asistente.persona.adulto, rol=RolAdultoUnidad.ASISTENTE)
+        self.responsable = self._user_with_adult("responsable", "11111111-1")
+        AdultoUnidadRol.objects.create(unidad=self.destino_unidad, adulto=self.responsable.persona.adulto, rol=RolAdultoUnidad.RESPONSABLE)
         self.colaborador = self._user_with_adult("colaborador", "12121212-1")
         AdultoUnidadRol.objects.create(unidad=self.unidad, adulto=self.colaborador.persona.adulto, rol=RolAdultoUnidad.COLABORADOR)
         self.prelinked = self.make_adulto("13131313-1", SexoPersona.MASCULINO)
@@ -325,6 +328,17 @@ class StructuralAuthorizationTests(StructuralFixtureMixin, APITestCase):
         self.assertEqual(self.client.get(reverse("v1:unidades-opciones-grupos")).data["data"], [])
         membership_options = self.client.get(reverse("v1:unidades-opciones-beneficiarios"), {"unidad_id": self.unidad.id})
         self.assertEqual({item["id"] for item in membership_options.data["data"]}, {self.disponible.id, self.disponible_colaborador.id})
+        subgroup = self.client.get(reverse("v1:subgrupos-detail", args=[self.subgrupo.id]))
+        self.assertEqual(subgroup.data["meta"]["permissions"], {
+            "can_edit": True,
+            "can_manage_memberships": True,
+            "can_assign_leader": True,
+        })
+        leader_options = self.client.get(
+            reverse("v1:unidades-opciones-beneficiarios"),
+            {"subgrupo_id": self.subgrupo.id},
+        )
+        self.assertEqual({item["id"] for item in leader_options.data["data"]}, {self.miembro.beneficiario_id})
         self.assertEqual(self.client.get(reverse("v1:unidades-opciones-adultos"), {"unidad_id": self.unidad.id}).status_code, status.HTTP_403_FORBIDDEN)
 
         self._auth(self.manager)
@@ -337,6 +351,41 @@ class StructuralAuthorizationTests(StructuralFixtureMixin, APITestCase):
         destinations = self.client.get(reverse("v1:unidades-opciones-destinos-membresia"), {"miembro_id": self.miembro.id})
         self.assertTrue(destinations.data["data"])
         self.assertEqual(set(destinations.data["data"][0]), {"id", "nombre", "unidad", "unidad_nombre"})
+
+    def test_responsable_y_asistente_edit_their_subgroups_but_not_other_units(self):
+        for user, subgroup, member in (
+            (self.asistente, self.subgrupo, self.miembro),
+            (self.responsable, self.destino, self.miembro_destino),
+        ):
+            self._auth(user)
+            self.assertTrue(can_edit_subgrupo(user, subgroup), user.username)
+            detail = self.client.get(reverse("v1:subgrupos-detail", args=[subgroup.id]))
+            self.assertTrue(detail.data["meta"]["permissions"]["can_edit"], detail.data)
+            response = self.client.patch(
+                reverse("v1:subgrupos-detail", args=[subgroup.id]),
+                {"nombre": f"Equipo editado por {user.username}", "lider_juvenil": member.beneficiario_id},
+                format="json",
+            )
+            self.assertEqual(response.status_code, status.HTTP_200_OK, f"{user.username}: {response.data}")
+            subgroup.refresh_from_db()
+            self.assertEqual(subgroup.nombre, f"Equipo editado por {user.username}")
+            self.assertEqual(subgroup.lider_juvenil_id, member.beneficiario_id)
+
+        self._auth(self.asistente)
+        forbidden = self.client.patch(
+            reverse("v1:subgrupos-detail", args=[self.destino.id]),
+            {"nombre": "No autorizado"},
+            format="json",
+        )
+        self.assertEqual(forbidden.status_code, status.HTTP_404_NOT_FOUND)
+
+        self._auth(self.colaborador)
+        response = self.client.patch(
+            reverse("v1:subgrupos-detail", args=[self.subgrupo.id]),
+            {"nombre": "No autorizado"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
 
     def test_unit_detail_summary_is_isolated_and_excludes_inactive_beneficiaries(self):
         other = Unidad.objects.create(grupo=self.grupo, rama=self.unidad.rama, nombre="Unidad aislada")

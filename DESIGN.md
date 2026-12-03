@@ -502,7 +502,7 @@ encabezado de **Ficha — Información** y añade tarjetas de recurso, filas y a
   para marcar jerarquía. Todos los iconos son decorativos (`aria-hidden`).
 - **Acciones:** *secundaria suave* para la acción principal de la tarjeta (“Agregar
   integrante”) y *terciaria* para editar y reasignar. Solo aparecen con la capacidad
-  correspondiente (`can_assign_leader`, `can_manage_memberships`, `can_reassign`,
+  correspondiente (`can_edit`, `can_manage_memberships`, `can_reassign`,
   `can_edit_role`) y conservan las rutas existentes. `min-height: 44px`, texto 13 px/600,
   iconos de 18 px y foco visible; no son enlaces subrayados sin superficie.
 - **Filas de integrantes:** `<ul>` interno separado por un borde superior; el nombre viene de

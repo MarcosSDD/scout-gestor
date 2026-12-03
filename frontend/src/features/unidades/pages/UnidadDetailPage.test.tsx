@@ -44,7 +44,7 @@ describe("UnidadDetailPage", () => {
     vi.mocked(getSubgrupo).mockResolvedValue({
       success: true, message: "OK",
       data: { id: 12, nombre: "Patrulla Águila", unidad: 7, unidad_nombre: "Manada Amanecer", lider_juvenil: 5 },
-      meta: { permissions: { can_assign_leader: true } },
+      meta: { permissions: { can_edit: true, can_assign_leader: true } },
     });
     vi.mocked(getSubgrupoMiembros).mockResolvedValue({ success: true, message: "OK", data: [], meta: emptyMeta });
     vi.mocked(getSubgrupoMiembro).mockResolvedValue({
@@ -143,6 +143,35 @@ describe("UnidadDetailPage", () => {
     );
     expect(screen.getByText("Líder")).toBeInTheDocument();
     expect(await screen.findByRole("link", { name: "Reasignar" })).toHaveAttribute("href", "/app/unidades/miembros/40/reasignar");
+  });
+
+  it("keeps membership actions without exposing subgroup editing when the backend denies it", async () => {
+    vi.mocked(getUnidad).mockResolvedValue({
+      success: true, message: "OK", data: {
+        id: 7, grupo: 1, grupo_nombre: "Grupo Mapu", rama: 2, rama_nombre: "Lobatos",
+        nombre: "Manada Amanecer", tipo_composicion: "MIXTA", estado: "ACTIVA", cupo_maximo: 30,
+      }, meta: {
+        summary: { beneficiarios_activos: 18, subgrupos: 1, adultos_asignados: 2 },
+        permissions: { can_edit: false, can_create_subgroup: false, can_manage_memberships: true, can_manage_adult_assignments: false },
+      },
+    });
+    vi.mocked(getSubgrupos).mockResolvedValue({
+      success: true, message: "OK",
+      data: [{ id: 12, nombre: "Patrulla Águila", unidad: 7, unidad_nombre: "Manada Amanecer", lider_juvenil: null }],
+      meta: { count: 1, next: null, previous: null },
+    });
+    vi.mocked(getSubgrupo).mockResolvedValue({
+      success: true, message: "OK",
+      data: { id: 12, nombre: "Patrulla Águila", unidad: 7, unidad_nombre: "Manada Amanecer", lider_juvenil: null },
+      meta: { permissions: { can_edit: false, can_manage_memberships: true, can_assign_leader: false } },
+    });
+
+    renderUnit("subgrupos");
+
+    expect(await screen.findByRole("link", { name: "Agregar integrante" })).toHaveAttribute(
+      "href", "/app/unidades/7/subgrupos/12/miembros/nuevo",
+    );
+    expect(screen.queryByRole("link", { name: "Editar subgrupo" })).not.toBeInTheDocument();
   });
 
   it("renders the adult team role as a readable pill", async () => {
