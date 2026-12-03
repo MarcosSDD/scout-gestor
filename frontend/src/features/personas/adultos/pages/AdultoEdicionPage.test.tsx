@@ -6,11 +6,11 @@ import { vi } from "vitest";
 import { renderWithQueryClient } from "../../../../test/renderWithQueryClient";
 import { AdultoEdicionPage } from "./AdultoEdicionPage";
 import { useAdultoEdicionQuery } from "../hooks/useAdultosQueries";
+import { useResponsableRelevoCommand } from "../../../unidades/hooks/useStructuralMutations";
 import {
   useAdultoAsignacionOpcionesQuery,
   useAdultoRolesQuery,
-  useResponsableRelevoCommand,
-} from "../../../unidades/useStructuralQueries";
+} from "../../../unidades/hooks/useStructuralQueries";
 
 const mutation = vi.hoisted(() => ({ mutateAsync: vi.fn(), isPending: false }));
 const relevo = vi.hoisted(() => ({ mutate: vi.fn(), isPending: false }));
@@ -18,9 +18,11 @@ const relevo = vi.hoisted(() => ({ mutate: vi.fn(), isPending: false }));
 vi.mock("../../../../api/errors", () => ({ toApiError: (error: unknown) => error }));
 vi.mock("../hooks/useAdultosQueries", () => ({ useAdultoEdicionQuery: vi.fn() }));
 vi.mock("../hooks/useAdultosMutations", () => ({ useAdultoEdicionMutation: vi.fn(() => mutation) }));
-vi.mock("../../../unidades/useStructuralQueries", () => ({
+vi.mock("../../../unidades/hooks/useStructuralQueries", () => ({
   useAdultoAsignacionOpcionesQuery: vi.fn(),
   useAdultoRolesQuery: vi.fn(),
+}));
+vi.mock("../../../unidades/hooks/useStructuralMutations", () => ({
   useResponsableRelevoCommand: vi.fn(() => relevo),
 }));
 

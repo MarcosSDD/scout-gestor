@@ -1,12 +1,12 @@
 import { fireEvent, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 
-import { getUnidades } from "../../api/unidadesApi";
-import { renderWithQueryClient } from "../../test/renderWithQueryClient";
+import { getUnidades } from "../../../api/unidadesApi";
+import { renderWithQueryClient } from "../../../test/renderWithQueryClient";
 import { UnidadesPage } from "./UnidadesPage";
-import { AuthContext } from "../auth/session/AuthContext";
+import { AuthContext } from "../../auth/session/AuthContext";
 
-vi.mock("../../api/unidadesApi", () => ({ getUnidades: vi.fn() }));
+vi.mock("../../../api/unidadesApi", () => ({ getUnidades: vi.fn() }));
 
 describe("UnidadesPage", () => {
   it("uses Lobatos assets and shows edit only for the API-authorized unit", async () => {

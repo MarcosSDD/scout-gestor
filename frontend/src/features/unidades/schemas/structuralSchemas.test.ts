@@ -1,9 +1,7 @@
-import {
-  adultoUnidadSchema,
-  miembroSchema,
-  subgrupoSchema,
-  unidadSchema,
-} from "./structuralSchemas";
+import { adultoUnidadSchema } from "./adultoUnidadSchema";
+import { miembroSchema } from "./miembroSchema";
+import { subgrupoSchema } from "./subgrupoSchema";
+import { unidadSchema } from "./unidadSchema";
 
 describe("structural schemas", () => {
   it("requires structural context and valid values", () => {

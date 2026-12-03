@@ -6,7 +6,7 @@ import { vi } from "vitest";
 import { renderWithQueryClient } from "../../../../test/renderWithQueryClient";
 import { AdultoAsignacionPage } from "./AdultoAsignacionPage";
 import { useAdultoDetailQuery } from "../hooks/useAdultosQueries";
-import { useAdultoAsignacionOpcionesQuery } from "../../../unidades/useStructuralQueries";
+import { useAdultoAsignacionOpcionesQuery } from "../../../unidades/hooks/useStructuralQueries";
 
 const mutation = vi.hoisted(() => ({
   mutateAsync: vi.fn().mockResolvedValue({}),
@@ -15,8 +15,10 @@ const mutation = vi.hoisted(() => ({
 
 vi.mock("../../../../api/errors", () => ({ toApiError: (error: unknown) => error }));
 vi.mock("../hooks/useAdultosQueries", () => ({ useAdultoDetailQuery: vi.fn() }));
-vi.mock("../../../unidades/useStructuralQueries", () => ({
+vi.mock("../../../unidades/hooks/useStructuralQueries", () => ({
   useAdultoAsignacionOpcionesQuery: vi.fn(),
+}));
+vi.mock("../../../unidades/hooks/useStructuralMutations", () => ({
   useAdultoRolCommand: vi.fn(() => mutation),
 }));
 

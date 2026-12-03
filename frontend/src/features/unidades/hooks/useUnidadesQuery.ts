@@ -1,12 +1,12 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 
-import { toApiError } from "../../api/errors";
+import { toApiError } from "../../../api/errors";
 import {
   getUnidad,
   getUnidades,
   type UnidadesQueryParams,
-} from "../../api/unidadesApi";
-import { unidadesQueryKeys } from "./unidadesQueryKeys";
+} from "../../../api/unidadesApi";
+import { unidadesQueryKeys } from "../unidadesQueryKeys";
 
 export function useUnidadesQuery(params: UnidadesQueryParams) {
   return useQuery({

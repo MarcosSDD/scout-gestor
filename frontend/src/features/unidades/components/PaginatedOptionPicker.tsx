@@ -1,5 +1,5 @@
 import { useId, useState } from "react";
-import type { Opcion, OpcionDestinoMembresia } from "../../api/unidadesApi";
+import type { Opcion, OpcionDestinoMembresia } from "../../../api/unidadesApi";
 
 type Props = {
   label: string;

@@ -12,10 +12,8 @@ import { FormErrorSummary } from "../../../../shared/forms/FormErrorSummary";
 import { FormSelect } from "../../../../shared/forms/FormSelect";
 import { allowDirtyNavigation } from "../../../../shared/forms/useDirtyNavigationGuard";
 import { useUnsavedChanges } from "../../../../shared/forms/useUnsavedChanges";
-import {
-  useAdultoAsignacionOpcionesQuery,
-  useAdultoRolCommand,
-} from "../../../unidades/useStructuralQueries";
+import { useAdultoRolCommand } from "../../../unidades/hooks/useStructuralMutations";
+import { useAdultoAsignacionOpcionesQuery } from "../../../unidades/hooks/useStructuralQueries";
 import { BackLink } from "../../../../shared/ui/BackLink";
 import {
   asignacionAdultoSchema,

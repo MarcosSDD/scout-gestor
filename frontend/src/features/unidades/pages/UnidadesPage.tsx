@@ -1,17 +1,17 @@
 import { FiEdit2 } from "react-icons/fi";
-import type { UnidadesQueryParams } from "../../api/unidadesApi";
+import type { UnidadesQueryParams } from "../../../api/unidadesApi";
 import {
   DataListPage,
   type ListFilter,
-} from "../../shared/data-list/DataListPage";
-import { useListSearchParams } from "../../shared/data-list/useListSearchParams";
-import { useUnidadesQuery } from "./useUnidadesQuery";
-import { useAuth } from "../auth/hooks/useAuth";
-import { isAdminUser, isGrupoResponsable } from "../auth/guards/rbac";
-import { CircularActionLink } from "../../shared/ui/CircularActionLink";
-import { UnidadBrandingCard } from "./UnidadBrandingCard";
+} from "../../../shared/data-list/DataListPage";
+import { useListSearchParams } from "../../../shared/data-list/useListSearchParams";
+import { useUnidadesQuery } from "../hooks/useUnidadesQuery";
+import { useAuth } from "../../auth/hooks/useAuth";
+import { isAdminUser, isGrupoResponsable } from "../../auth/guards/rbac";
+import { CircularActionLink } from "../../../shared/ui/CircularActionLink";
+import { UnidadBrandingCard } from "../components/UnidadBrandingCard";
 import styles from "./UnidadesPage.module.css";
-import { branchAppearances, getBranchAppearance } from "./branchAppearance";
+import { branchAppearances, getBranchAppearance } from "../branchAppearance";
 
 export function UnidadesPage() {
   const { user } = useAuth();

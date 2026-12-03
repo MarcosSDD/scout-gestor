@@ -5,11 +5,11 @@ import {
   createUnidad,
   patchUnidad,
   reassignSubgrupoMiembro,
-} from "../../api/unidadesApi";
-import { useUnidadCommand } from "./useStructuralQueries";
+} from "../../../api/unidadesApi";
+import { useUnidadCommand } from "./useStructuralMutations";
 
-vi.mock("../../api/unidadesApi", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../../api/unidadesApi")>()),
+vi.mock("../../../api/unidadesApi", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../../api/unidadesApi")>()),
   createUnidad: vi.fn(),
   patchUnidad: vi.fn(),
   reassignSubgrupoMiembro: vi.fn(),

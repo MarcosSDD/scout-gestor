@@ -22,11 +22,11 @@ import {
 } from "../schemas/adultosSchemas";
 import { useAdultoEdicionMutation } from "../hooks/useAdultosMutations";
 import { useAdultoEdicionQuery } from "../hooks/useAdultosQueries";
+import { useResponsableRelevoCommand } from "../../../unidades/hooks/useStructuralMutations";
 import {
   useAdultoAsignacionOpcionesQuery,
   useAdultoRolesQuery,
-  useResponsableRelevoCommand,
-} from "../../../unidades/useStructuralQueries";
+} from "../../../unidades/hooks/useStructuralQueries";
 
 const idFromParam = (value?: string) =>
   Number.isInteger(Number(value)) && Number(value) > 0 ? Number(value) : 0;

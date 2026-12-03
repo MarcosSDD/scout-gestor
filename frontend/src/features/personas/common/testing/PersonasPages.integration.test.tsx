@@ -28,7 +28,7 @@ import { cardAuth } from "./cardTestAuth";
 import {
   useAdultoRolQuery,
   useAdultoRolesQuery,
-} from "../../../unidades/useStructuralQueries";
+} from "../../../unidades/hooks/useStructuralQueries";
 
 function renderWithQueryClient(children: ReactNode) {
   return renderQuery(<AuthContext value={cardAuth}>{children}</AuthContext>);
@@ -48,7 +48,7 @@ vi.mock("../../../../api/personasApi", () => ({
   getPersona: vi.fn(),
 }));
 vi.mock("../../../../api/catalogosApi", () => ({ getRamas: vi.fn() }));
-vi.mock("../../../unidades/useStructuralQueries", () => ({
+vi.mock("../../../unidades/hooks/useStructuralQueries", () => ({
   useUnidadOptionsQuery: vi.fn(),
   useAdultoRolesQuery: vi.fn(() => ({
     data: { data: [] },
@@ -268,7 +268,7 @@ describe("PersonasPage", () => {
 
   it("filters beneficiaries by branch and unit names, preserving initial URL filters until applied", async () => {
     const { useUnidadOptionsQuery } = await import(
-      "../../../unidades/useStructuralQueries"
+      "../../../unidades/hooks/useStructuralQueries"
     );
     const { getBeneficiarios } = await import("../../../../api/personasApi");
     vi.mocked(getRamas).mockResolvedValue({
@@ -350,7 +350,7 @@ describe("PersonasPage", () => {
 
   it("shows loading, unavailable, and empty unit option labels", async () => {
     const { useUnidadOptionsQuery } = await import(
-      "../../../unidades/useStructuralQueries"
+      "../../../unidades/hooks/useStructuralQueries"
     );
     const { getBeneficiarios } = await import("../../../../api/personasApi");
     vi.mocked(getRamas).mockResolvedValue({

@@ -12,7 +12,7 @@ import { useDetailSection } from "../../../../shared/details/useDetailSection";
 import { BackLink } from "../../../../shared/ui/BackLink";
 import { PersonProfileHeaderCard } from "../../../../shared/ui/PersonProfileHeaderCard";
 import type { ProfileHeaderAction, ProfileHeaderNavigationItem } from "../../../../shared/ui/ProfileHeaderCard";
-import { useAdultoRolQuery, useAdultoRolesQuery } from "../../../unidades/useStructuralQueries";
+import { useAdultoRolQuery, useAdultoRolesQuery } from "../../../unidades/hooks/useStructuralQueries";
 import { useAuthorizedPersonaCover, useAuthorizedPersonaPhoto } from "../../common/hooks/useAuthorizedPersonaPhoto";
 import { idFromParam, personItems, personName } from "../../common/personaDetailPresentation";
 import styles from "../../common/styles/PersonaDetailPage.module.css";

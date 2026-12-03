@@ -6,7 +6,7 @@ import {
 } from "../../../../shared/data-list/DataListPage";
 import { useListSearchParams } from "../../../../shared/data-list/useListSearchParams";
 import { CircularActionLink } from "../../../../shared/ui/CircularActionLink";
-import { useUnidadOptionsQuery } from "../../../unidades/useStructuralQueries";
+import { useUnidadOptionsQuery } from "../../../unidades/hooks/useStructuralQueries";
 import { PersonaListCard } from "../../common/components/PersonaListCard";
 import { useRamasQuery } from "../../common/hooks/usePersonaQueries";
 import {

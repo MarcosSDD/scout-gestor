@@ -1,5 +1,5 @@
-import { GroupCard, type GroupCardProps } from "../../shared/ui/GroupCard";
-import { useAuthorizedUnidadImage } from "./useAuthorizedUnidadImage";
+import { GroupCard, type GroupCardProps } from "../../../shared/ui/GroupCard";
+import { useAuthorizedUnidadImage } from "../hooks/useAuthorizedUnidadImage";
 
 type Props = GroupCardProps & {
   unidadId: number;

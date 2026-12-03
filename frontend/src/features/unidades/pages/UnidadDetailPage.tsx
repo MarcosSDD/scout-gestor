@@ -20,24 +20,24 @@ import {
 } from "react-icons/fi";
 import { Link, useParams } from "react-router-dom";
 
-import { DetailView } from "../../shared/details/DetailView";
-import { useDetailSection } from "../../shared/details/useDetailSection";
+import { DetailView } from "../../../shared/details/DetailView";
+import { useDetailSection } from "../../../shared/details/useDetailSection";
 import {
   ProfileHeaderCard,
   type ProfileHeaderAction,
   type ProfileHeaderNavigationItem,
-} from "../../shared/ui/ProfileHeaderCard";
-import { BackLink } from "../../shared/ui/BackLink";
-import { branchAppearances, getBranchAppearance } from "./branchAppearance";
+} from "../../../shared/ui/ProfileHeaderCard";
+import { BackLink } from "../../../shared/ui/BackLink";
+import { branchAppearances, getBranchAppearance } from "../branchAppearance";
 import {
   formatComposicion,
   formatCupo,
   formatEstado,
   formatRolUnidad,
   getEstadoTone,
-} from "./unitLabels";
-import { useUnidadDetailQuery } from "./useUnidadesQuery";
-import { useAuthorizedUnidadImage } from "./useAuthorizedUnidadImage";
+} from "../unitLabels";
+import { useUnidadDetailQuery } from "../hooks/useUnidadesQuery";
+import { useAuthorizedUnidadImage } from "../hooks/useAuthorizedUnidadImage";
 import {
   useAdultoRolQuery,
   useAdultoRolesQuery,
@@ -45,7 +45,7 @@ import {
   useMiembrosQuery,
   useSubgrupoQuery,
   useSubgruposQuery,
-} from "./useStructuralQueries";
+} from "../hooks/useStructuralQueries";
 import styles from "./UnidadDetailPage.module.css";
 
 const sectionIds = ["informacion", "subgrupos", "equipo-adulto"] as const;

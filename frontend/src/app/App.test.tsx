@@ -43,7 +43,7 @@ vi.mock('../features/personas/apoderados/pages/ApoderadosPage', () => ({
 vi.mock('../features/personas/beneficiarios/pages/BeneficiarioDetailPage', () => ({
   BeneficiarioDetailPage: () => <h1>Ficha autorizada mock</h1>,
 }))
-vi.mock('../features/unidades/UnidadesPage', () => ({ UnidadesPage: () => <h1>Unidades</h1> }))
+vi.mock('../features/unidades/pages/UnidadesPage', () => ({ UnidadesPage: () => <h1>Unidades</h1> }))
 
 const authUser = {
   id: 1,

@@ -9,11 +9,11 @@ import {
   getSubgrupoMiembros,
   getSubgrupos,
   getUnidad,
-} from "../../api/unidadesApi";
-import { renderWithQueryClient } from "../../test/renderWithQueryClient";
+} from "../../../api/unidadesApi";
+import { renderWithQueryClient } from "../../../test/renderWithQueryClient";
 import { UnidadDetailPage } from "./UnidadDetailPage";
 
-vi.mock("../../api/unidadesApi", () => ({
+vi.mock("../../../api/unidadesApi", () => ({
   getUnidad: vi.fn(), getSubgrupos: vi.fn(), getAdultoUnidadRoles: vi.fn(),
   getSubgrupo: vi.fn(), getSubgrupoMiembros: vi.fn(), getSubgrupoMiembro: vi.fn(),
   getAdultoUnidadRol: vi.fn(),
