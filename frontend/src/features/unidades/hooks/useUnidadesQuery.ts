@@ -25,6 +25,7 @@ export function useUnidadesQuery(params: UnidadesQueryParams) {
 export function useUnidadDetailQuery(id: number) {
   return useQuery({
     queryKey: unidadesQueryKeys.detail(id),
+    enabled: id > 0,
     retry: (count, error) => {
       const status = (error as { error?: { status?: number | null } }).error
         ?.status;

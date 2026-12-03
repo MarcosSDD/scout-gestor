@@ -310,20 +310,31 @@ class StructuralAuthorizationTests(StructuralFixtureMixin, APITestCase):
     def _auth(self, user):
         self.client.force_authenticate(user)
 
-    def test_structural_writes_separate_group_and_membership_permissions(self):
+    def test_structural_writes_allow_subgroup_creation_for_unit_managers_only(self):
         self._auth(self.asistente)
         self.assertEqual(self.client.patch(reverse("v1:unidades-detail", args=[self.unidad.id]), {"nombre": "No"}, format="json").status_code, status.HTTP_403_FORBIDDEN)
-        self.assertEqual(self.client.post(reverse("v1:subgrupos-list"), {"nombre": "No", "unidad": self.unidad.id}, format="json").status_code, status.HTTP_403_FORBIDDEN)
+        created = self.client.post(reverse("v1:subgrupos-list"), {"nombre": "Creado por asistente", "unidad": self.unidad.id}, format="json")
+        self.assertEqual(created.status_code, status.HTTP_201_CREATED, created.data)
+        self.assertTrue(Subgrupo.objects.filter(nombre="Creado por asistente", unidad=self.unidad).exists())
+        self.assertEqual(self.client.post(reverse("v1:subgrupos-list"), {"nombre": "Otra unidad", "unidad": self.destino_unidad.id}, format="json").status_code, status.HTTP_403_FORBIDDEN)
         self.assertEqual(self.client.post(reverse("v1:unidades-adultos-roles-list"), {"unidad": self.unidad.id, "adulto": self.prelinked.id, "rol": RolAdultoUnidad.COLABORADOR}, format="json").status_code, status.HTTP_400_BAD_REQUEST)
+
+        self._auth(self.responsable)
+        created = self.client.post(reverse("v1:subgrupos-list"), {"nombre": "Creado por responsable", "unidad": self.destino_unidad.id}, format="json")
+        self.assertEqual(created.status_code, status.HTTP_201_CREATED, created.data)
+        self.assertEqual(self.client.post(reverse("v1:subgrupos-list"), {"nombre": "Unidad ajena", "unidad": self.unidad.id}, format="json").status_code, status.HTTP_403_FORBIDDEN)
+
+        self._auth(self.asistente)
         self.assertEqual(self.client.post(reverse("v1:subgrupos-miembros-list"), {"subgrupo": self.subgrupo.id, "beneficiario": self.disponible.id}, format="json").status_code, status.HTTP_201_CREATED)
 
         self._auth(self.colaborador)
+        self.assertEqual(self.client.post(reverse("v1:subgrupos-list"), {"nombre": "No autorizado", "unidad": self.unidad.id}, format="json").status_code, status.HTTP_403_FORBIDDEN)
         self.assertEqual(self.client.post(reverse("v1:subgrupos-miembros-list"), {"subgrupo": self.subgrupo.id, "beneficiario": self.disponible_colaborador.id}, format="json").status_code, status.HTTP_403_FORBIDDEN)
 
     def test_detail_capabilities_and_option_scopes_are_exact(self):
         self._auth(self.asistente)
         unit = self.client.get(reverse("v1:unidades-detail", args=[self.unidad.id]))
-        self.assertEqual(unit.data["meta"]["permissions"], {"can_edit": False, "can_create_subgroup": False, "can_manage_memberships": True, "can_manage_adult_assignments": False, "can_manage_branding": False})
+        self.assertEqual(unit.data["meta"]["permissions"], {"can_edit": False, "can_create_subgroup": True, "can_manage_memberships": True, "can_manage_adult_assignments": False, "can_manage_branding": False})
         self.assertEqual(unit.data["meta"]["summary"], {"beneficiarios_activos": 3, "subgrupos": 1, "adultos_asignados": 2})
         self.assertEqual(self.client.get(reverse("v1:unidades-opciones-grupos")).data["data"], [])
         membership_options = self.client.get(reverse("v1:unidades-opciones-beneficiarios"), {"unidad_id": self.unidad.id})

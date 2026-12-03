@@ -110,6 +110,24 @@ describe("UnidadDetailPage", () => {
     expect(document.getElementById("equipo-adulto")).toHaveFocus();
   });
 
+  it("shows the new subgroup action when the backend grants creation", async () => {
+    vi.mocked(getUnidad).mockResolvedValue({
+      success: true, message: "OK", data: {
+        id: 7, grupo: 1, grupo_nombre: "Grupo Mapu", rama: 2, rama_nombre: "Lobatos",
+        nombre: "Manada Amanecer", tipo_composicion: "MIXTA", estado: "ACTIVA", cupo_maximo: 30,
+      }, meta: {
+        summary: { beneficiarios_activos: 18, subgrupos: 3, adultos_asignados: 2 },
+        permissions: { can_edit: false, can_create_subgroup: true, can_manage_memberships: true, can_manage_adult_assignments: false },
+      },
+    });
+
+    renderUnit("informacion");
+
+    expect(await screen.findByRole("link", { name: "Nuevo subgrupo" })).toHaveAttribute(
+      "href", "/app/unidades/7/subgrupos/nuevo",
+    );
+  });
+
   it("renders subgroup cards with readable actions and member rows", async () => {
     vi.mocked(getUnidad).mockResolvedValue({
       success: true, message: "OK", data: {

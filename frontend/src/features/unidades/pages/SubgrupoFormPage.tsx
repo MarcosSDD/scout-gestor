@@ -16,6 +16,7 @@ import { StructuralFormPage } from "../components/StructuralFormPage";
 import { StructuralState } from "../components/StructuralState";
 import styles from "../components/StructuralForm.module.css";
 import { useSubgrupoCommand } from "../hooks/useStructuralMutations";
+import { useUnidadDetailQuery } from "../hooks/useUnidadesQuery";
 import {
   useOptionQuery,
   useSubgrupoQuery,
@@ -28,15 +29,17 @@ import {
 import { asId, summary } from "../structuralFormHelpers";
 
 export function SubgrupoFormPage() {
-  const { subgrupoId, unidadId } = useParams();
+  const { subgrupoId, unidadId: unidadIdParam } = useParams();
   const id = asId(subgrupoId);
   const editing = id > 0;
+  const unidadId = asId(unidadIdParam);
   const detail = useSubgrupoQuery(id);
+  const unidad = useUnidadDetailQuery(editing ? 0 : unidadId);
   const command = useSubgrupoCommand();
   const navigate = useNavigate();
   const form = useForm<SubgrupoFormValues>({
     resolver: zodResolver(subgrupoSchema),
-    defaultValues: { unidad: asId(unidadId), nombre: "", lider_juvenil: null },
+    defaultValues: { unidad: unidadId, nombre: "", lider_juvenil: null },
   });
   const server = useServerErrors(form, ["unidad", "nombre", "lider_juvenil"]);
   const leaderOptions = useOptionQuery("beneficiarios", { subgrupo_id: id });
@@ -55,6 +58,12 @@ export function SubgrupoFormPage() {
     return (
       <StructuralState message="El backend no permite editar este subgrupo." />
     );
+  if (!editing && unidad.isLoading)
+    return <StructuralState message="Cargando permisos de la unidad…" />;
+  if (!editing && (unidad.isError || !unidad.data?.data))
+    return <StructuralState message="La unidad no está disponible o no tienes acceso." />;
+  if (!editing && !unidad.data?.meta?.permissions?.can_create_subgroup)
+    return <StructuralState message="El backend no permite crear subgrupos en esta unidad." />;
   return (
     <StructuralFormPage
       title={editing ? "Editar subgrupo" : "Nuevo subgrupo"}
@@ -76,7 +85,7 @@ export function SubgrupoFormPage() {
               `/app/unidades/${
                 response.data?.unidad ??
                 detail.data?.data.unidad ??
-                asId(unidadId)
+                unidadId
               }`,
             );
           } catch (error) {

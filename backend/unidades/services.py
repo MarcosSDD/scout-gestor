@@ -93,7 +93,12 @@ def update_unidad_branding(*, user, unidad, data):
 def create_subgrupo(*, user, data):
     if data.get("lider_juvenil"):
         raise ValidationError({"lider_juvenil": "Cree el subgrupo sin lider y asigne primero su membresia."})
-    subgrupo = Subgrupo(**data)
+    unidad = Unidad.objects.select_for_update().select_related("grupo").get(pk=data["unidad"].pk)
+    from api.v1.access import can_create_subgrupo
+
+    if not can_create_subgrupo(user, unidad):
+        raise PermissionDenied("No tiene permisos para crear subgrupos en esta unidad")
+    subgrupo = Subgrupo(**{**data, "unidad": unidad})
     return _save(subgrupo, user)
 
 

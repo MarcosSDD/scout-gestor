@@ -3360,7 +3360,7 @@ class RbacApiTests(APITestCase):
                     unidad_permissions,
                     {
                         "can_edit": False,
-                        "can_create_subgroup": False,
+                        "can_create_subgroup": username == "asis",
                         "can_manage_memberships": username == "asis",
                         "can_manage_adult_assignments": False,
                         "can_manage_branding": False,

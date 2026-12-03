@@ -11,7 +11,7 @@ from rest_framework.throttling import ScopedRateThrottle
 
 from api.v1.access import (
     ALTA_ADULTO_ROLES_COMPLETOS,
-    can_edit_subgrupo, can_edit_unidad, can_manage_unidad_branding, can_manage_group_data,
+    can_create_subgrupo, can_edit_subgrupo, can_edit_unidad, can_manage_unidad_branding, can_manage_group_data,
     can_manage_unidad_memberships, get_accessible_adultos_qs,
     get_accessible_beneficiarios_qs,
     get_accessible_subgrupo_miembros_qs,
@@ -83,7 +83,7 @@ def _meta(user, unidad, kind):
         permissions = {
             # Must match the authority used by PATCH and the list contract.
             "can_edit": can_edit_unidad(user, unidad),
-            "can_create_subgroup": group_manager,
+            "can_create_subgroup": can_create_subgrupo(user, unidad),
             "can_manage_memberships": membership_manager,
             "can_manage_adult_assignments": group_manager,
             "can_manage_branding": can_manage_unidad_branding(user, unidad),
@@ -299,6 +299,8 @@ class ResponsableRelevoView(GenericAPIView):
 
 
 class SubgrupoListCreateView(_ListResponseMixin, GenericAPIView):
+    permission_classes = [IsAuthenticated]
+
     def get_queryset(self):
         return get_accessible_subgrupos_qs(self.request.user).select_related("unidad", "lider_juvenil__persona").order_by("unidad__nombre", "nombre")
 
@@ -311,7 +313,7 @@ class SubgrupoListCreateView(_ListResponseMixin, GenericAPIView):
     def post(self, request):
         serializer = SubgrupoWriteSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        if not can_manage_group_data(request.user, serializer.validated_data["unidad"].grupo_id):
+        if not can_create_subgrupo(request.user, serializer.validated_data["unidad"]):
             raise PermissionDenied("No tiene permisos para crear subgrupos en esta unidad")
         instance = _service(create_subgrupo, user=request.user, data=serializer.validated_data)
         return success_response(data=SubgrupoListSerializer(instance).data, message="Subgrupo creado", status_code=status.HTTP_201_CREATED)

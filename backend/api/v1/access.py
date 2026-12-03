@@ -716,6 +716,15 @@ def can_manage_unidad_memberships(user, unidad: Unidad, *, editable_unit_ids=Non
     return unidad.pk in set(editable_unit_ids)
 
 
+def can_create_subgrupo(user, unidad: Unidad, *, editable_unit_ids=None) -> bool:
+    """Whether the actor may create subgroups in the assigned unit."""
+    return can_manage_unidad_memberships(
+        user,
+        unidad,
+        editable_unit_ids=editable_unit_ids,
+    )
+
+
 def can_edit_subgrupo(user, subgrupo: Subgrupo, *, editable_unit_ids=None) -> bool:
     """Whether the actor may edit a subgroup in its assigned unit."""
     return can_manage_unidad_memberships(
