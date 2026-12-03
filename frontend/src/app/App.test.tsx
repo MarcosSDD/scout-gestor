@@ -31,13 +31,18 @@ vi.mock('../features/personas/PersonasLayout', () => ({
     </>
   ),
 }))
-vi.mock('../features/personas/PersonasPages', () => ({
-    AdultosPage: () => <h1>Guías y Dirigentes</h1>, BeneficiariosPage: () => <h1>Beneficiarios</h1>, ApoderadosPage: () => <h1>Apoderados</h1>,
+vi.mock('../features/personas/adultos/pages/AdultosPage', () => ({
+  AdultosPage: () => <h1>Guías y Dirigentes</h1>,
 }))
-vi.mock('../features/personas/PersonaDetailPages', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../features/personas/PersonaDetailPages')>()
-  return { ...actual, BeneficiarioDetailPage: () => <h1>Ficha autorizada mock</h1> }
-})
+vi.mock('../features/personas/beneficiarios/pages/BeneficiariosPage', () => ({
+  BeneficiariosPage: () => <h1>Beneficiarios</h1>,
+}))
+vi.mock('../features/personas/apoderados/pages/ApoderadosPage', () => ({
+  ApoderadosPage: () => <h1>Apoderados</h1>,
+}))
+vi.mock('../features/personas/beneficiarios/pages/BeneficiarioDetailPage', () => ({
+  BeneficiarioDetailPage: () => <h1>Ficha autorizada mock</h1>,
+}))
 vi.mock('../features/unidades/UnidadesPage', () => ({ UnidadesPage: () => <h1>Unidades</h1> }))
 
 const authUser = {

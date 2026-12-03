@@ -20,36 +20,28 @@ import { GrupoDetailPage } from "../features/grupos/GrupoDetailPage";
 import { GruposPage } from "../features/grupos/GruposPage";
 import { HealthPage } from "../features/health/HealthPage";
 import { PersonasLayout } from "../features/personas/PersonasLayout";
-import {
-  AdultoDetailPage,
-  ApoderadoDetailPage,
-  BeneficiarioDetailPage,
-  OwnPersonaPage,
-  PersonaDetailPage,
-} from "../features/personas/PersonaDetailPages";
-import {
-  AdultosPage,
-  ApoderadosPage,
-  BeneficiariosPage,
-} from "../features/personas/PersonasPages";
-import {
-  AsignacionFormPage,
-  BeneficiarioFormPage,
-  CertificadoFormPage,
-  PersonaFormPage,
-  ApoderadoFormPage,
-  NuevoBeneficiarioPage,
-} from "../features/personas/PersonaForms";
-import { AdultoEdicionPage } from "../features/personas/AdultoEdicionPage";
-import { ApoderadoAltaPage } from "../features/personas/ApoderadoAltaPage";
-import { ApoderadoBeneficiariosManagerPage } from "../features/personas/ApoderadoBeneficiariosManagerPage";
-import { AdultoAltaPage } from "../features/personas/AdultoAltaPage";
-import { AdultoAsignacionPage } from "../features/personas/AdultoAsignacionPage";
+import { PersonaDetailPage } from "../features/personas/pages/PersonaDetailPage";
+import { OwnPersonaPage } from "../features/personas/pages/OwnPersonaPage";
+import { PersonaFormPage } from "../features/personas/pages/PersonaFormPage";
+import { AdultoDetailPage } from "../features/personas/adultos/pages/AdultoDetailPage";
+import { AdultosPage } from "../features/personas/adultos/pages/AdultosPage";
+import { CertificadoFormPage } from "../features/personas/adultos/pages/CertificadoFormPage";
+import { ApoderadoDetailPage } from "../features/personas/apoderados/pages/ApoderadoDetailPage";
+import { ApoderadoFormPage } from "../features/personas/apoderados/pages/ApoderadoFormPage";
+import { ApoderadosPage } from "../features/personas/apoderados/pages/ApoderadosPage";
+import { AsignacionFormPage } from "../features/personas/beneficiarios/pages/AsignacionFormPage";
+import { BeneficiarioDetailPage } from "../features/personas/beneficiarios/pages/BeneficiarioDetailPage";
+import { BeneficiarioFormPage } from "../features/personas/beneficiarios/pages/BeneficiarioFormPage";
+import { BeneficiariosPage } from "../features/personas/beneficiarios/pages/BeneficiariosPage";
+import { NuevoBeneficiarioPage } from "../features/personas/beneficiarios/pages/NuevoBeneficiarioPage";
+import { AdultoEdicionPage } from "../features/personas/adultos/pages/AdultoEdicionPage";
+import { ApoderadoAltaPage } from "../features/personas/apoderados/pages/ApoderadoAltaPage";
+import { ApoderadoBeneficiariosManagerPage } from "../features/personas/apoderados/pages/ApoderadoBeneficiariosManagerPage";
+import { AdultoAltaPage } from "../features/personas/adultos/pages/AdultoAltaPage";
+import { AdultoAsignacionPage } from "../features/personas/adultos/pages/AdultoAsignacionPage";
 import { InvitationConfirmationPage } from "../features/invitations/InvitationConfirmationPage";
-import {
-  ProgresionFormPage,
-  ProgresionesPage,
-} from "../features/personas/ProgresionPages";
+import { ProgresionFormPage } from "../features/personas/progresiones/pages/ProgresionFormPage";
+import { ProgresionesPage } from "../features/personas/progresiones/pages/ProgresionesPage";
 import { PlaceholderPage } from "./pages/PlaceholderPage";
 import { UnidadDetailPage } from "../features/unidades/UnidadDetailPage";
 function StructuralPage({
