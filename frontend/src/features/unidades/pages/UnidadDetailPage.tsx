@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import {
   FiAlertCircle,
   FiCheckCircle,
@@ -219,7 +219,8 @@ function SubgroupsSection({
   unidadId: number;
   canManageMemberships: boolean;
 }) {
-  const subgroups = useSubgruposQuery({ unidad_id: unidadId });
+  const [page, setPage] = useState(1);
+  const subgroups = useSubgruposQuery({ unidad_id: unidadId, page });
   const list = subgroups.data?.data ?? [];
   return (
     <section id="subgrupos" className={`home-card ${styles.section}`} tabIndex={-1} aria-labelledby="unit-subgroups-title">
@@ -246,12 +247,14 @@ function SubgroupsSection({
           ))}
         </ul>
       ) : null}
+      <SectionPagination meta={subgroups.data?.meta} page={page} onPageChange={setPage} label="subgrupos" />
     </section>
   );
 }
 
 function AdultTeamSection({ unidadId }: { unidadId: number }) {
-  const adults = useAdultoRolesQuery({ unidad_id: unidadId });
+  const [page, setPage] = useState(1);
+  const adults = useAdultoRolesQuery({ unidad_id: unidadId, page });
   const list = adults.data?.data ?? [];
   return (
     <section id="equipo-adulto" className={`home-card ${styles.section}`} tabIndex={-1} aria-labelledby="unit-adults-title">
@@ -278,6 +281,7 @@ function AdultTeamSection({ unidadId }: { unidadId: number }) {
           ))}
         </ul>
       ) : null}
+      <SectionPagination meta={adults.data?.meta} page={page} onPageChange={setPage} label="equipo adulto" />
     </section>
   );
 }
@@ -292,7 +296,8 @@ function SubgroupOperation({
   canManageMemberships: boolean;
 }) {
   const subgroup = useSubgrupoQuery(subgroupId);
-  const members = useMiembrosQuery({ subgrupo_id: subgroupId });
+  const [page, setPage] = useState(1);
+  const members = useMiembrosQuery({ subgrupo_id: subgroupId, page });
   const memberList = members.data?.data ?? [];
   const memberCount = members.isSuccess ? memberList.length : undefined;
   const canEditSubgroup = subgroup.data?.meta?.permissions?.can_edit === true;
@@ -356,7 +361,6 @@ function SubgroupOperation({
           {memberList.map((member) => (
             <li key={member.id}>
               <MemberOperation
-                beneficiarioId={member.beneficiario}
                 memberId={member.id}
                 isLeader={member.beneficiario === subgroup.data?.data.lider_juvenil}
                 name={member.beneficiario_persona_nombre}
@@ -365,17 +369,51 @@ function SubgroupOperation({
           ))}
         </ul>
       ) : null}
+      <SectionPagination meta={members.data?.meta} page={page} onPageChange={setPage} label={`integrantes de ${subgroup.data?.data.nombre ?? "subgrupo"}`} />
     </article>
   );
 }
 
+function SectionPagination({
+  meta,
+  page,
+  onPageChange,
+  label,
+}: {
+  meta?: { next?: string | null; previous?: string | null };
+  page: number;
+  onPageChange: (page: number) => void;
+  label: string;
+}) {
+  if (!meta?.next && !meta?.previous) return null;
+  return (
+    <nav className={styles.operationActions} aria-label={`Paginación de ${label}`}>
+      <button
+        type="button"
+        className={`${styles.rowAction} ${styles.rowActionTertiary}`}
+        disabled={!meta.previous}
+        onClick={() => onPageChange(page - 1)}
+      >
+        Anterior
+      </button>
+      <span>Página {page}</span>
+      <button
+        type="button"
+        className={`${styles.rowAction} ${styles.rowActionTertiary}`}
+        disabled={!meta.next}
+        onClick={() => onPageChange(page + 1)}
+      >
+        Siguiente
+      </button>
+    </nav>
+  );
+}
+
 function MemberOperation({
-  beneficiarioId,
   memberId,
   isLeader,
   name,
 }: {
-  beneficiarioId: number;
   memberId: number;
   isLeader: boolean;
   name: string;
@@ -385,9 +423,7 @@ function MemberOperation({
     <div className={styles.memberRow}>
       <span className={styles.memberChip} aria-hidden="true"><FiUser /></span>
       <div className={styles.memberIdentity}>
-        <Link className={styles.memberName} to={`/app/personas/beneficiarios/${beneficiarioId}`}>
-          {name}
-        </Link>
+        <span className={styles.memberName}>{name}</span>
         {isLeader ? (
           <span className={styles.leaderBadge}>
             <FiStar aria-hidden="true" /> Líder

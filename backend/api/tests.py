@@ -2674,14 +2674,58 @@ class RbacApiTests(APITestCase):
             set(permissions),
         )
         self.assertTrue(permissions["can_edit"])
-        self.assertFalse(permissions["can_edit_identity"])
+        self.assertTrue(permissions["can_edit_identity"])
         self.assertTrue(permissions["can_edit_contact"])
         self.assertTrue(permissions["can_edit_profile_data"])
         self.assertTrue(permissions["can_reassign_unit"])
         self.assertEqual(response.data["data"]["contexto"]["rama"]["nombre"], "Rama RBAC")
         self.assertEqual(response.data["data"]["contexto"]["unidad"]["nombre"], "Unidad RBAC")
         self.assertIn("fecha_ingreso", response.data["data"]["beneficiario"])
+        self.assertEqual(
+            set(response.data["data"]["persona"]),
+            {"nombres", "nombre_social", "apellidos", "fecha_nacimiento", "sexo", "direccion", "telefono", "email", "portada_disponible"},
+        )
+        self.assertNotIn("rut", response.data["data"]["persona"])
         self.assertNotIn("estado", response.data["data"]["persona"])
+
+    def test_asistente_puede_editar_identidad_de_beneficiario_sin_rut(self):
+        self._auth("asis")
+        self.beneficiario.persona.foto = None
+        self.beneficiario.persona.save(update_fields=["foto"])
+        response = self.client.patch(
+            reverse("v1:beneficiarios-edicion", kwargs={"pk": self.beneficiario.id}),
+            {"persona": {
+                "nombres": "Nombre actualizado",
+                "nombre_social": "Nombre social",
+                "apellidos": "Apellido actualizado",
+                "fecha_nacimiento": "2012-12-31",
+                "sexo": SexoPersona.FEMENINO,
+            }},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
+        self.beneficiario.persona.refresh_from_db()
+        self.assertEqual(self.beneficiario.persona.nombres, "Nombre actualizado")
+        self.assertEqual(self.beneficiario.persona.nombre_social, "Nombre social")
+        self.assertEqual(self.beneficiario.persona.apellidos, "Apellido actualizado")
+        self.assertEqual(str(self.beneficiario.persona.fecha_nacimiento), "2012-12-31")
+        self.assertEqual(self.beneficiario.persona.sexo, SexoPersona.FEMENINO)
+
+    def test_asistente_no_puede_editar_rut_de_beneficiario_ni_aplicar_cambios_parciales(self):
+        self._auth("asis")
+        before_rut = self.beneficiario.persona.rut
+        before_nombre = self.beneficiario.persona.nombres
+        response = self.client.patch(
+            reverse("v1:beneficiarios-edicion", kwargs={"pk": self.beneficiario.id}),
+            {"persona": {"rut": before_rut, "nombres": "No debe guardarse"}},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        self.beneficiario.persona.refresh_from_db()
+        self.assertEqual(self.beneficiario.persona.rut, before_rut)
+        self.assertEqual(self.beneficiario.persona.nombres, before_nombre)
 
     def test_edicion_beneficiario_rechaza_inyeccion_anidada_sin_escritura(self):
         self._auth("asis")
@@ -3317,7 +3361,7 @@ class RbacApiTests(APITestCase):
 
     def test_asistente_y_colaborador_reciben_permisos_segun_su_rol(self):
         cases = (
-            ("asis", {"can_edit": True, "can_edit_identity": False, "can_edit_contact": True, "can_edit_profile_data": True, "can_download_photo": True, "can_download_portada": True, "can_manage_progression": True, "can_reassign_unit": True, "can_add_apoderado": True}),
+            ("asis", {"can_edit": True, "can_edit_identity": True, "can_edit_contact": True, "can_edit_profile_data": True, "can_download_photo": True, "can_download_portada": True, "can_manage_progression": True, "can_reassign_unit": True, "can_add_apoderado": True}),
             ("colab", {"can_edit": False, "can_edit_identity": False, "can_edit_contact": False, "can_edit_profile_data": False, "can_download_photo": False, "can_download_portada": False, "can_manage_progression": False, "can_reassign_unit": False, "can_add_apoderado": False}),
         )
 

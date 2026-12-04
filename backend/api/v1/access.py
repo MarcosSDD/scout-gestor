@@ -47,6 +47,44 @@ def get_unidad_ids(user):
     return list(get_unidad_roles(user).values_list("unidad_id", flat=True))
 
 
+def get_structural_group_ids(user):
+    """Groups whose unit structure the actor may read.
+
+    This deliberately derives visibility from a valid unit assignment, while
+    keeping the broader person and management scopes unchanged.
+    """
+    if is_full_access(user):
+        return None
+    group_ids = set(get_responsable_grupo_ids(user))
+    group_ids.update(get_unidad_roles(user).values_list("unidad__grupo_id", flat=True))
+    return group_ids
+
+
+def get_structural_unidades_qs(user):
+    """Units visible in the read-only structural area."""
+    if is_full_access(user):
+        return Unidad.objects.all()
+    group_ids = get_structural_group_ids(user)
+    if not group_ids:
+        return Unidad.objects.none()
+    return Unidad.objects.filter(grupo_id__in=group_ids)
+
+
+def get_structural_subgrupos_qs(user):
+    """Subgroups visible in the read-only structural area."""
+    return Subgrupo.objects.filter(unidad__in=get_structural_unidades_qs(user))
+
+
+def get_structural_subgrupo_miembros_qs(user):
+    """Subgroup memberships visible in the read-only structural area."""
+    return SubgrupoMiembro.objects.filter(subgrupo__in=get_structural_subgrupos_qs(user))
+
+
+def get_structural_adulto_unidad_roles_qs(user):
+    """Adult unit assignments visible in the read-only structural area."""
+    return AdultoUnidadRol.objects.filter(unidad__in=get_structural_unidades_qs(user))
+
+
 def get_editable_unidad_ids(user):
     return list(
         get_unidad_roles(user)
@@ -559,6 +597,30 @@ def can_edit_persona_identity(user, persona: Persona) -> bool:
     return _covers_persona_scopes(user, get_persona_write_scopes(persona), identity=True)
 
 
+def can_edit_beneficiario_persona_identity(user, beneficiario: Beneficiario) -> bool:
+    """Authorize the non-RUT identity fields in a beneficiary edit.
+
+    Representatives and staff retain the legal-identity authority already
+    granted by ``can_edit_persona_identity``.  An assistant may edit a
+    beneficiary assigned to that same active unit, but only when every active
+    scope of a shared Persona remains covered by that assistant's authority.
+    This helper deliberately does not broaden the generic Persona endpoint.
+    """
+    if can_edit_persona_identity(user, beneficiario.persona):
+        return True
+    if not beneficiario.unidad_id or beneficiario.unidad.estado != EstadoUnidad.ACTIVA:
+        return False
+    is_assistant = get_unidad_roles(user).filter(
+        unidad_id=beneficiario.unidad_id,
+        rol=RolAdultoUnidad.ASISTENTE,
+    ).exists()
+    return is_assistant and _covers_persona_scopes(
+        user,
+        get_persona_write_scopes(beneficiario.persona),
+        identity=False,
+    )
+
+
 def can_edit_persona_contact(user, persona: Persona) -> bool:
     if is_full_access(user):
         return True
@@ -802,7 +864,7 @@ def get_adulto_detail_permissions(user, adulto: Adulto) -> dict[str, bool]:
 
 
 def get_beneficiario_detail_permissions(user, beneficiario: Beneficiario) -> dict[str, bool]:
-    can_edit_identity = can_edit_persona_identity(user, beneficiario.persona)
+    can_edit_identity = can_edit_beneficiario_persona_identity(user, beneficiario)
     can_edit_contact = can_edit_beneficiario_persona_contact(user, beneficiario)
     can_edit_profile_data = can_edit_beneficiario(user, beneficiario)
     return {

@@ -204,6 +204,7 @@ export type BeneficiarioEdicionPatch = {
   persona?: Pick<
     PersonaDetail,
     | "nombres"
+    | "nombre_social"
     | "apellidos"
     | "fecha_nacimiento"
     | "sexo"

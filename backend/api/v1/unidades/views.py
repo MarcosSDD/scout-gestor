@@ -17,6 +17,8 @@ from api.v1.access import (
     get_accessible_subgrupo_miembros_qs,
     get_accessible_subgrupos_qs, get_accessible_unidades_qs, get_alta_beneficiario_unidades_qs,
     get_alta_adulto_unidades_qs, get_alta_adulto_roles_permitidos, allowed_alta_adulto_roles,
+    get_structural_adulto_unidad_roles_qs, get_structural_subgrupo_miembros_qs,
+    get_structural_subgrupos_qs, get_structural_unidades_qs,
     get_unidad_roles,
     get_editable_unidad_ids,
     get_manageable_grupos_qs, get_responsable_grupo_ids, is_full_access, can_relevar_responsable_unidad,
@@ -108,7 +110,7 @@ class UnidadListCreateView(_ListResponseMixin, GenericAPIView):
     permission_classes = [IsAuthenticated]
 
     def get_queryset(self):
-        return get_accessible_unidades_qs(self.request.user).select_related("grupo", "rama").order_by("nombre")
+        return get_structural_unidades_qs(self.request.user).select_related("grupo", "rama").order_by("nombre")
 
     def get(self, request):
         queryset = self.get_queryset()
@@ -154,7 +156,9 @@ class UnidadRetrieveUpdateView(GenericAPIView):
         return get_accessible_unidades_qs(self.request.user).select_related("grupo", "rama")
 
     def get(self, request, pk):
-        instance = get_object_or_404(self.get_queryset(), pk=pk)
+        instance = get_object_or_404(
+            get_structural_unidades_qs(request.user).select_related("grupo", "rama"), pk=pk
+        )
         return success_response(data=UnidadDetailSerializer(instance).data, meta=_meta(request.user, instance, "unidad"))
 
     def patch(self, request, pk):
@@ -195,7 +199,7 @@ class UnidadBrandingDownloadView(GenericAPIView):
     def get(self, request, pk, field):
         if field not in {"logo", "portada"}:
             raise ValidationError({"field": "Imagen no disponible"})
-        unidad = get_object_or_404(get_accessible_unidades_qs(request.user), pk=pk)
+        unidad = get_object_or_404(get_structural_unidades_qs(request.user), pk=pk)
         file = getattr(unidad, field)
         if not file:
             raise ValidationError({field: "La unidad no tiene esta imagen disponible"})
@@ -204,7 +208,7 @@ class UnidadBrandingDownloadView(GenericAPIView):
 
 class AdultoUnidadRolListCreateView(_ListResponseMixin, GenericAPIView):
     def get_queryset(self):
-        return AdultoUnidadRol.objects.select_related("unidad", "adulto__persona").filter(unidad__in=get_accessible_unidades_qs(self.request.user)).order_by("unidad__nombre", "rol")
+        return get_structural_adulto_unidad_roles_qs(self.request.user).select_related("unidad", "adulto__persona").order_by("unidad__nombre", "rol")
 
     def get(self, request):
         queryset = self.get_queryset()
@@ -237,7 +241,10 @@ class AdultoUnidadRolRetrieveUpdateView(GenericAPIView):
         return AdultoUnidadRol.objects.select_related("unidad", "adulto__persona").filter(unidad__in=get_accessible_unidades_qs(self.request.user))
 
     def get(self, request, pk):
-        instance = get_object_or_404(self.get_queryset(), pk=pk)
+        instance = get_object_or_404(
+            get_structural_adulto_unidad_roles_qs(request.user).select_related("unidad", "adulto__persona"),
+            pk=pk,
+        )
         meta = _meta(request.user, instance.unidad, "adulto")
         meta["permissions"]["can_edit_role"] = bool(
             meta["permissions"]["can_edit_role"]
@@ -302,7 +309,7 @@ class SubgrupoListCreateView(_ListResponseMixin, GenericAPIView):
     permission_classes = [IsAuthenticated]
 
     def get_queryset(self):
-        return get_accessible_subgrupos_qs(self.request.user).select_related("unidad", "lider_juvenil__persona").order_by("unidad__nombre", "nombre")
+        return get_structural_subgrupos_qs(self.request.user).select_related("unidad", "lider_juvenil__persona").order_by("unidad__nombre", "nombre")
 
     def get(self, request):
         queryset = self.get_queryset()
@@ -324,7 +331,10 @@ class SubgrupoRetrieveUpdateView(GenericAPIView):
         return get_accessible_subgrupos_qs(self.request.user).select_related("unidad", "lider_juvenil__persona")
 
     def get(self, request, pk):
-        instance = get_object_or_404(self.get_queryset(), pk=pk)
+        instance = get_object_or_404(
+            get_structural_subgrupos_qs(request.user).select_related("unidad", "lider_juvenil__persona"),
+            pk=pk,
+        )
         return success_response(data=SubgrupoListSerializer(instance).data, meta=_meta(request.user, instance.unidad, "subgrupo"))
 
     def patch(self, request, pk):
@@ -340,7 +350,7 @@ class SubgrupoRetrieveUpdateView(GenericAPIView):
 
 class SubgrupoMiembroListCreateView(_ListResponseMixin, GenericAPIView):
     def get_queryset(self):
-        return get_accessible_subgrupo_miembros_qs(self.request.user).select_related("subgrupo__unidad", "beneficiario__persona").order_by("subgrupo__nombre", "beneficiario__persona__apellidos")
+        return get_structural_subgrupo_miembros_qs(self.request.user).select_related("subgrupo__unidad", "beneficiario__persona").order_by("subgrupo__nombre", "beneficiario__persona__apellidos")
 
     def get(self, request):
         queryset = self.get_queryset()
@@ -360,7 +370,7 @@ class SubgrupoMiembroListCreateView(_ListResponseMixin, GenericAPIView):
 
 class SubgrupoMiembroRetrieveUpdateView(GenericAPIView):
     def get_queryset(self):
-        return get_accessible_subgrupo_miembros_qs(self.request.user).select_related("subgrupo__unidad", "beneficiario__persona")
+        return get_structural_subgrupo_miembros_qs(self.request.user).select_related("subgrupo__unidad", "beneficiario__persona")
 
     def get(self, request, pk):
         instance = get_object_or_404(self.get_queryset(), pk=pk)

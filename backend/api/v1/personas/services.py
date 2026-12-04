@@ -487,6 +487,7 @@ def edit_beneficiario_compuesto(*, user, beneficiario: Beneficiario, data: dict)
     from api.v1.access import (
         can_edit_beneficiario,
         can_edit_beneficiario_persona_contact,
+        can_edit_beneficiario_persona_identity,
         can_edit_persona_identity,
     )
     from organizacion.models import ConsejoGrupo, GrupoScout
@@ -533,9 +534,11 @@ def edit_beneficiario_compuesto(*, user, beneficiario: Beneficiario, data: dict)
         persona_data["foto"] = None
     if persona_data.pop("restaurar_portada", False):
         persona_data["portada"] = None
-    identity_fields = {"rut", "nombres", "nombre_social", "apellidos", "fecha_nacimiento", "sexo"}
+    identity_fields = {"nombres", "nombre_social", "apellidos", "fecha_nacimiento", "sexo"}
     contact_fields = {"direccion", "telefono", "email", "foto", "portada"}
-    if persona_data.keys() & identity_fields and not can_edit_persona_identity(locked_user, target_persona):
+    if "rut" in persona_data and not can_edit_persona_identity(locked_user, target_persona):
+        raise PermissionDenied("No tiene permisos para editar el RUT de esta persona")
+    if persona_data.keys() & identity_fields and not can_edit_beneficiario_persona_identity(locked_user, target):
         raise PermissionDenied("No tiene permisos para editar la identidad de esta persona")
     if persona_data.keys() & contact_fields and not can_edit_beneficiario_persona_contact(locked_user, target):
         raise PermissionDenied("No tiene permisos para editar el contacto de esta persona")

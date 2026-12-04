@@ -300,6 +300,16 @@ class StructuralAuthorizationTests(StructuralFixtureMixin, APITestCase):
         AdultoUnidadRol.objects.create(unidad=self.destino_unidad, adulto=self.prelinked, rol=RolAdultoUnidad.COLABORADOR)
         self.unlinked = self.make_adulto("14141414-1", SexoPersona.MASCULINO)
 
+        otro_grupo = GrupoScout.objects.create(nombre_oficial="Grupo ajeno", zona=zona, distrito=distrito, tipo_grupo=TipoGrupo.PLURICONFESIONAL, direccion="Direccion", comuna="Comuna")
+        self.unidad_ajena = Unidad.objects.create(grupo=otro_grupo, rama=rama, nombre="Unidad ajena")
+        self.subgrupo_ajeno = Subgrupo.objects.create(nombre="Equipo ajeno", unidad=self.unidad_ajena)
+        self.miembro_ajeno = SubgrupoMiembro.objects.create(
+            subgrupo=self.subgrupo_ajeno,
+            beneficiario=self.make_beneficiario("16161616-1", SexoPersona.MASCULINO, self.unidad_ajena),
+        )
+        self.adulto_ajeno = self.make_adulto("17171717-1", SexoPersona.MASCULINO)
+        AdultoUnidadRol.objects.create(unidad=self.unidad_ajena, adulto=self.adulto_ajeno, rol=RolAdultoUnidad.RESPONSABLE)
+
     def _user_with_adult(self, username, rut):
         user = get_user_model().objects.create_user(username=username)
         adulto = self.make_adulto(rut, SexoPersona.MASCULINO)
@@ -362,6 +372,61 @@ class StructuralAuthorizationTests(StructuralFixtureMixin, APITestCase):
         destinations = self.client.get(reverse("v1:unidades-opciones-destinos-membresia"), {"miembro_id": self.miembro.id})
         self.assertTrue(destinations.data["data"])
         self.assertEqual(set(destinations.data["data"][0]), {"id", "nombre", "unidad", "unidad_nombre"})
+
+    def test_all_unit_roles_can_read_only_their_group_structure(self):
+        for user in (self.manager, self.responsable, self.asistente, self.colaborador):
+            with self.subTest(user=user.username):
+                self._auth(user)
+                unidades = self.client.get(reverse("v1:unidades-list"))
+                self.assertEqual(unidades.status_code, status.HTTP_200_OK)
+                self.assertTrue({self.unidad.id, self.destino_unidad.id}.issubset({item["id"] for item in unidades.data["data"]}))
+                self.assertNotIn(self.unidad_ajena.id, {item["id"] for item in unidades.data["data"]})
+
+                self.assertEqual(self.client.get(reverse("v1:unidades-detail", args=[self.destino_unidad.id])).status_code, status.HTTP_200_OK)
+                self.assertEqual(self.client.get(reverse("v1:unidades-detail", args=[self.unidad_ajena.id])).status_code, status.HTTP_404_NOT_FOUND)
+
+                subgrupos = self.client.get(reverse("v1:subgrupos-list"), {"unidad_id": self.destino_unidad.id})
+                self.assertEqual(subgrupos.status_code, status.HTTP_200_OK)
+                self.assertEqual({item["id"] for item in subgrupos.data["data"]}, {self.destino.id})
+                self.assertEqual(self.client.get(reverse("v1:subgrupos-detail", args=[self.destino.id])).status_code, status.HTTP_200_OK)
+                self.assertEqual(self.client.get(reverse("v1:subgrupos-detail", args=[self.subgrupo_ajeno.id])).status_code, status.HTTP_404_NOT_FOUND)
+
+                miembros = self.client.get(reverse("v1:subgrupos-miembros-list"), {"subgrupo_id": self.destino.id})
+                self.assertEqual(miembros.status_code, status.HTTP_200_OK)
+                self.assertEqual({item["id"] for item in miembros.data["data"]}, {self.miembro_destino.id})
+                self.assertEqual(self.client.get(reverse("v1:subgrupos-miembros-detail", args=[self.miembro_destino.id])).status_code, status.HTTP_200_OK)
+                self.assertEqual(self.client.get(reverse("v1:subgrupos-miembros-detail", args=[self.miembro_ajeno.id])).status_code, status.HTTP_404_NOT_FOUND)
+
+                adultos = self.client.get(reverse("v1:unidades-adultos-roles-list"), {"unidad_id": self.destino_unidad.id})
+                self.assertEqual(adultos.status_code, status.HTTP_200_OK)
+                self.assertTrue({self.responsable.persona.adulto.id, self.prelinked.id}.issubset({item["adulto"] for item in adultos.data["data"]}))
+                self.assertNotIn(self.adulto_ajeno.id, {item["adulto"] for item in adultos.data["data"]})
+
+        self._auth(self.colaborador)
+        beneficiarios = self.client.get(reverse("v1:beneficiarios-list"))
+        self.assertNotIn(self.miembro_destino.beneficiario_id, {item["id"] for item in beneficiarios.data["data"]})
+        self.assertEqual(
+            self.client.patch(
+                reverse("v1:unidades-detail", args=[self.destino_unidad.id]),
+                {"nombre": "No autorizado"},
+                format="json",
+            ).status_code,
+            status.HTTP_404_NOT_FOUND,
+        )
+        self.assertEqual(
+            self.client.post(
+                reverse("v1:subgrupos-list"),
+                {"nombre": "No autorizado", "unidad": self.destino_unidad.id},
+                format="json",
+            ).status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+        self.assertEqual(
+            self.client.get(
+                reverse("v1:unidades-opciones-beneficiarios"), {"unidad_id": self.destino_unidad.id}
+            ).status_code,
+            status.HTTP_404_NOT_FOUND,
+        )
 
     def test_responsable_y_asistente_edit_their_subgroups_but_not_other_units(self):
         for user, subgroup, member in (
