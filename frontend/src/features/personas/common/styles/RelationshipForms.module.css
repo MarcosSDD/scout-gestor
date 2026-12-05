@@ -173,6 +173,15 @@
     font-size: .8125rem;
 }
 
+.associatedCard span svg {
+    margin: 0 4px 0 8px;
+    vertical-align: -2px;
+}
+
+.associatedCard span svg:first-child {
+    margin-left: 0;
+}
+
 .beneficiaryContext strong {
     display: block;
     font-size: 1rem;

@@ -10,12 +10,12 @@ export function OwnPersonaPage() {
         className="home-feed detail-page"
         aria-labelledby="account-title"
       >
-        <BackLink to="/app" label="Volver a inicio" />
         <article className="home-card detail-card">
           <p className="shell-panel-caption">Cuenta</p>
           <h1 id="account-title">Mi perfil</h1>
           <p>Tu cuenta no tiene una persona asociada.</p>
         </article>
+        <BackLink to="/app" label="Volver a inicio" />
       </section>
     );
   return <PersonaDetailContent own forcedId={user.persona_id} />;

@@ -90,7 +90,7 @@ export function DashboardPage() {
       <article className="home-card home-card--hero dashboard-hero-card">
         <div>
           <p className="shell-panel-caption">Dashboard</p>
-          <h1>{grupo.nombre_oficial}</h1>
+          <h2>{grupo.nombre_oficial}</h2>
           <p>
             Resumen inicial del grupo, KPIs operativos y alertas de cumpleanos
             de los proximos 7 dias.

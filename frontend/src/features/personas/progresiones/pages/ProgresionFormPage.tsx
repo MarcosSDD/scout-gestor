@@ -89,7 +89,6 @@ export function ProgresionFormPage() {
   return (
     <section className="home-feed form-page" aria-labelledby="progress-form-title">
       {unsavedChangesDialog}
-      <BackLink to=".." />
       <article className="home-card">
         <h1 id="progress-form-title">
           {progresionIdNumber ? "Editar progreso" : "Registrar progreso"}
@@ -166,6 +165,7 @@ export function ProgresionFormPage() {
           />
         </form>
       </article>
+      <BackLink to=".." />
     </section>
   );
 }

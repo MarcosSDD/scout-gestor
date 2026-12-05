@@ -124,7 +124,6 @@ export function PersonInformationLayout({
       className={`home-feed ${styles.page}`}
       aria-label={`Ficha de ${name}`}
     >
-      <BackLink to={backTo} label={`Volver a ${backLabel}`} />
       <PersonProfileHeaderCard
         name={name}
         role={role}
@@ -139,10 +138,10 @@ export function PersonInformationLayout({
       />
       {section.current === "informacion" ? (
         <section
-          id="informacion"
-          className={`home-card ${styles.section}`}
-          tabIndex={-1}
-          aria-labelledby="person-information-title"
+        id="informacion"
+        className={`home-card ${styles.section}`}
+        tabIndex={-1}
+        aria-labelledby="person-information-title"
         >
           <SectionHeader
             id="person-information-title"
@@ -166,6 +165,7 @@ export function PersonInformationLayout({
           ) : null}
         </section>
       ) : null}
+      <BackLink to={backTo} label={`Volver a ${backLabel}`} />
     </section>
   );
 }

@@ -328,6 +328,42 @@ def get_accessible_adultos_qs(user):
     return Adulto.objects.filter(own | by_unit).distinct()
 
 
+def get_readable_adultos_qs(user):
+    """Return adult profiles readable by a certified unit leader.
+
+    Unlike the generic persona scope, this is deliberately limited to the
+    adult-profile endpoints.  A current RESPONSABLE/ASISTENTE may inspect the
+    team of every unit in the same group, but never an adult from another
+    group.  COLABORADOR and profiles with an inactive unit or expired/missing
+    certificate do not establish this scope.
+    """
+    if is_full_access(user):
+        return Adulto.objects.all()
+
+    persona = get_user_persona(user)
+    if not persona or not hasattr(persona, "adulto"):
+        return Adulto.objects.none()
+
+    group_ids = AdultoUnidadRol.objects.filter(
+        adulto=persona.adulto,
+        adulto__persona__estado=EstadoPersona.ACTIVO,
+        adulto__certificado_inhabilidades__isnull=False,
+        adulto__certificado_vigencia_hasta__gte=timezone.localdate(),
+        unidad__estado=EstadoUnidad.ACTIVA,
+        rol__in=(RolAdultoUnidad.RESPONSABLE, RolAdultoUnidad.ASISTENTE),
+    ).exclude(adulto__certificado_inhabilidades="").values("unidad__grupo_id")
+    group_scope = Q(asignaciones_unidad__unidad__grupo_id__in=group_ids)
+    # Preserve the existing representative read scope.  This does not grant
+    # unit-manager write authority and is kept here, rather than in generic
+    # Persona visibility, because this helper is only for Adulto endpoints.
+    responsible_group_ids = get_responsable_grupo_ids(user)
+    if responsible_group_ids:
+        group_scope |= Q(asignaciones_unidad__unidad__grupo_id__in=responsible_group_ids)
+    return Adulto.objects.filter(
+        asignaciones_unidad__unidad__estado=EstadoUnidad.ACTIVA,
+    ).filter(group_scope).distinct()
+
+
 def get_accessible_apoderados_qs(user):
     if is_full_access(user):
         return Apoderado.objects.all()
@@ -645,19 +681,108 @@ def can_edit_beneficiario_persona_contact(user, beneficiario: Beneficiario) -> b
 
 
 def can_replace_persona_photo(user, persona: Persona) -> bool:
-    return can_edit_persona_contact(user, persona)
+    """Return whether ``user`` may replace the profile photo on ``persona``.
+
+    Media authority is deliberately separate from contact/identity authority:
+    Unit operators may replace only a beneficiary's profile photo in their
+    unit. Group representatives may replace photos for profiles in their
+    group, but neither rule ever grants authority over a shared guardian
+    Persona.
+    """
+    if is_full_access(user):
+        return True
+
+    user_persona = get_user_persona(user)
+    if user_persona and user_persona.pk == persona.pk:
+        adulto = getattr(persona, "adulto", None)
+        return (
+            persona.estado == EstadoPersona.ACTIVO
+            and adulto is not None
+            and adulto.rol_principal in {RolAdulto.DIRIGENTE, RolAdulto.GUIA}
+        )
+
+    if persona.estado != EstadoPersona.ACTIVO:
+        return False
+
+    # A shared Persona may carry more than one profile.  Do not let a
+    # beneficiary relation turn an adult or guardian third-party Persona into
+    # a media target for a unit operator.
+    target_adulto = getattr(persona, "adulto", None)
+    if target_adulto is not None:
+        group_ids = set(
+            target_adulto.asignaciones_unidad.filter(unidad__estado=EstadoUnidad.ACTIVA)
+            .values_list("unidad__grupo_id", flat=True)
+        )
+        return bool(group_ids & set(get_responsable_grupo_ids(user)))
+    if getattr(persona, "apoderado", None) is not None:
+        return False
+
+    # Unit RESPONSABLE/ASISTENTE authority is only for an active beneficiary
+    # assigned to the exact same active unit.  Do not use generic Persona
+    # scopes here: those include shared guardian relationships.
+    beneficiario = getattr(persona, "beneficiario", None)
+    if beneficiario and beneficiario.unidad_id and beneficiario.unidad.estado == EstadoUnidad.ACTIVA:
+        if beneficiario.unidad_id in _active_editable_unit_ids(user):
+            return True
+        if beneficiario.unidad.grupo_id in set(get_responsable_grupo_ids(user)):
+            return True
+
+    # A group representative may manage adult profiles assigned to an active
+    # unit in that representative's group.  A council/group scope alone is
+    # not enough, and unit operators do not gain third-party adult authority.
+    # There is intentionally no fallback through Apoderado relations.  A
+    # shared guardian Persona must never receive a global media bypass.
+    return False
 
 
 def can_view_persona_portada(user, persona: Persona) -> bool:
+    if is_full_access(user):
+        return True
     if not (hasattr(persona, "beneficiario") or hasattr(persona, "adulto")):
         return False
     return can_view_persona_photo(user, persona)
 
 
 def can_replace_persona_portada(user, persona: Persona) -> bool:
-    if not (hasattr(persona, "beneficiario") or hasattr(persona, "adulto")):
+    """Return whether ``user`` may replace the cover image on ``persona``.
+
+    Unit RESPONSABLE/ASISTENTE roles may manage both media fields for an active
+    beneficiary in their exact active unit. Covers are also available to staff
+    and group representatives for active profiles in their group.
+    """
+    if is_full_access(user):
+        return True
+
+    user_persona = get_user_persona(user)
+    if user_persona and user_persona.pk == persona.pk:
+        adulto = getattr(persona, "adulto", None)
+        return (
+            persona.estado == EstadoPersona.ACTIVO
+            and adulto is not None
+            and adulto.rol_principal in {RolAdulto.DIRIGENTE, RolAdulto.GUIA}
+        )
+
+    if persona.estado != EstadoPersona.ACTIVO:
         return False
-    return can_edit_persona_contact(user, persona)
+    if getattr(persona, "apoderado", None) is not None:
+        return False
+
+    if getattr(persona, "adulto", None) is not None:
+        group_ids = set(
+            persona.adulto.asignaciones_unidad.filter(unidad__estado=EstadoUnidad.ACTIVA)
+            .values_list("unidad__grupo_id", flat=True)
+        )
+    elif getattr(persona, "beneficiario", None) is not None:
+        beneficiario = persona.beneficiario
+        if not beneficiario.unidad_id or beneficiario.unidad.estado != EstadoUnidad.ACTIVA:
+            return False
+        if beneficiario.unidad_id in _active_editable_unit_ids(user):
+            return True
+        group_ids = {beneficiario.unidad.grupo_id}
+    else:
+        return False
+
+    return bool(group_ids & set(get_responsable_grupo_ids(user)))
 
 
 def can_view_persona_photo(user, persona: Persona) -> bool:
@@ -689,6 +814,14 @@ def can_view_persona_photo(user, persona: Persona) -> bool:
     if hasattr(persona, "beneficiario") and hasattr(user_persona, "apoderado"):
         if persona.beneficiario.relaciones_apoderados.filter(apoderado=user_persona.apoderado, activo=True).exists():
             return True
+
+    # A guardian Persona can be shared by several beneficiary relations.  Those
+    # relations are sufficient for the guardian-specific branch above, but must
+    # not be converted into group media authority.  This also covers a Persona
+    # that is both an adult and a guardian: group representatives may access the
+    # adult profile, never the shared guardian identity.
+    if hasattr(persona, "apoderado"):
+        return False
 
     return bool(get_persona_group_ids(persona) & set(get_responsable_grupo_ids(user)))
 
@@ -857,6 +990,9 @@ def get_adulto_detail_permissions(user, adulto: Adulto) -> dict[str, bool]:
         "can_edit_persona": can_edit_persona(user, adulto.persona),
         "can_manage_adult_assignments": can_manage_adult_assignments(user, adulto),
         "can_download_photo": can_view_persona_photo(user, adulto.persona),
+        "can_replace_photo": can_replace_persona_photo(user, adulto.persona),
+        "can_replace_portada": can_replace_persona_portada(user, adulto.persona),
+        "can_download_portada": can_view_persona_portada(user, adulto.persona),
         "can_download_certificate": can_download_adulto_certificate(user, adulto),
         "can_renew_certificate": can_renew_adulto_certificate(user, adulto),
         "can_send_invitation": can_send_invitation(user, adulto),
@@ -873,6 +1009,8 @@ def get_beneficiario_detail_permissions(user, beneficiario: Beneficiario) -> dic
         "can_edit_contact": can_edit_contact,
         "can_edit_profile_data": can_edit_profile_data,
         "can_download_photo": can_view_persona_photo(user, beneficiario.persona),
+        "can_replace_photo": can_replace_persona_photo(user, beneficiario.persona),
+        "can_replace_portada": can_replace_persona_portada(user, beneficiario.persona),
         "can_download_portada": can_view_persona_portada(user, beneficiario.persona),
         "can_manage_progression": can_edit_profile_data,
         "can_reassign_unit": bool(beneficiario.unidad_id) and (
@@ -885,8 +1023,17 @@ def get_beneficiario_detail_permissions(user, beneficiario: Beneficiario) -> dic
 
 
 def get_apoderado_detail_permissions(user, apoderado: Apoderado) -> dict[str, bool]:
+    # The generic guardian PATCH intentionally remains limited to the guardian's
+    # own profile.  The composed editor is a separate, scoped surface: group
+    # representatives and unit managers may edit authorized identity/contact
+    # fields and/or relationships belonging to units they administer.
+    can_edit_composed = bool(
+        can_edit_persona_identity(user, apoderado.persona)
+        or can_edit_persona_contact(user, apoderado.persona)
+        or get_editable_apoderado_relations(user, apoderado)
+    )
     return {
-        "can_edit": can_edit_apoderado(user, apoderado),
+        "can_edit": bool(can_edit_apoderado(user, apoderado) or can_edit_composed),
         "can_download_photo": can_view_persona_photo(user, apoderado.persona),
         "can_edit_committee": can_edit_apoderado_committee(user, apoderado),
         "can_edit_relationships": bool(get_editable_apoderado_relations(user, apoderado)),

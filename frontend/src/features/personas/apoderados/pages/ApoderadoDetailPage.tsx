@@ -14,13 +14,17 @@ import { ApoderadoBeneficiariosList } from "../components/ApoderadoBeneficiarios
 import { idFromParam, personItems, personName } from "../../common/personaDetailPresentation";
 import { useAuthorizedPersonaPhoto } from "../../common/hooks/useAuthorizedPersonaPhoto";
 import styles from "../../common/styles/PersonaDetailPage.module.css";
-import { useApoderadoDetailQuery } from "../hooks/useApoderadosQueries";
+import {
+  useApoderadoDetailQuery,
+  useApoderadoEdicionQuery,
+} from "../hooks/useApoderadosQueries";
 
 const apoderadoSections = ["informacion", "beneficiarios"] as const;
 
 export function ApoderadoDetailPage() {
   const { apoderadoId } = useParams();
   const query = useApoderadoDetailQuery(idFromParam(apoderadoId));
+  const editQuery = useApoderadoEdicionQuery(idFromParam(apoderadoId));
   const data = query.data?.data;
   const person = data?.persona;
   if (query.isLoading || query.error || !data || !person)
@@ -33,15 +37,23 @@ export function ApoderadoDetailPage() {
       />
     );
   const permissions = query.data?.meta?.permissions;
-  return <ApoderadoDetailLayout data={data} permissions={permissions} />;
+  return (
+    <ApoderadoDetailLayout
+      data={data}
+      permissions={permissions}
+      canEdit={Boolean(editQuery.data?.meta?.permissions?.can_edit)}
+    />
+  );
 }
 
 function ApoderadoDetailLayout({
   data,
   permissions,
+  canEdit,
 }: {
   data: ApoderadoDetail;
   permissions?: DetailPermissions;
+  canEdit: boolean;
 }) {
   const section = useDetailSection(apoderadoSections, "informacion", { ready: true });
   const name = personName(data.persona) || "Apoderado";
@@ -56,7 +68,7 @@ function ApoderadoDetailLayout({
     { id: "beneficiarios", label: "Beneficiarios", ...section.link("beneficiarios") },
   ];
   const actions: ProfileHeaderAction[] = [
-    ...(permissions?.can_edit
+    ...(canEdit
       ? [{ label: "Editar apoderado", to: `/app/personas/apoderados/${data.id}/editar`, icon: <FiEdit2 /> }]
       : []),
     ...(permissions?.can_manage_beneficiaries
@@ -72,7 +84,6 @@ function ApoderadoDetailLayout({
   ];
   return (
     <section className={`home-feed ${styles.page}`} aria-label={`Ficha de ${name}`}>
-      <BackLink to="/app/personas/apoderados" label="Volver a apoderados" />
       <PersonProfileHeaderCard
         name={name}
         role="Apoderado"
@@ -95,6 +106,8 @@ function ApoderadoDetailLayout({
         </section>
       ) : null}
       {section.current === "beneficiarios" ? <ApoderadoBeneficiariosList apoderadoId={data.id} /> : null}
+
+      <BackLink to="/app/personas/apoderados" label="Volver a apoderados" />
     </section>
   );
 }

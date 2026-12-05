@@ -25,6 +25,15 @@ class ApoderadoBeneficiarioServiceTests(TestCase):
         child = Beneficiario.objects.create(persona=child_person, unidad=unidad, rama_actual=rama,
                                             fecha_ingreso="2024-01-01")
         self.child = child
+        other_child_person = Persona.objects.create(
+            rut="65432198-7", nombres="Otro", apellidos="Scout",
+            fecha_nacimiento="2013-01-01", sexo=SexoPersona.MASCULINO,
+            direccion="D", telefono="1",
+        )
+        self.other_child = Beneficiario.objects.create(
+            persona=other_child_person, unidad=unidad, rama_actual=rama,
+            fecha_ingreso="2024-01-01",
+        )
         self.guardians = []
         for rut, name in (("87654321-2", "Uno"), ("76543210-5", "Dos")):
             person = Persona.objects.create(rut=rut, nombres=name, apellidos="Apoderado",
@@ -33,6 +42,10 @@ class ApoderadoBeneficiarioServiceTests(TestCase):
         for guardian in self.guardians:
             ApoderadoBeneficiario.objects.create(apoderado=guardian, beneficiario=child,
                                                  parentesco=Parentesco.MADRE)
+        ApoderadoBeneficiario.objects.create(
+            apoderado=self.guardians[0], beneficiario=self.other_child,
+            parentesco=Parentesco.MADRE,
+        )
 
     def test_deactivation_is_logical_and_preserves_last_active_relation(self):
         relation = ApoderadoBeneficiario.objects.first()
@@ -45,12 +58,30 @@ class ApoderadoBeneficiarioServiceTests(TestCase):
         with self.assertRaises(ValidationError):
             deactivate_apoderado_beneficiario(user=self.user, relation_id=remaining.pk, motivo_baja="Ultimo")
 
+    def test_deactivation_rejects_guardian_without_another_beneficiary(self):
+        relation = self.guardians[1].relaciones_beneficiarios.get()
+        with self.assertRaisesMessage(ValidationError, "ultimo beneficiario activo del apoderado"):
+            deactivate_apoderado_beneficiario(
+                user=self.user, relation_id=relation.pk, motivo_baja="Cambio familiar"
+            )
+
+    def test_deactivation_rejects_whitespace_reason(self):
+        relation = self.guardians[0].relaciones_beneficiarios.first()
+        with self.assertRaisesMessage(ValidationError, "motivo_baja"):
+            deactivate_apoderado_beneficiario(
+                user=self.user, relation_id=relation.pk, motivo_baja=" \t\n "
+            )
+
     def test_existing_guardian_can_be_associated_and_a_retired_link_reactivated(self):
         other_person = Persona.objects.create(
             rut="66666666-6", nombres="Tres", apellidos="Apoderado",
             fecha_nacimiento="1980-01-01", sexo=SexoPersona.FEMENINO, direccion="D", telefono="1",
         )
         other_guardian = Apoderado.objects.create(persona=other_person)
+        ApoderadoBeneficiario.objects.create(
+            apoderado=other_guardian, beneficiario=self.other_child,
+            parentesco=Parentesco.TUTOR,
+        )
         payload = {
             "apoderado": other_guardian,
             "beneficiario": self.child,

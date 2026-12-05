@@ -63,7 +63,6 @@ export function GrupoDetailPage() {
       className="home-feed grupos-page"
       aria-labelledby="grupo-detail-title"
     >
-      <BackLink to="/app/grupos" label="Volver a grupos" />
       <article className="home-card home-card--hero grupos-hero-card">
         <div>
           <p className="shell-panel-caption">
@@ -78,8 +77,8 @@ export function GrupoDetailPage() {
           </span>
           {isAdminUser(user) || isGrupoResponsable(user) ? (
             <Link
-              className="secondary-link"
-              to={`/app/unidades/nueva?grupo_id=${grupo.id}&grupo_nombre=${encodeURIComponent(grupo.nombre_oficial)}`}
+            className="secondary-link"
+            to={`/app/unidades/nueva?grupo_id=${grupo.id}&grupo_nombre=${encodeURIComponent(grupo.nombre_oficial)}`}
             >
               Nueva unidad
             </Link>
@@ -187,6 +186,7 @@ export function GrupoDetailPage() {
           </div>
         )}
       </section>
+    <BackLink to="/app/grupos" label="Volver a grupos" />
     </section>
   );
 }

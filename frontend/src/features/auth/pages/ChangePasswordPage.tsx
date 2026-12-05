@@ -55,7 +55,6 @@ export function ChangePasswordPage() {
       className={`home-feed form-page ${styles.page}`}
       aria-labelledby="change-password-title"
     >
-      <BackLink to="/app/perfil" />
       <article className={`home-card ${styles.card}`}>
         <header className={styles.header}>
           <span className={styles.icon} aria-hidden="true"><FiLock /></span>
@@ -86,6 +85,7 @@ export function ChangePasswordPage() {
           <FormActions isSubmitting={form.formState.isSubmitting} submitLabel="Cambiar contraseña" />
         </form>
       </article>
+      <BackLink to="/app/perfil" />
     </section>
   );
 }

@@ -788,12 +788,14 @@ describe("PersonasPage", () => {
     );
     fireEvent.click(screen.getByRole("link", { name: "Beneficiarios" }));
 
-    expect(await screen.findByRole("heading", { name: "Beneficiarios" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: /Beneficiarios asociados/ }),
+    ).toBeInTheDocument();
     expect(getApoderadoBeneficiarios).toHaveBeenCalledWith(9, 1);
     expect(await screen.findByRole("link", { name: "Ben Uno" })).toHaveAttribute(
       "href", "/app/personas/beneficiarios/8",
     );
-    expect(screen.getByText("Pumas")).toBeInTheDocument();
+    expect(screen.getByText(/Pumas/)).toBeInTheDocument();
     expect(screen.queryByText("11.111.111-1")).not.toBeInTheDocument();
   });
 

@@ -92,7 +92,7 @@ export function DataListPage<T extends { id: number }>(
       <article className="home-card home-card--hero grupos-hero-card">
         <div>
           <p className="shell-panel-caption">{eyebrow}</p>
-          <h1 id="data-list-title">{title}</h1>
+          <h2 id="data-list-title">{title}</h2>
           <p>{description}</p>
         </div>
         <div className="data-list-hero-actions">

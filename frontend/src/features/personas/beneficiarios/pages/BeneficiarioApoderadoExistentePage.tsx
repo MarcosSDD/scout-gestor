@@ -372,11 +372,11 @@ export function BeneficiarioApoderadoExistentePage() {
 function Page({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="home-feed form-page" aria-labelledby="form-title">
-      <BackLink to="/app/personas/beneficiarios" />
       <article className="home-card">
         <h1 id="form-title">{title}</h1>
         {children}
       </article>
+      <BackLink to="/app/personas/beneficiarios" />
     </section>
   );
 }

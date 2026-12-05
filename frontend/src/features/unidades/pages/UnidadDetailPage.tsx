@@ -97,7 +97,6 @@ export function UnidadDetailPage() {
   return (
     <>
       <section className={styles.page} aria-label="Ficha de unidad">
-        <BackLink to="/app/unidades" label="Volver a unidades" />
         <ProfileHeaderCard title={data.nombre} subtitle={appearance.branchName} headingAs="h1"
           coverSrc={coverSrc} coverFallbackSrc={appearance.coverSrc || branchAppearances.default.coverSrc}
           avatarSrc={logoSrc} avatarAlt={appearance.avatarAlt}
@@ -156,6 +155,8 @@ export function UnidadDetailPage() {
         </section> : null}
         {currentSection === "subgrupos" ? <SubgroupsSection unidadId={data.id} canManageMemberships={Boolean(permissions?.can_manage_memberships)} /> : null}
         {currentSection === "equipo-adulto" ? <AdultTeamSection unidadId={data.id} /> : null}
+
+        <BackLink to="/app/unidades" label="Volver a unidades" />
       </section>
     </>
   );

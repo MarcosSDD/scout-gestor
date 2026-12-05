@@ -136,7 +136,6 @@ function BeneficiarioDetailLayout({
       className={`home-feed ${styles.page}`}
       aria-label={`Ficha de ${name}`}
     >
-      <BackLink to={backTo} label={`Volver a ${backLabel}`} />
       <PersonProfileHeaderCard
         name={name}
         role="Beneficiario"
@@ -152,10 +151,10 @@ function BeneficiarioDetailLayout({
       />
       {section.current === "informacion" ? (
         <section
-          id="informacion"
-          className={`home-card ${styles.section}`}
-          tabIndex={-1}
-          aria-labelledby="beneficiary-information-title"
+        id="informacion"
+        className={`home-card ${styles.section}`}
+        tabIndex={-1}
+        aria-labelledby="beneficiary-information-title"
         >
           <SectionHeader
             id="beneficiary-information-title"
@@ -180,14 +179,15 @@ function BeneficiarioDetailLayout({
       {section.current === "progresiones" &&
       permissions?.can_manage_progression ? (
         <RecentProgressions
-          beneficiarioId={data.id}
-          registros={data.registros_progresion_recientes ?? []}
+        beneficiarioId={data.id}
+        registros={data.registros_progresion_recientes ?? []}
         />
       ) : null}
       {section.current === "apoderado" ? (
         <BeneficiarioApoderados beneficiarioId={data.id} />
       ) : null}
       {section.current === "ficha-medica" ? <MedicalRecordPlaceholder /> : null}
+      <BackLink to={backTo} label={`Volver a ${backLabel}`} />
     </section>
   );
 }

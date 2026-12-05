@@ -171,18 +171,40 @@ class SecurityAndAuditApiTests(APITestCase):
         responsable = self.collaborator_user.persona.adulto
         responsable.certificado_inhabilidades.save("certificado.pdf", self._valid_pdf(), save=True)
         ConsejoGrupo.objects.create(grupo=self.grupo, responsable_grupo=responsable)
+
+        # The guardian is related to a beneficiary in the representative's
+        # group, but that relation must not make the shared guardian Persona a
+        # group-media target.
+        guardian_persona = self.guardian_user.persona
+        image = Image.new("RGB", (2, 2), "white")
+        body = BytesIO()
+        image.save(body, format="PNG")
+        guardian_persona.foto.save("guardian.png", ContentFile(body.getvalue()), save=True)
+
         self._authenticate(self.collaborator_user)
 
         foto_response = self.client.get(
             reverse("v1:personas-foto", kwargs={"pk": self.beneficiario_persona.pk})
         )
+        guardian_photo_response = self.client.get(
+            reverse("v1:personas-foto", kwargs={"pk": guardian_persona.pk})
+        )
         certificado_response = self.client.get(
             reverse("v1:adultos-certificado", kwargs={"pk": responsable.pk})
         )
 
+        from api.v1.personas.card_meta import card_meta_for_page
+
+        cards = card_meta_for_page(
+            user=self.collaborator_user,
+            page=[self.beneficiario, self.guardian_user.persona.apoderado],
+        )
+
         self.assertEqual(foto_response.status_code, status.HTTP_200_OK)
+        self.assertEqual(guardian_photo_response.status_code, status.HTTP_403_FORBIDDEN)
         self.assertEqual(certificado_response.status_code, status.HTTP_200_OK)
         self.assertIn("attachment", certificado_response["Content-Disposition"])
+        self.assertFalse(cards[str(self.guardian_user.persona.apoderado.pk)]["can_download_photo"])
 
     def test_historial_registra_usuario_en_patch_autenticado(self):
         login = self.client.post(

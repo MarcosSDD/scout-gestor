@@ -2,9 +2,10 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook } from "@testing-library/react";
 import type { PropsWithChildren } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { patchBeneficiarioAsignacion, createAdultoAlta } from "../../../../api/personasApi";
+import { bajaApoderadoBeneficiario, patchBeneficiarioAsignacion, createAdultoAlta } from "../../../../api/personasApi";
 import { createTestQueryClient } from "../../../../test/renderWithQueryClient";
 import { useAdultoAltaMutation } from "../../adultos/hooks/useAdultosMutations";
+import { useBajaApoderadoBeneficiarioMutation } from "../../apoderados/hooks/useApoderadosMutations";
 import { useAsignacionMutation } from "../../beneficiarios/hooks/useBeneficiariosMutations";
 import { dashboardQueryKeys } from "../../../dashboard/dashboardQueryKeys";
 import { gruposQueryKeys } from "../../../grupos/gruposQueryKeys";
@@ -14,6 +15,7 @@ import { personasQueryKeys } from "../../personasQueryKeys";
 vi.mock("../../../../api/personasApi", () => ({
   patchBeneficiarioAsignacion: vi.fn(),
   createAdultoAlta: vi.fn(),
+  bajaApoderadoBeneficiario: vi.fn(),
 }));
 
 describe("useAsignacionMutation", () => {
@@ -94,6 +96,32 @@ describe("useAdultoAltaMutation", () => {
     expect(invalidate).toHaveBeenCalledWith({ queryKey: gruposQueryKeys.all });
     expect(invalidate).toHaveBeenCalledWith({
       queryKey: dashboardQueryKeys.all,
+    });
+  });
+});
+
+describe("useBajaApoderadoBeneficiarioMutation", () => {
+  it("invalida todas las páginas de relaciones del apoderado tras desasociar", async () => {
+    vi.mocked(bajaApoderadoBeneficiario).mockResolvedValue({
+      success: true,
+      message: "OK",
+      data: {},
+    } as Awaited<ReturnType<typeof bajaApoderadoBeneficiario>>);
+    const client = createTestQueryClient();
+    const invalidate = vi.spyOn(client, "invalidateQueries");
+    function Wrapper({ children }: PropsWithChildren) {
+      return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+    }
+    const { result } = renderHook(() => useBajaApoderadoBeneficiarioMutation(9), {
+      wrapper: Wrapper,
+    });
+
+    await act(async () => {
+      await result.current.mutateAsync({ id: 13, motivo: "Cambio de responsable" });
+    });
+
+    expect(invalidate).toHaveBeenCalledWith({
+      queryKey: personasQueryKeys.apoderadoBeneficiariosAll(9),
     });
   });
 });

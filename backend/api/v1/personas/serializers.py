@@ -1002,13 +1002,17 @@ class ApoderadoBeneficiarioListSerializer(serializers.ModelSerializer):
         return bool(user and user.is_authenticated and can_manage_apoderado_beneficiario(user, obj.beneficiario))
 
     def get_can_unlink(self, obj):
-        if not self.get_can_manage(obj):
+        if not obj.activo or not self.get_can_manage(obj):
             return False
-        active_count = ApoderadoBeneficiario.objects.filter(
+        beneficiary_has_another_guardian = ApoderadoBeneficiario.objects.filter(
             beneficiario_id=obj.beneficiario_id,
             activo=True,
-        ).count()
-        return active_count > 1
+        ).exclude(pk=obj.pk).exists()
+        guardian_has_another_beneficiary = ApoderadoBeneficiario.objects.filter(
+            apoderado_id=obj.apoderado_id,
+            activo=True,
+        ).exclude(pk=obj.pk).exists()
+        return beneficiary_has_another_guardian and guardian_has_another_beneficiary
 
 
 class ApoderadoBeneficiarioWriteSerializer(ModelValidationMixin, serializers.ModelSerializer):
@@ -1021,6 +1025,10 @@ class ApoderadoBeneficiarioWriteSerializer(ModelValidationMixin, serializers.Mod
             "autoriza_salidas_terreno",
             "fecha_autorizacion",
         )
+        # The service owns the locked uniqueness/re-activation decision.  A
+        # retired relation has the same database key and must reach that
+        # service so it can be restored atomically.
+        validators = []
 
 
     def validate(self, attrs):
@@ -1039,8 +1047,6 @@ class ApoderadoBeneficiarioWriteSerializer(ModelValidationMixin, serializers.Mod
         if relation.beneficiario.persona.estado != EstadoPersona.ACTIVO:
             raise serializers.ValidationError({"beneficiario": "El beneficiario debe estar activo"})
 
-        if self.instance is None:
-            self._run_model_validation(relation)
         return attrs
 
     def create(self, validated_data):
@@ -1059,6 +1065,11 @@ class ApoderadoBeneficiarioWriteSerializer(ModelValidationMixin, serializers.Mod
 
 class ApoderadoBeneficiarioBajaSerializer(serializers.Serializer):
     motivo_baja = serializers.CharField(max_length=255, allow_blank=False)
+
+    def validate_motivo_baja(self, value):
+        if not value.strip():
+            raise serializers.ValidationError("El motivo de baja no puede estar vacío")
+        return value
 
     def to_internal_value(self, data):
         unexpected = set(data) - {"activo", "motivo_baja"}

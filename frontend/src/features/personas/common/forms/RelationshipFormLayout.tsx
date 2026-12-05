@@ -65,7 +65,6 @@ export function RelationshipFormPage({
 }) {
   return (
     <section className="home-feed form-page" aria-labelledby="form-title">
-      <BackLink to={returnTo} />
       <article className="home-card">
         <header className={styles.header}>
           <span className={styles.headerIcon} aria-hidden="true">
@@ -83,6 +82,7 @@ export function RelationshipFormPage({
         </header>
         {children}
       </article>
+      <BackLink to={returnTo} />
     </section>
   );
 }

@@ -50,11 +50,17 @@ export function PersonaFormPage() {
   const selectedCover = useWatch({ control: form.control, name: "portada" });
   const persona = query.data?.data;
   const permissions = query.data?.meta?.permissions;
-  const backendDenied = permissions?.can_edit === false;
   const canIdentity = Boolean(permissions?.can_edit_identity);
   const canContact = Boolean(permissions?.can_edit_contact);
   const canPhoto = Boolean(permissions?.can_replace_photo);
   const canPortada = Boolean(permissions?.can_replace_portada);
+  // The backend distinguishes own-profile media from authorized third-party
+  // management and exposes the effective capability for this exact Persona.
+  const canReplacePhoto = canPhoto;
+  const canReplacePortada = canPortada;
+  const canEditMedia = canReplacePhoto || canReplacePortada;
+  const backendDenied =
+    permissions?.can_edit === false && !canIdentity && !canContact && !canEditMedia;
   useEffect(() => {
     if (!persona) return;
     form.reset({
@@ -137,10 +143,18 @@ export function PersonaFormPage() {
             email: values.email,
           }
         : {}),
-      ...(canPhoto && values.foto instanceof File ? { foto: values.foto } : {}),
-      ...(canPortada && values.portada instanceof File ? { portada: values.portada } : {}),
-      ...(canPhoto && values.restaurar_foto ? { restaurar_foto: true } : {}),
-      ...(canPortada && values.restaurar_portada ? { restaurar_portada: true } : {}),
+      ...(canReplacePhoto && values.foto instanceof File
+        ? { foto: values.foto }
+        : {}),
+      ...(canReplacePortada && values.portada instanceof File
+        ? { portada: values.portada }
+        : {}),
+      ...(canReplacePhoto && values.restaurar_foto
+        ? { restaurar_foto: true }
+        : {}),
+      ...(canReplacePortada && values.restaurar_portada
+        ? { restaurar_portada: true }
+        : {}),
     };
     try {
       await mutation.mutateAsync(payload);
@@ -232,7 +246,7 @@ export function PersonaFormPage() {
               />
             </>
           ) : null}
-          {canPhoto ? (
+          {canReplacePhoto ? (
             <DropzoneFileInput
               label="Foto"
               name="foto"
@@ -258,7 +272,7 @@ export function PersonaFormPage() {
               error={errors.foto?.message}
             />
           ) : null}
-          {canPortada ? (
+          {canReplacePortada ? (
             <DropzoneFileInput label="Portada" name="portada" kind="image"
               accept={{ "image/jpeg": [".jpg", ".jpeg"], "image/png": [".png"], "image/webp": [".webp"] }}
               maxSize={2 * 1024 * 1024}
@@ -266,8 +280,8 @@ export function PersonaFormPage() {
               hint="JPG, PNG o WebP; máximo 2 MB." error={errors.portada?.message}
               onFileChange={(file) => form.setValue("portada", file, { shouldDirty: true, shouldValidate: true })} />
           ) : null}
-          {canPhoto ? <label className="form-checkbox"><input type="checkbox" {...form.register("restaurar_foto")} /> Restaurar foto predeterminada</label> : null}
-          {canPortada ? <label className="form-checkbox"><input type="checkbox" {...form.register("restaurar_portada")} /> Restaurar portada predeterminada</label> : null}
+          {canReplacePhoto ? <label className="form-checkbox"><input type="checkbox" {...form.register("restaurar_foto")} /> Restaurar foto predeterminada</label> : null}
+          {canReplacePortada ? <label className="form-checkbox"><input type="checkbox" {...form.register("restaurar_portada")} /> Restaurar portada predeterminada</label> : null}
         </div>
         {preview ? (
           <img

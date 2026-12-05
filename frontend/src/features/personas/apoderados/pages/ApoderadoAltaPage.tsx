@@ -41,9 +41,11 @@ import {
 import {
   useApoderadoAltaBeneficiariosPageLoader,
   useApoderadosBeneficiarioQuery,
-  useApoderadosPageLoader,
 } from "../hooks/useApoderadosQueries";
-import { useBeneficiarioDetailQuery } from "../../beneficiarios/hooks/useBeneficiariosQueries";
+import {
+  useBeneficiarioAltaApoderadosPageLoader,
+  useBeneficiarioDetailQuery,
+} from "../../beneficiarios/hooks/useBeneficiariosQueries";
 import styles from "../../common/styles/RelationshipForms.module.css";
 
 const relationOptions = [
@@ -390,7 +392,9 @@ function BeneficiarioApoderadosManager({
   const createRelation = useApoderadoBeneficiarioMutation(beneficiarioId);
   const deactivateRelation =
     useBajaApoderadoBeneficiarioMutation(beneficiarioId);
-  const loadApoderados = useApoderadosPageLoader();
+  const loadApoderados = useBeneficiarioAltaApoderadosPageLoader(
+    beneficiary.data?.data.unidad ?? 0,
+  );
   const [guardianId, setGuardianId] = useState<number | null>(null);
   const [unlinking, setUnlinking] =
     useState<ApoderadoBeneficiarioListItem | null>(null);
@@ -436,6 +440,10 @@ function BeneficiarioApoderadosManager({
   async function associate() {
     if (!guardianId || createRelation.isPending) return;
     setActionError("");
+    if (activeRelations.some((relation) => relation.apoderado === guardianId)) {
+      setActionError("Este apoderado ya está asociado al beneficiario.");
+      return;
+    }
     try {
       await createRelation.mutateAsync({
         apoderado: guardianId,
@@ -534,7 +542,7 @@ function BeneficiarioApoderadosManager({
               onChange={(id) => setGuardianId(id)}
               loadPage={loadApoderados}
               placeholder="Escribe un nombre o apellido…"
-              hint="Solo se muestran apoderados disponibles en tu alcance."
+              hint="Puedes buscar apoderados activos de cualquier unidad o grupo."
             />
             <div className="form-grid">
               <FormSelect

@@ -44,12 +44,20 @@ export function useApoderadoBeneficiariosMutation(apoderadoId: number) {
   });
 }
 
-export function useBajaApoderadoBeneficiarioMutation(beneficiarioId: number) {
+export function useBajaApoderadoBeneficiarioMutation(
+  apoderadoId: number,
+  beneficiarioId?: number,
+) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ id, motivo }: { id: number; motivo: string }) =>
       personaRequest(() => bajaApoderadoBeneficiario(id, motivo)),
-    onSuccess: () => invalidateBeneficiarioApoderados(queryClient, beneficiarioId),
+    onSuccess: () => {
+      invalidateApoderadoBeneficiarios(queryClient, apoderadoId);
+      if (beneficiarioId) {
+        invalidateBeneficiarioApoderados(queryClient, beneficiarioId);
+      }
+    },
   });
 }
 

@@ -1000,7 +1000,12 @@ class PersonasUnidadesApiTests(APITestCase):
         )
         representative_cards = card_meta_for_page(user=representative, page=[adult, guardian])
         self.assertTrue(representative_cards[str(adult.id)]["can_download_photo"])
-        self.assertTrue(representative_cards[str(guardian.id)]["can_download_photo"])
+        self.assertFalse(representative_cards[str(guardian.id)]["can_download_photo"])
+
+        # A group representative retains media access to beneficiaries, but a
+        # beneficiary relation must not grant access to the guardian Persona.
+        beneficiary_cards = card_meta_for_page(user=representative, page=[beneficiary])
+        self.assertTrue(beneficiary_cards[str(beneficiary.id)]["can_download_photo"])
 
     def test_card_meta_se_limita_a_la_pagina_actual(self):
         self._authenticate()
@@ -2585,6 +2590,32 @@ class RbacApiTests(APITestCase):
         login = self.client.post(reverse("v1:auth-token"), {"email": f"{username}@example.test", "password": "testpass123"}, format="json")
         self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {login.data['data']['access']}")
 
+    def test_relationship_deactivation_domain_error_is_a_controlled_400(self):
+        self._auth("staff")
+        response = self.client.patch(
+            reverse("v1:apoderados-beneficiarios-detail", kwargs={"pk": self.rel.pk}),
+            {"activo": False, "motivo_baja": "Cambio familiar"},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertFalse(response.data["success"])
+        self.assertEqual(response.data["error"]["code"], "invalid")
+        self.assertIn("relacion", response.data["error"]["details"])
+
+    def test_relationship_deactivation_rejects_whitespace_reason_with_controlled_400(self):
+        self._auth("staff")
+        response = self.client.patch(
+            reverse("v1:apoderados-beneficiarios-detail", kwargs={"pk": self.rel.pk}),
+            {"activo": False, "motivo_baja": " \t\n "},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertFalse(response.data["success"])
+        self.assertEqual(response.data["error"]["code"], "invalid")
+        self.assertIn("motivo_baja", response.data["error"]["details"])
+
     def test_dashboard_visible_para_adulto_unidad(self):
         self._auth("colab")
         response = self.client.get(reverse("v1:dashboard-grupo", kwargs={"pk": self.grupo.id}))
@@ -2608,38 +2639,48 @@ class RbacApiTests(APITestCase):
         )
         self.assertEqual(response.status_code, status.HTTP_200_OK)
 
-    def test_responsable_y_asistente_pueden_subir_descargar_y_restaurar_imagenes_de_su_unidad(self):
+    def test_responsable_y_asistente_pueden_gestionar_foto_y_portada_de_su_unidad(self):
         for username, color in (("resp", "red"), ("asis", "blue")):
             with self.subTest(username=username):
                 self._auth(username)
                 image = Image.new("RGB", (1, 1), color=color)
                 content = BytesIO()
                 image.save(content, format="PNG")
-                payload = {
-                    "foto": SimpleUploadedFile("beneficiario.png", content.getvalue(), content_type="image/png"),
-                    "portada": SimpleUploadedFile("portada.png", content.getvalue(), content_type="image/png"),
-                }
                 edit_url = reverse("v1:beneficiarios-edicion", kwargs={"pk": self.beneficiario.pk})
-                response = self.client.patch(edit_url, payload, format="multipart")
-                self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
-
-                self.beneficiario.persona.refresh_from_db()
-                for route, field in (("v1:personas-foto", "foto"), ("v1:personas-portada", "portada")):
-                    download = self.client.get(reverse(route, kwargs={"pk": self.beneficiario.persona_id}))
-                    self.assertEqual(download.status_code, status.HTTP_200_OK)
-                    self.assertTrue(getattr(self.beneficiario.persona, field))
-
                 response = self.client.patch(
                     edit_url,
-                    {"restaurar_foto": "true", "restaurar_portada": "true"},
+                    {"foto": SimpleUploadedFile("beneficiario.png", content.getvalue(), content_type="image/png")},
                     format="multipart",
                 )
                 self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
-                self.beneficiario.persona.refresh_from_db()
-                self.assertFalse(self.beneficiario.persona.foto)
-                self.assertFalse(self.beneficiario.persona.portada)
-                metadata = self.client.get(edit_url)
-                self.assertFalse(metadata.data["data"]["persona"].get("portada_disponible", False))
+                response = self.client.patch(
+                    edit_url,
+                    {"portada": SimpleUploadedFile("portada.png", content.getvalue(), content_type="image/png")},
+                    format="multipart",
+                )
+                expected_cover = True
+                self.assertEqual(
+                    response.status_code,
+                    status.HTTP_200_OK if expected_cover else status.HTTP_403_FORBIDDEN,
+                    response.data,
+                )
+
+                response = self.client.patch(
+                    edit_url,
+                    {"restaurar_foto": "true"},
+                    format="multipart",
+                )
+                self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
+                response = self.client.patch(
+                    edit_url,
+                    {"restaurar_portada": "true"},
+                    format="multipart",
+                )
+                self.assertEqual(
+                    response.status_code,
+                    status.HTTP_200_OK if expected_cover else status.HTTP_403_FORBIDDEN,
+                    response.data,
+                )
 
     def test_colaborador_y_unidad_ajena_no_tienen_capacidad_ni_descarga_de_imagenes(self):
         for username, beneficiary in (("colab", self.beneficiario), ("asis", self.beneficiario_otro)):
@@ -2903,10 +2944,10 @@ class RbacApiTests(APITestCase):
         )
         self._auth("apo")
         url = reverse("v1:personas-detail", kwargs={"pk": self.user_apo.persona.pk})
-        self.assertEqual(self.client.patch(url, {"telefono": "42"}, format="json").status_code, status.HTTP_200_OK)
+        self.assertEqual(self.client.patch(url, {"telefono": "42"}, format="json").status_code, status.HTTP_403_FORBIDDEN)
         composed_url = reverse("v1:apoderados-edicion", kwargs={"pk": self.rel.apoderado_id})
         self.assertEqual(self.client.patch(composed_url, {"persona": {"telefono": "42"}}, format="json").status_code, status.HTTP_200_OK)
-        self.assertEqual(self.client.patch(url, {"nombres": "No"}, format="json").status_code, status.HTTP_200_OK)
+        self.assertEqual(self.client.patch(url, {"nombres": "No"}, format="json").status_code, status.HTTP_403_FORBIDDEN)
 
     def test_colaborador_y_usuario_sin_persona_no_mutan_persona(self):
         url = reverse("v1:personas-detail", kwargs={"pk": self.beneficiario.persona.pk})
@@ -3270,11 +3311,11 @@ class RbacApiTests(APITestCase):
         self.assertEqual(persona_permissions, {"can_edit": True, "can_edit_identity": True, "can_edit_contact": True, "can_replace_photo": True, "can_download_photo": True, "can_replace_portada": True, "can_download_portada": True})
         self.assertEqual(
             adulto_permissions,
-            {"can_edit": True, "can_edit_persona": True, "can_manage_adult_assignments": True, "can_download_photo": True, "can_download_certificate": True, "can_renew_certificate": True, "can_send_invitation": False},
+            {"can_edit": True, "can_edit_persona": True, "can_manage_adult_assignments": True, "can_download_photo": True, "can_replace_photo": True, "can_download_portada": True, "can_replace_portada": True, "can_download_certificate": True, "can_renew_certificate": True, "can_send_invitation": False},
         )
         self.assertEqual(
             beneficiario_permissions,
-            {"can_edit": True, "can_edit_identity": True, "can_edit_contact": True, "can_edit_profile_data": True, "can_download_photo": True, "can_download_portada": True, "can_manage_progression": True, "can_reassign_unit": True, "can_add_apoderado": True},
+            {"can_edit": True, "can_edit_identity": True, "can_edit_contact": True, "can_edit_profile_data": True, "can_download_photo": True, "can_replace_photo": True, "can_download_portada": True, "can_replace_portada": True, "can_manage_progression": True, "can_reassign_unit": True, "can_add_apoderado": True},
         )
         self.assertEqual(
             apoderado_permissions,
@@ -3331,18 +3372,18 @@ class RbacApiTests(APITestCase):
         self.assertEqual(persona_permissions, {"can_edit": True, "can_edit_identity": True, "can_edit_contact": True, "can_replace_photo": True, "can_download_photo": True, "can_replace_portada": True, "can_download_portada": True})
         self.assertEqual(
             adulto_permissions,
-            {"can_edit": True, "can_edit_persona": True, "can_manage_adult_assignments": True, "can_download_photo": True, "can_download_certificate": True, "can_renew_certificate": True, "can_send_invitation": False},
+            {"can_edit": True, "can_edit_persona": True, "can_manage_adult_assignments": True, "can_download_photo": True, "can_replace_photo": True, "can_download_portada": True, "can_replace_portada": True, "can_download_certificate": True, "can_renew_certificate": True, "can_send_invitation": False},
         )
         self.assertTrue(adulto_response.data["data"]["certificado_disponible"])
         self.assertEqual(
             beneficiario_permissions,
-            {"can_edit": True, "can_edit_identity": True, "can_edit_contact": True, "can_edit_profile_data": True, "can_download_photo": True, "can_download_portada": True, "can_manage_progression": True, "can_reassign_unit": True, "can_add_apoderado": True},
+            {"can_edit": True, "can_edit_identity": True, "can_edit_contact": True, "can_edit_profile_data": True, "can_download_photo": True, "can_replace_photo": True, "can_download_portada": True, "can_replace_portada": True, "can_manage_progression": True, "can_reassign_unit": True, "can_add_apoderado": True},
         )
         self.assertEqual(
             apoderado_permissions,
             {
-                "can_edit": False,
-                "can_download_photo": True,
+                "can_edit": True,
+                "can_download_photo": False,
                 "can_edit_committee": False,
                 "can_edit_relationships": True,
                 "can_manage_beneficiaries": True,
@@ -3361,8 +3402,8 @@ class RbacApiTests(APITestCase):
 
     def test_asistente_y_colaborador_reciben_permisos_segun_su_rol(self):
         cases = (
-            ("asis", {"can_edit": True, "can_edit_identity": True, "can_edit_contact": True, "can_edit_profile_data": True, "can_download_photo": True, "can_download_portada": True, "can_manage_progression": True, "can_reassign_unit": True, "can_add_apoderado": True}),
-            ("colab", {"can_edit": False, "can_edit_identity": False, "can_edit_contact": False, "can_edit_profile_data": False, "can_download_photo": False, "can_download_portada": False, "can_manage_progression": False, "can_reassign_unit": False, "can_add_apoderado": False}),
+            ("asis", {"can_edit": True, "can_edit_identity": True, "can_edit_contact": True, "can_edit_profile_data": True, "can_download_photo": True, "can_replace_photo": True, "can_download_portada": True, "can_replace_portada": True, "can_manage_progression": True, "can_reassign_unit": True, "can_add_apoderado": True}),
+            ("colab", {"can_edit": False, "can_edit_identity": False, "can_edit_contact": False, "can_edit_profile_data": False, "can_download_photo": False, "can_replace_photo": False, "can_download_portada": False, "can_replace_portada": False, "can_manage_progression": False, "can_reassign_unit": False, "can_add_apoderado": False}),
         )
 
         for username, expected_beneficiario_permissions in cases:
@@ -3382,9 +3423,9 @@ class RbacApiTests(APITestCase):
                         "can_edit": expected_persona_edit,
                         "can_edit_identity": False,
                         "can_edit_contact": expected_persona_edit,
-                        "can_replace_photo": expected_persona_edit,
+                        "can_replace_photo": username == "asis",
                         "can_download_photo": username == "asis",
-                        "can_replace_portada": expected_persona_edit,
+                        "can_replace_portada": username != "colab",
                         "can_download_portada": username == "asis",
                     },
                 )
@@ -3393,7 +3434,7 @@ class RbacApiTests(APITestCase):
                 self.assertEqual(
                     apoderado_permissions,
                     {
-                        "can_edit": False,
+                        "can_edit": username == "asis",
                         "can_download_photo": False,
                         "can_edit_committee": False,
                         "can_edit_relationships": username == "asis",
@@ -3420,10 +3461,10 @@ class RbacApiTests(APITestCase):
         )
         _, apoderado_permissions = self._get_detail_permissions("v1:apoderados-detail", self.rel.apoderado_id)
 
-        self.assertEqual(persona_permissions, {"can_edit": True, "can_edit_identity": True, "can_edit_contact": True, "can_replace_photo": True, "can_download_photo": True, "can_replace_portada": False, "can_download_portada": False})
+        self.assertEqual(persona_permissions, {"can_edit": True, "can_edit_identity": True, "can_edit_contact": True, "can_replace_photo": False, "can_download_photo": True, "can_replace_portada": False, "can_download_portada": False})
         self.assertEqual(
             beneficiario_permissions,
-            {"can_edit": False, "can_edit_identity": False, "can_edit_contact": False, "can_edit_profile_data": False, "can_download_photo": True, "can_download_portada": True, "can_manage_progression": False, "can_reassign_unit": False, "can_add_apoderado": False},
+            {"can_edit": False, "can_edit_identity": False, "can_edit_contact": False, "can_edit_profile_data": False, "can_download_photo": True, "can_replace_photo": False, "can_download_portada": True, "can_replace_portada": False, "can_manage_progression": False, "can_reassign_unit": False, "can_add_apoderado": False},
         )
         self.assertTrue(beneficiario_response.data["data"]["persona"]["foto_disponible"])
         self.assertEqual(
@@ -3487,12 +3528,51 @@ class RbacApiTests(APITestCase):
         self.assertEqual(item["beneficiario_unidad_nombre"], self.unidad.nombre)
         self.assertEqual(item["beneficiario_rama_nombre"], self.rama.nombre)
         self.assertTrue(item["can_manage"])
-        self.assertTrue(item["can_unlink"])
+        # Both the beneficiary and the guardian must retain another active
+        # relationship after this one is removed.
+        self.assertFalse(item["can_unlink"])
         serialized = str(response.data["data"])
         self.assertNotIn("20.000.003-k", serialized)
         self.assertNotIn("telefono", serialized)
         self.assertNotIn("direccion", serialized)
         self.assertNotIn("email", serialized)
+
+    def test_apoderado_beneficiario_post_reactiva_relacion_dada_de_baja(self):
+        apoderado = Apoderado.objects.create(
+            persona=Persona.objects.create(
+                rut="20.000.013-3", nombres="Reactivar", apellidos="Apoderado",
+                fecha_nacimiento="1980-01-01", sexo=SexoPersona.FEMENINO, direccion="Dir", telefono="10",
+            )
+        )
+        relation = ApoderadoBeneficiario.objects.create(
+            apoderado=apoderado,
+            beneficiario=self.beneficiario,
+            parentesco=Parentesco.TUTOR,
+            activo=False,
+            fecha_baja=timezone.now(),
+            motivo_baja="Cambio previo",
+        )
+        self._auth("staff")
+
+        response = self.client.post(
+            reverse("v1:apoderados-beneficiarios-list"),
+            {
+                "apoderado": apoderado.id,
+                "beneficiario": self.beneficiario.id,
+                "parentesco": Parentesco.MADRE,
+                "autoriza_salidas_terreno": False,
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
+        self.assertEqual(response.data["data"]["id"], relation.id)
+        relation.refresh_from_db()
+        self.assertTrue(relation.activo)
+        self.assertIsNone(relation.fecha_baja)
+        self.assertEqual(relation.motivo_baja, "")
+        self.assertIsNone(relation.baja_por)
+        self.assertEqual(relation.parentesco, Parentesco.MADRE)
 
     def test_apoderado_beneficiarios_no_expone_gestion_a_su_propio_guardian(self):
         self._auth("apo")
@@ -3691,7 +3771,7 @@ class RbacApiTests(APITestCase):
         self.assertEqual(shared.nombres, "Compartido")
         self.assertEqual(relation.parentesco, Parentesco.MADRE)
 
-    def test_persona_patch_permite_autoedicion_apoderado_hibrido(self):
+    def test_persona_patch_rechaza_autoedicion_apoderado_beneficiario_hibrido(self):
         persona = self.user_apo.persona
         Beneficiario.objects.create(
             persona=persona, rama_actual=self.rama, unidad=self.unidad,
@@ -3700,9 +3780,9 @@ class RbacApiTests(APITestCase):
         self._auth("apo")
         url = reverse("v1:personas-detail", kwargs={"pk": persona.pk})
         response = self.client.patch(url, {"direccion": "Actualizada"}, format="json")
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
         persona.refresh_from_db()
-        self.assertEqual(persona.direccion, "Actualizada")
+        self.assertEqual(persona.direccion, "Dir")
 
     def test_patch_legacy_apoderado_rechaza_forma_no_committee(self):
         self._auth("apo")

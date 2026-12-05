@@ -341,6 +341,85 @@ describe("PersonaFormPage", () => {
     );
   });
 
+  it("permite restaurar imágenes propias con la capacidad de medios, sin permisos de identidad o contacto", async () => {
+    const user = userEvent.setup();
+    vi.mocked(usePersonaDetailQuery).mockReturnValue({
+      isLoading: false,
+      isError: false,
+      data: {
+        data: { id: 8, nombres: "Ana", apellidos: "Scout" },
+        meta: {
+          permissions: {
+            can_edit: false,
+            can_edit_identity: false,
+            can_edit_contact: false,
+            can_replace_photo: true,
+            can_replace_portada: true,
+          },
+        },
+      },
+    } as ReturnType<typeof usePersonaDetailQuery>);
+    const router = createMemoryRouter(
+      [
+        { path: "/app/perfil/editar", element: <PersonaFormPage /> },
+        { path: "/app/perfil", element: <h1>Mi perfil</h1> },
+      ],
+      { initialEntries: ["/app/perfil/editar"] },
+    );
+    renderWithQueryClient(
+      <AuthContext value={auth}>
+        <RouterProvider router={router} />
+      </AuthContext>,
+    );
+
+    expect(screen.getByLabelText("Foto")).toBeInTheDocument();
+    expect(screen.getByLabelText("Portada")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Correo")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Nombres")).not.toBeInTheDocument();
+    await user.click(screen.getByLabelText("Restaurar foto predeterminada"));
+    await user.click(screen.getByLabelText("Restaurar portada predeterminada"));
+    await user.click(screen.getByRole("button", { name: "Guardar cambios" }));
+
+    expect(personaMutation.mutateAsync).toHaveBeenCalledWith({
+      restaurar_foto: true,
+      restaurar_portada: true,
+    });
+    expect(await screen.findByRole("heading", { name: "Mi perfil" })).toBeInTheDocument();
+  });
+
+  it("expone controles de imágenes al gestionar otra Persona cuando el backend autoriza", () => {
+    vi.mocked(usePersonaDetailQuery).mockReturnValue({
+      isLoading: false,
+      isError: false,
+      data: {
+        data: { id: 42, email: "otra@example.test" },
+        meta: {
+          permissions: {
+            can_edit: true,
+            can_edit_contact: true,
+            can_replace_photo: true,
+            can_replace_portada: true,
+          },
+        },
+      },
+    } as ReturnType<typeof usePersonaDetailQuery>);
+    const router = createMemoryRouter(
+      [{ path: "/app/personas/:personaId/editar", element: <PersonaFormPage /> }],
+      { initialEntries: ["/app/personas/42/editar"] },
+    );
+    renderWithQueryClient(
+      <AuthContext value={auth}>
+        <RouterProvider router={router} />
+      </AuthContext>,
+    );
+
+    expect(screen.getByLabelText("Correo")).toBeInTheDocument();
+    expect(screen.getByLabelText("Foto")).toBeInTheDocument();
+    expect(screen.getByLabelText("Portada")).toBeInTheDocument();
+    expect(screen.getByLabelText("Restaurar foto predeterminada")).toBeInTheDocument();
+    expect(screen.getByLabelText("Restaurar portada predeterminada")).toBeInTheDocument();
+  });
+
   it("muestra denegación del backend y no un formulario vacío", () => {
     vi.mocked(usePersonaDetailQuery).mockReturnValue({
       isLoading: false,

@@ -10,7 +10,7 @@ export function BirthdayAlerts({ alerts }: BirthdayAlertsProps) {
       <div className="dashboard-section-heading">
         <div>
           <p className="shell-panel-caption">Alertas</p>
-          <h2>Cumpleanos de la semana</h2>
+          <h3>Cumpleanos de la semana</h3>
         </div>
         <span className="dashboard-pill">{alerts.length}</span>
       </div>

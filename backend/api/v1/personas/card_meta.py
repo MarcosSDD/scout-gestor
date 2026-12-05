@@ -49,10 +49,6 @@ def card_meta_for_page(*, user, page):
                     active_beneficiary
                     & Q(beneficiario__unidad__grupo_id__in=responsible_group_ids)
                     | Q(adulto__asignaciones_unidad__unidad__grupo_id__in=responsible_group_ids)
-                    | Q(
-                        apoderado__relaciones_beneficiarios__beneficiario__unidad__grupo_id__in=responsible_group_ids,
-                        apoderado__relaciones_beneficiarios__beneficiario__unidad__isnull=False,
-                    )
                 )
             if hasattr(user_persona, "apoderado"):
                 photo_scope |= (

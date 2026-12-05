@@ -74,7 +74,7 @@ export function GruposPage() {
       <article className="home-card home-card--hero grupos-hero-card">
         <div>
           <p className="shell-panel-caption">Organizacion</p>
-          <h1 id="grupos-title">Grupos accesibles</h1>
+          <h2 id="grupos-title">Grupos accesibles</h2>
           <p>
             Consulta la ficha y estructura disponible segun el alcance
             autorizado por el backend.
@@ -110,7 +110,7 @@ export function GruposPage() {
                   <p className="shell-panel-caption">
                     {grupo.zona_nombre} · {grupo.distrito_nombre}
                   </p>
-                  <h2>{grupo.nombre_oficial}</h2>
+                  <h3>{grupo.nombre_oficial}</h3>
                 </div>
                 <span className="dashboard-status-badge">
                   {grupo.estado_vigencia}

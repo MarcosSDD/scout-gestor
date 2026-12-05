@@ -236,11 +236,11 @@ function Page({
 }) {
   return (
     <section className="home-feed form-page" aria-labelledby="form-title">
-      <BackLink to={returnTo} />
       <article className="home-card">
         <h1 id="form-title">{title}</h1>
         {children}
       </article>
+      <BackLink to={returnTo} />
     </section>
   );
 }

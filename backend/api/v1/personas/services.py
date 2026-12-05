@@ -270,12 +270,24 @@ def assert_generic_persona_patch_allowed(*, user, persona: Persona) -> Persona:
     writes must use their composed policy, including for hybrid identities.
     """
     locked = Persona.objects.select_for_update().get(pk=persona.pk)
+    has_guardian = Apoderado.objects.filter(persona_id=locked.pk).exists()
+    has_beneficiary = Beneficiario.objects.filter(persona_id=locked.pk).exists()
+    has_adult = Adulto.objects.filter(persona_id=locked.pk).exists()
+
+    # A shared Persona must not select the guardian's generic write policy by
+    # accident.  In particular, the own-Persona exception below cannot be
+    # evaluated before this check: a guardian who is also a beneficiary or an
+    # adult must use the composed profile endpoint, where every affected scope
+    # is authorized together.
+    if has_guardian and (has_beneficiary or has_adult):
+        raise PermissionDenied(
+            "No tiene permisos para editar esta Persona por este endpoint; use el endpoint de edicion del perfil"
+        )
+
     actor_persona = Persona.objects.filter(usuario_id=getattr(user, "pk", None)).only("pk").first()
     if actor_persona and actor_persona.pk == locked.pk and locked.estado == EstadoPersona.ACTIVO:
         return locked
-    has_guardian = Apoderado.objects.filter(persona_id=locked.pk).exists()
-    has_beneficiary = Beneficiario.objects.filter(persona_id=locked.pk).exists()
-    if has_guardian and not has_beneficiary and not Adulto.objects.filter(persona_id=locked.pk).exists():
+    if has_guardian and not has_beneficiary and not has_adult:
         raise PermissionDenied(
             "No tiene permisos para editar esta Persona por este endpoint; use el endpoint de edicion del perfil"
         )
@@ -1265,9 +1277,6 @@ def reassign_beneficiario(*, user, beneficiario: Beneficiario, data: dict) -> Be
 def create_apoderado_beneficiario(*, user, data: dict) -> ApoderadoBeneficiario:
     """Associate an existing guardian and beneficiary in an authorized scope."""
     from api.v1.access import can_manage_apoderado_beneficiario
-    relation = ApoderadoBeneficiario.objects.select_for_update().filter(
-        apoderado_id=data["apoderado"].pk, beneficiario_id=data["beneficiario"].pk
-    ).first()
     # ``Beneficiario.unidad`` is nullable. PostgreSQL rejects FOR UPDATE over
     # the nullable side of that outer join, so lock each scope-bearing row
     # separately and attach the locked objects to the instances used below.
@@ -1277,6 +1286,14 @@ def create_apoderado_beneficiario(*, user, data: dict) -> ApoderadoBeneficiario:
         beneficiary.unidad = Unidad.objects.select_for_update().get(pk=beneficiary.unidad_id)
     guardian = Apoderado.objects.select_for_update(of=("self",)).get(pk=data["apoderado"].pk)
     guardian.persona = Persona.objects.select_for_update().get(pk=guardian.persona_id)
+    # Both scope-bearing records are locked before looking up the relation.
+    # This serializes concurrent attempts for the same guardian/beneficiary
+    # pair and lets an inactive relation be reactivated rather than rejected
+    # by pre-service uniqueness validation.
+    relation = ApoderadoBeneficiario.objects.select_for_update().filter(
+        apoderado_id=guardian.pk,
+        beneficiario_id=beneficiary.pk,
+    ).first()
     if not can_manage_apoderado_beneficiario(user, beneficiary):
         raise PermissionDenied("No tiene permisos para gestionar esta relacion")
     if guardian.persona.estado != EstadoPersona.ACTIVO or beneficiary.persona.estado != EstadoPersona.ACTIVO:
@@ -1307,26 +1324,97 @@ def create_apoderado_beneficiario(*, user, data: dict) -> ApoderadoBeneficiario:
 
 @transaction.atomic
 def deactivate_apoderado_beneficiario(*, user, relation_id: int, motivo_baja: str) -> ApoderadoBeneficiario:
-    """Logically remove a link, never allowing a beneficiary without a guardian."""
-    from api.v1.access import can_manage_apoderado_beneficiario
-    relation = ApoderadoBeneficiario.objects.select_for_update(of=("self",)).get(pk=relation_id)
+    """Logically remove a link while preserving both sides of the relationship.
+
+    The participant rows and every relationship row touching either participant
+    are locked before the active counts are evaluated.  This makes the
+    validation a re-check under the transaction lock rather than a decision
+    based on a stale queryset.
+    """
+    from api.v1.access import is_full_access
+    from organizacion.models import ConsejoGrupo
+
+    # The request user and its reverse relations may be stale by the time this
+    # service runs.  Lock and reload the complete authorization inputs before
+    # making any decision.
+    locked_user = user.__class__.objects.select_for_update().get(pk=user.pk)
+
+    # Read the immutable endpoints first, then acquire locks in the same
+    # beneficiary -> guardian order used by relationship creation.  Locking
+    # the relation before either endpoint could deadlock two concurrent unlink
+    # operations involving the same guardian.
+    relation = ApoderadoBeneficiario.objects.get(pk=relation_id)
     beneficiary = Beneficiario.objects.select_for_update(of=("self",)).get(pk=relation.beneficiario_id)
     beneficiary.persona = Persona.objects.select_for_update().get(pk=beneficiary.persona_id)
     if beneficiary.unidad_id:
         beneficiary.unidad = Unidad.objects.select_for_update().get(pk=beneficiary.unidad_id)
     guardian = Apoderado.objects.select_for_update(of=("self",)).get(pk=relation.apoderado_id)
     guardian.persona = Persona.objects.select_for_update().get(pk=guardian.persona_id)
+
+    actor_persona = Persona.objects.select_for_update().filter(usuario_id=locked_user.pk).first()
+    actor_adulto = (
+        Adulto.objects.select_for_update().filter(persona_id=actor_persona.pk).first()
+        if actor_persona else None
+    )
+    if actor_adulto:
+        responsible_groups = list(
+            ConsejoGrupo.objects.select_for_update().filter(responsable_grupo_id=actor_adulto.pk)
+        )
+        actor_assignments = list(
+            AdultoUnidadRol.objects.select_for_update().filter(adulto_id=actor_adulto.pk)
+        )
+    else:
+        responsible_groups = []
+        actor_assignments = []
+
+    # Re-lock the target relation and all links on either side.  The latter is
+    # essential: another transaction may otherwise add/remove a sibling link
+    # between the initial read and the count below.
+    relation = ApoderadoBeneficiario.objects.select_for_update().get(pk=relation_id)
+    related_relations = list(
+        ApoderadoBeneficiario.objects.select_for_update().filter(
+            Q(beneficiario_id=beneficiary.pk) | Q(apoderado_id=guardian.pk)
+        )
+    )
     relation.beneficiario = beneficiary
     relation.apoderado = guardian
     if not relation.activo:
         raise ValidationError("La relacion ya está dada de baja")
-    if not can_manage_apoderado_beneficiario(user, relation.beneficiario):
+    if is_full_access(locked_user):
+        authorized = True
+    else:
+        responsible_group_ids = {item.grupo_id for item in responsible_groups}
+        editable_unit_ids = {
+            item.unidad_id for item in actor_assignments
+            if item.rol in (RolAdultoUnidad.RESPONSABLE, RolAdultoUnidad.ASISTENTE)
+        }
+        authorized = bool(
+            actor_persona
+            and actor_persona.estado == EstadoPersona.ACTIVO
+            and actor_adulto
+            and actor_adulto.certificado_vigente
+            and beneficiary.unidad
+            and beneficiary.unidad.estado == EstadoUnidad.ACTIVA
+            and beneficiary.persona.estado == EstadoPersona.ACTIVO
+            and (
+                beneficiary.unidad.grupo_id in responsible_group_ids
+                or beneficiary.unidad_id in editable_unit_ids
+            )
+        )
+    if not authorized:
         raise PermissionDenied("No tiene permisos para dar de baja esta relacion")
-    active_count = ApoderadoBeneficiario.objects.select_for_update().filter(
-        beneficiario_id=relation.beneficiario_id, activo=True
-    ).count()
-    if active_count <= 1:
+    if not motivo_baja or not motivo_baja.strip():
+        raise ValidationError({"motivo_baja": "El motivo de baja no puede estar vacío"})
+    active_beneficiary_links = sum(
+        item.activo and item.beneficiario_id == beneficiary.pk for item in related_relations
+    )
+    active_guardian_links = sum(
+        item.activo and item.apoderado_id == guardian.pk for item in related_relations
+    )
+    if active_beneficiary_links <= 1:
         raise ValidationError({"relacion": "No se puede dar de baja al ultimo apoderado activo"})
+    if active_guardian_links <= 1:
+        raise ValidationError({"relacion": "No se puede dar de baja al ultimo beneficiario activo del apoderado"})
     relation.activo = False
     relation.fecha_baja = timezone.now()
     relation.motivo_baja = motivo_baja.strip()

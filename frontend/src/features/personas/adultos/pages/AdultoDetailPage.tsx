@@ -110,7 +110,6 @@ function AdultDetailLayout({
       className={`home-feed ${styles.page}`}
       aria-label={`Ficha de ${name}`}
     >
-      <BackLink to="/app/personas/adultos" label="Volver a adultos" />
       <PersonProfileHeaderCard
         name={name}
         role="Adulto"
@@ -143,10 +142,10 @@ function AdultDetailLayout({
       />
       {section.current === "informacion" ? (
         <section
-          id="informacion"
-          className={`home-card ${styles.section}`}
-          tabIndex={-1}
-          aria-labelledby="adult-information-title"
+        id="informacion"
+        className={`home-card ${styles.section}`}
+        tabIndex={-1}
+        aria-labelledby="adult-information-title"
         >
           <SectionHeader
             id="adult-information-title"
@@ -158,16 +157,16 @@ function AdultDetailLayout({
               ...personItems(data.persona),
               {
                 label: "Rol",
-                 value: data.rol_principal,
+                value: data.rol_principal,
                 icon: <FiUserCheck />,
               },
               {
                 label: "Certificado",
                 value: data.certificado_vigente
-                  ? "Vigente"
-                  : data.certificado_vigencia_hasta
-                    ? "Vencido"
-                    : "Pendiente",
+                ? "Vigente"
+                : data.certificado_vigencia_hasta
+                ? "Vencido"
+                : "Pendiente",
                 icon: <FiCheckSquare />,
               },
             ]}
@@ -177,6 +176,7 @@ function AdultDetailLayout({
       {section.current === "asignaciones" ? (
         <AdultAssignments adultoId={data.id} section />
       ) : null}
+      <BackLink to="/app/personas/adultos" label="Volver a adultos" />
     </section>
   );
 }

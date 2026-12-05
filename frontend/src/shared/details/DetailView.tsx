@@ -41,7 +41,6 @@ export function DetailView({
     );
   return (
     <section className="home-feed detail-page" aria-labelledby="detail-title">
-      <BackLink to={backTo} label={`Volver a ${backLabel}`} />
       <article className="home-card detail-card">
         <div>
           <p className="shell-panel-caption">{eyebrow}</p>
@@ -50,6 +49,7 @@ export function DetailView({
         {media}
         <DetailFields items={items} />
       </article>
+      <BackLink to={backTo} label={`Volver a ${backLabel}`} />
     </section>
   );
 }

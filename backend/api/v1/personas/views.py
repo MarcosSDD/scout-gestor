@@ -69,6 +69,7 @@ from api.v1.access import (
     can_view_persona_portada,
     can_replace_persona_portada,
     get_accessible_adultos_qs,
+    get_readable_adultos_qs,
     get_accessible_apoderados_qs,
     get_accessible_beneficiarios_qs,
     get_accessible_personas_qs,
@@ -381,7 +382,7 @@ class AdultoListCreateView(_FileWriteThrottleMixin, _ListResponseMixin, GenericA
     queryset = Adulto.objects.select_related("persona").order_by("persona__apellidos", "persona__nombres")
 
     def get_queryset(self):
-        queryset = get_accessible_adultos_qs(self.request.user).select_related("persona").order_by(
+        queryset = get_readable_adultos_qs(self.request.user).select_related("persona").order_by(
             "persona__apellidos", "persona__nombres"
         )
 
@@ -495,7 +496,16 @@ class AdultoRetrieveUpdateView(_FileWriteThrottleMixin, GenericAPIView):
     queryset = Adulto.objects.select_related("persona")
 
     def get_queryset(self):
-        return get_accessible_adultos_qs(self.request.user).select_related("persona")
+        readable = get_readable_adultos_qs(self.request.user)
+        if self.request.method == "GET":
+            queryset = readable
+        else:
+            # Keep the existing write lookup for representatives/staff, while
+            # allowing a same-group reader to reach the explicit write
+            # permission (and receive 403 rather than silently changing the
+            # read scope into write authority).
+            queryset = get_accessible_adultos_qs(self.request.user) | readable
+        return queryset.select_related("persona").distinct()
 
     def get(self, request, pk):
         instance = get_object_or_404(self.get_queryset(), pk=pk)
@@ -541,7 +551,16 @@ class AdultoEdicionView(_FileWriteThrottleMixin, GenericAPIView):
     parser_classes = [JSONParser, MultiPartParser, FormParser]
 
     def get_queryset(self):
-        return get_accessible_adultos_qs(self.request.user).select_related("persona")
+        readable = get_readable_adultos_qs(self.request.user)
+        if self.request.method == "GET":
+            # The composed editor is a write-oriented surface.  The broader
+            # same-group adult read scope belongs to the list/detail endpoints
+            # and must not expose this editor to assistants inspecting another
+            # unit's adult profile.
+            queryset = get_accessible_adultos_qs(self.request.user)
+        else:
+            queryset = get_accessible_adultos_qs(self.request.user) | readable
+        return queryset.select_related("persona").distinct()
 
     def _get(self, pk):
         return get_object_or_404(self.get_queryset(), pk=pk)
@@ -1260,9 +1279,16 @@ class ApoderadoBeneficiarioRetrieveUpdateView(GenericAPIView):
         if request.data.get("activo") is False:
             baja = ApoderadoBeneficiarioBajaSerializer(data=request.data)
             baja.is_valid(raise_exception=True)
-            instance = deactivate_apoderado_beneficiario(
-                user=request.user, relation_id=pk, motivo_baja=baja.validated_data["motivo_baja"]
-            )
+            try:
+                instance = deactivate_apoderado_beneficiario(
+                    user=request.user, relation_id=pk, motivo_baja=baja.validated_data["motivo_baja"]
+                )
+            except DjangoValidationError as exc:
+                # Services use Django's ValidationError for domain rules;
+                # translate it at the HTTP boundary so DRF's envelope handler
+                # returns a controlled 400 instead of an uncaught 500.
+                details = getattr(exc, "message_dict", None) or getattr(exc, "messages", [str(exc)])
+                raise ValidationError(details) from exc
             return success_response(data=ApoderadoBeneficiarioListSerializer(instance, context={"request": request}).data, message="Relacion dada de baja")
         if not can_manage_apoderado_beneficiario(request.user, instance.beneficiario):
             raise PermissionDenied("No tiene permisos para editar esta relacion")

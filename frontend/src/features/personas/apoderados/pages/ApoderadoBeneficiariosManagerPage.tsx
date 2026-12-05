@@ -62,11 +62,12 @@ export function ApoderadoBeneficiariosManagerPage() {
   const permissions = query.data?.meta?.permissions;
   const canManage = Boolean(permissions?.can_manage_beneficiaries);
   const createRelation = useApoderadoBeneficiariosMutation(apoderadoId);
-  const bajaMutation = useBajaApoderadoBeneficiarioMutation(0);
+  const bajaMutation = useBajaApoderadoBeneficiarioMutation(apoderadoId);
   const loadBeneficiarios = useApoderadoAltaBeneficiariosPageLoader();
   const [beneficiarioId, setBeneficiarioId] = useState<number | null>(null);
   const [openAction, setOpenAction] = useState<"link" | "create" | null>(null);
   const [actionError, setActionError] = useState("");
+  const [unlinkError, setUnlinkError] = useState("");
   const [unlinking, setUnlinking] = useState<ApoderadoBeneficiarioListItem | null>(null);
   const [motivo, setMotivo] = useState("");
   const [parentesco, setParentesco] = useState<BeneficiarioExistenteAltaFormValues["relacion"]["parentesco"]>("MADRE");
@@ -98,8 +99,9 @@ export function ApoderadoBeneficiariosManagerPage() {
       toast.success("Beneficiario desasociado.");
       setUnlinking(null);
       setMotivo("");
+      setUnlinkError("");
     } catch (error) {
-      setActionError(toApiError(error).error.message);
+      setUnlinkError(toApiError(error).error.message);
     }
   }
 
@@ -133,10 +135,11 @@ export function ApoderadoBeneficiariosManagerPage() {
       </section>
       <ApoderadoBeneficiariosList
         apoderadoId={apoderadoId}
+        compact
         onUnlink={(relation) => {
           setUnlinking(relation);
           setMotivo("");
-          setActionError("");
+          setUnlinkError("");
         }}
       />
       {canManage ? (
@@ -224,11 +227,16 @@ export function ApoderadoBeneficiariosManagerPage() {
             onChange={(event) => setMotivo(event.target.value)}
             error={!motivo.trim() ? "Indica un motivo para continuar." : undefined}
           />
+          {unlinkError ? (
+            <p role="alert" className="form-control__error">
+              {unlinkError}
+            </p>
+          ) : null}
           <div>
             <button
               type="button"
               className="button button--secondary"
-              onClick={() => { setUnlinking(null); setMotivo(""); }}
+              onClick={() => { setUnlinking(null); setMotivo(""); setUnlinkError(""); }}
             >
               Cancelar
             </button>

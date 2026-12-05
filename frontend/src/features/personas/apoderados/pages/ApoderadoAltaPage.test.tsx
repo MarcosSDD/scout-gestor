@@ -5,8 +5,11 @@ import { vi } from "vitest";
 
 import { renderWithQueryClient } from "../../../../test/renderWithQueryClient";
 import { ApoderadoAltaPage } from "./ApoderadoAltaPage";
-import { useApoderadoAltaBeneficiariosPageLoader, useApoderadosBeneficiarioQuery, useApoderadosPageLoader } from "../hooks/useApoderadosQueries";
-import { useBeneficiarioDetailQuery } from "../../beneficiarios/hooks/useBeneficiariosQueries";
+import { useApoderadoAltaBeneficiariosPageLoader, useApoderadosBeneficiarioQuery } from "../hooks/useApoderadosQueries";
+import {
+  useBeneficiarioAltaApoderadosPageLoader,
+  useBeneficiarioDetailQuery,
+} from "../../beneficiarios/hooks/useBeneficiariosQueries";
 
 const mutation = vi.hoisted(() => ({
   mutateAsync: vi.fn().mockResolvedValue({ data: { apoderado: { id: 33, persona: 81 }, apoderado_beneficiarios: [] } }),
@@ -14,8 +17,11 @@ const mutation = vi.hoisted(() => ({
 }));
 
 vi.mock("../../../../api/errors", () => ({ toApiError: (error: unknown) => error }));
-vi.mock("../hooks/useApoderadosQueries", () => ({ useApoderadoAltaBeneficiariosPageLoader: vi.fn(), useApoderadosBeneficiarioQuery: vi.fn(), useApoderadosPageLoader: vi.fn() }));
-vi.mock("../../beneficiarios/hooks/useBeneficiariosQueries", () => ({ useBeneficiarioDetailQuery: vi.fn() }));
+vi.mock("../hooks/useApoderadosQueries", () => ({ useApoderadoAltaBeneficiariosPageLoader: vi.fn(), useApoderadosBeneficiarioQuery: vi.fn() }));
+vi.mock("../../beneficiarios/hooks/useBeneficiariosQueries", () => ({
+  useBeneficiarioAltaApoderadosPageLoader: vi.fn(),
+  useBeneficiarioDetailQuery: vi.fn(),
+}));
 vi.mock("../hooks/useApoderadosMutations", () => ({ useApoderadoAltaMutation: vi.fn(() => mutation), useApoderadoBeneficiarioMutation: vi.fn(() => ({ mutateAsync: vi.fn(), isPending: false })), useBajaApoderadoBeneficiarioMutation: vi.fn(() => ({ mutateAsync: vi.fn(), isPending: false })) }));
 vi.mock("../../../../shared/forms/AsyncOptionSelect", () => ({
   AsyncOptionSelect: ({ label, onChange, error }: {
@@ -59,9 +65,9 @@ describe("ApoderadoAltaPage", () => {
         hasMore: false,
       }),
     );
-    vi.mocked(useBeneficiarioDetailQuery).mockReturnValue({ data: { data: { persona: { nombres: "Nina", apellidos: "Scout" } }, meta: { permissions: { can_add_apoderado: true } } }, isLoading: false, isError: false } as never);
+    vi.mocked(useBeneficiarioDetailQuery).mockReturnValue({ data: { data: { persona: { nombres: "Nina", apellidos: "Scout" }, unidad: 17 }, meta: { permissions: { can_add_apoderado: true } } }, isLoading: false, isError: false } as never);
     vi.mocked(useApoderadosBeneficiarioQuery).mockReturnValue({ data: { data: [] }, isLoading: false, isError: false } as never);
-    vi.mocked(useApoderadosPageLoader).mockReturnValue(vi.fn().mockResolvedValue({ options: [], hasMore: false }));
+    vi.mocked(useBeneficiarioAltaApoderadosPageLoader).mockReturnValue(vi.fn().mockResolvedValue({ options: [], hasMore: false }));
   });
 
   it("vuelve sin confirmación cuando no hay cambios", async () => {
@@ -101,6 +107,7 @@ describe("ApoderadoAltaPage", () => {
     expect(screen.getByRole("heading", { name: /Apoderados asociados/ })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Vincular apoderado existente" })).toHaveAttribute("aria-expanded", "false");
     expect(screen.getByRole("button", { name: "Crear nuevo apoderado" })).toHaveAttribute("aria-expanded", "false");
+    expect(useBeneficiarioAltaApoderadosPageLoader).toHaveBeenCalledWith(17);
   });
 
   it("uses an exclusive accordion for association actions and preserves draft values", async () => {
@@ -123,6 +130,42 @@ describe("ApoderadoAltaPage", () => {
 
     await user.click(createToggle);
     expect(createToggle).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("does not submit an already associated guardian", async () => {
+    const user = userEvent.setup();
+    const linkMutation = vi.fn();
+    vi.mocked(useApoderadosBeneficiarioQuery).mockReturnValue({
+      data: {
+        data: [
+          {
+            id: 1,
+            apoderado: 7,
+            apoderado_persona_nombre: "Apoderado existente",
+            beneficiario: 44,
+            beneficiario_persona_nombre: "Nina Scout",
+            parentesco: "MADRE",
+            autoriza_salidas_terreno: false,
+            fecha_autorizacion: null,
+          },
+        ],
+      },
+      isLoading: false,
+      isError: false,
+    } as never);
+    const mutations = await import("../hooks/useApoderadosMutations");
+    vi.mocked(mutations.useApoderadoBeneficiarioMutation).mockReturnValue({
+      mutateAsync: linkMutation,
+      isPending: false,
+    } as never);
+    renderPage("/app/personas/beneficiarios/44/apoderados/nuevo");
+
+    await user.click(screen.getByRole("button", { name: "Vincular apoderado existente" }));
+    await user.click(screen.getByRole("button", { name: "Buscar apoderado" }));
+    await user.click(screen.getByRole("button", { name: "Vincular apoderado" }));
+
+    expect(await screen.findByText("Este apoderado ya está asociado al beneficiario.")).toBeInTheDocument();
+    expect(linkMutation).not.toHaveBeenCalled();
   });
 
   it("sends only the guardian and relationship contract", async () => {
