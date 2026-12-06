@@ -1,5 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import {
   FiClipboard,
@@ -23,8 +23,9 @@ import { SectionLabel } from "../components/SectionLabel";
 import { StructuralFormPage } from "../components/StructuralFormPage";
 import { StructuralState } from "../components/StructuralState";
 import styles from "../components/StructuralForm.module.css";
+import { toApiError } from "../../../api/errors";
+import { ConfirmationDialog } from "../../../shared/ui/ConfirmationDialog";
 import {
-  useUnidadBrandingCommand,
   useUnidadCommand,
 } from "../hooks/useStructuralMutations";
 import { useOptionPageLoader } from "../hooks/useStructuralQueries";
@@ -43,10 +44,11 @@ export function UnidadFormPage() {
   const editing = id > 0;
   const detail = useUnidadDetailQuery(id);
   const command = useUnidadCommand();
-  const brandingCommand = useUnidadBrandingCommand(id);
   const navigate = useNavigate();
   const initialGroupId = asId(searchParams.get("grupo_id") ?? undefined);
   const initialGroupName = searchParams.get("grupo_nombre");
+  const [showInactiveBlockedDialog, setShowInactiveBlockedDialog] =
+    useState(false);
   const form = useForm<UnidadFormValues>({
     resolver: zodResolver(unidadSchema),
     defaultValues: {
@@ -122,35 +124,43 @@ export function UnidadFormPage() {
         onSubmit={form.handleSubmit(async (values) => {
           try {
             const response =
-              canEditStructure || !editing
+              canEditStructure || canManageBranding || !editing
                 ? await command.mutateAsync({
                     id: editing ? id : undefined,
                     values,
+                    includeStructuralFields: canEditStructure || !editing,
                   })
                 : undefined;
             const savedId =
               (response as { data?: { id?: number } } | undefined)?.data?.id ??
               id;
-            const branding = {
-              ...(values.logo instanceof File ? { logo: values.logo } : {}),
-              ...(values.portada instanceof File
-                ? { portada: values.portada }
-                : {}),
-              ...(values.restaurar_logo ? { restaurar_logo: true } : {}),
-              ...(values.restaurar_portada ? { restaurar_portada: true } : {}),
-            };
-            if (Object.keys(branding).length && savedId) {
-              if (!editing) {
+            if (!editing && savedId) {
+              const branding = {
+                ...(values.logo instanceof File ? { logo: values.logo } : {}),
+                ...(values.portada instanceof File
+                  ? { portada: values.portada }
+                  : {}),
+              };
+              if (Object.keys(branding).length) {
                 const { patchUnidadBranding } = await import(
                   "../../../api/unidadesApi"
                 );
                 await patchUnidadBranding(savedId, branding);
-              } else await brandingCommand.mutateAsync(branding);
+              }
             }
             toast.success("Unidad guardada.");
             allowDirtyNavigation();
             navigate(`/app/unidades/${savedId}`);
           } catch (error) {
+            const apiError = toApiError(error);
+            if (
+              editing &&
+              canEditStructure &&
+              values.estado === "INACTIVA" &&
+              isValidationError(apiError)
+            ) {
+              setShowInactiveBlockedDialog(true);
+            }
             server.handle(error);
           }
         })}
@@ -342,10 +352,23 @@ export function UnidadFormPage() {
           </fieldset>
         ) : null}
         <FormActions
-          isSubmitting={command.isPending || brandingCommand.isPending}
+          isSubmitting={command.isPending}
           submitLabel="Guardar"
         />
       </form>
+      <ConfirmationDialog
+        open={showInactiveBlockedDialog}
+        title="No se puede inactivar la unidad"
+        confirmLabel="Entendido"
+        onCancel={() => setShowInactiveBlockedDialog(false)}
+        onConfirm={() => setShowInactiveBlockedDialog(false)}
+      >
+        No se puede inactivar la unidad. Existen dirigentes y/o beneficiarios vinculados a esta unidad. Primero debes resolver sus vínculos.
+      </ConfirmationDialog>
     </StructuralFormPage>
   );
+}
+
+function isValidationError(error: ReturnType<typeof toApiError>) {
+  return error.error.status === 400 || error.error.code === "validation_error";
 }

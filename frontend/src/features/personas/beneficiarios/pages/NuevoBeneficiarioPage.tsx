@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { useNavigate } from "react-router-dom";
 import { toast } from "react-toastify";
-import { FiUsers } from "react-icons/fi";
+import { FiLink, FiUserPlus } from "react-icons/fi";
 
 import { toApiError } from "../../../../api/errors";
 import { AsyncOptionSelect } from "../../../../shared/forms/AsyncOptionSelect";
@@ -17,6 +17,7 @@ import { useUnsavedChanges } from "../../../../shared/forms/useUnsavedChanges";
 import { AccordionSection } from "../../common/forms/RelationshipFormLayout";
 import { FormPage } from "../../common/forms/PersonaFormLayout";
 import { errorsForSummary } from "../../common/forms/personaFormUtils";
+import styles from "../../common/styles/RelationshipForms.module.css";
 import { applyAltaServerErrors } from "../forms/applyBeneficiarioAltaServerErrors";
 import { useBeneficiarioAltaMutation, useBeneficiarioExistenteAltaMutation } from "../hooks/useBeneficiariosMutations";
 import { useBeneficiarioAltaApoderadosPageLoader, useBeneficiarioAltaUnidadesQuery } from "../hooks/useBeneficiariosQueries";
@@ -263,100 +264,111 @@ export function NuevoBeneficiarioPage({
               onFileChange={(file) => form.setValue("beneficiario.portada", file, { shouldDirty: true, shouldValidate: true })} />
           </div>
         </fieldset>
-        <AccordionSection
-          title="Usar un apoderado existente"
-          icon={<FiUsers />}
-          isOpen={guardianMode === "existente"}
-          onToggle={() =>
-            form.setValue(
-              "modo_apoderado",
-              guardianMode === "existente" ? "nuevo" : "existente",
-              { shouldDirty: true, shouldValidate: true },
-            )
-          }
-        >
-          <fieldset>
-            <legend>Apoderado existente</legend>
-            <AsyncOptionSelect
-              name="apoderado_existente"
-              label="Buscar por nombre"
-              value={selectedGuardianId || null}
-              onChange={(id) => {
-                form.setValue("apoderado_existente", id, {
-                  shouldDirty: true,
-                  shouldValidate: true,
-                });
-                form.clearErrors("apoderado_existente");
-              }}
-              loadPage={loadApoderados}
-              cacheKey={selectedUnitId}
-              disabled={!selectedUnitId}
-              error={errors.apoderado_existente?.message}
-              placeholder="Escribe un nombre o apellido…"
-              hint={
-                selectedUnitId
-                  ? "Se muestran todos los apoderados activos, sin importar la unidad de sus beneficiarios actuales."
-                  : "Selecciona una unidad para buscar apoderados."
-              }
-            />
-          </fieldset>
-        </AccordionSection>
-        {guardianMode === "nuevo" ? <fieldset>
-          <legend>Nuevo apoderado</legend>
-          <div className="form-grid">
-            <FormField
-              label="RUT"
-              {...form.register("apoderado.rut")}
-              error={errors.apoderado?.rut?.message}
-            />
-            <FormField
-              label="Nombres"
-              {...form.register("apoderado.nombres")}
-              error={errors.apoderado?.nombres?.message}
-            />
-            <FormField
-              label="Apellidos"
-              {...form.register("apoderado.apellidos")}
-              error={errors.apoderado?.apellidos?.message}
-            />
-            <FormField
-              label="Fecha de nacimiento"
-              type="date"
-              {...form.register("apoderado.fecha_nacimiento")}
-              error={errors.apoderado?.fecha_nacimiento?.message}
-            />
-            <FormField
-              label="Dirección"
-              required
-              {...form.register("apoderado.direccion")}
-              error={errors.apoderado?.direccion?.message}
-            />
-            <FormField
-              label="Teléfono"
-              type="tel"
-              required
-              {...form.register("apoderado.telefono")}
-              error={errors.apoderado?.telefono?.message}
-            />
-            <FormSelect
-              label="Sexo"
-              options={[
-                { value: "M", label: "Masculino" },
-                { value: "F", label: "Femenino" },
-                { value: "NB", label: "No binario" },
-                { value: "OT", label: "Otro" },
-              ]}
-              {...form.register("apoderado.sexo")}
-              error={errors.apoderado?.sexo?.message}
-            />
-            <FormField
-              label="Correo"
-              type="email"
-              {...form.register("apoderado.email")}
-              error={errors.apoderado?.email?.message}
-            />
-          </div>
-        </fieldset> : null}
+        <div className={styles.accordion}>
+          <AccordionSection
+            title="Vincular apoderado existente"
+            icon={<FiLink aria-hidden="true" />}
+            isOpen={guardianMode === "existente"}
+            onToggle={() =>
+              form.setValue("modo_apoderado", "existente", {
+              })
+            }
+          >
+            <fieldset>
+              <legend>Apoderado existente</legend>
+              <AsyncOptionSelect
+                name="apoderado_existente"
+                label="Buscar por nombre"
+                value={selectedGuardianId || null}
+                onChange={(id) => {
+                  form.setValue("apoderado_existente", id, {
+                    shouldDirty: true,
+                    shouldValidate: true,
+                  });
+                  form.clearErrors("apoderado_existente");
+                }}
+                loadPage={loadApoderados}
+                cacheKey={selectedUnitId}
+                disabled={!selectedUnitId}
+                error={errors.apoderado_existente?.message}
+                placeholder="Escribe un nombre o apellido…"
+                hint={
+                  selectedUnitId
+                    ? "Se muestran todos los apoderados activos, sin importar la unidad de sus beneficiarios actuales."
+                    : "Selecciona una unidad para buscar apoderados."
+                }
+              />
+            </fieldset>
+          </AccordionSection>
+          <AccordionSection
+            title="Crear nuevo apoderado"
+            icon={<FiUserPlus aria-hidden="true" />}
+            isOpen={guardianMode === "nuevo"}
+            onToggle={() =>
+              form.setValue("modo_apoderado", "nuevo", {
+                shouldDirty: true,
+                shouldValidate: true,
+              })
+            }
+          >
+            <fieldset>
+              <legend>Nuevo apoderado</legend>
+              <div className="form-grid">
+                <FormField
+                  label="RUT"
+                  {...form.register("apoderado.rut")}
+                  error={errors.apoderado?.rut?.message}
+                />
+                <FormField
+                  label="Nombres"
+                  {...form.register("apoderado.nombres")}
+                  error={errors.apoderado?.nombres?.message}
+                />
+                <FormField
+                  label="Apellidos"
+                  {...form.register("apoderado.apellidos")}
+                  error={errors.apoderado?.apellidos?.message}
+                />
+                <FormField
+                  label="Fecha de nacimiento"
+                  type="date"
+                  {...form.register("apoderado.fecha_nacimiento")}
+                  error={errors.apoderado?.fecha_nacimiento?.message}
+                />
+                <FormField
+                  label="Dirección"
+                  required
+                  {...form.register("apoderado.direccion")}
+                  error={errors.apoderado?.direccion?.message}
+                />
+                <FormField
+                  label="Teléfono"
+                  type="tel"
+                  required
+                  {...form.register("apoderado.telefono")}
+                  error={errors.apoderado?.telefono?.message}
+                />
+                <FormSelect
+                  label="Sexo"
+                  options={[
+                    { value: "M", label: "Masculino" },
+                    { value: "F", label: "Femenino" },
+                    { value: "NB", label: "No binario" },
+                    { value: "OT", label: "Otro" },
+                  ]}
+                  {...form.register("apoderado.sexo")}
+                  error={errors.apoderado?.sexo?.message}
+                />
+                <FormField
+                  label="Correo"
+                  type="email"
+                  {...form.register("apoderado.email")}
+                  error={errors.apoderado?.email?.message}
+                />
+              </div>
+            </fieldset>
+          </AccordionSection>
+        </div>
         <fieldset>
           <legend>Relación y autorización</legend>
           <div className="form-grid">

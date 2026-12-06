@@ -183,6 +183,7 @@ export type BeneficiarioPatch = { fecha_ingreso?: string };
 export type BeneficiarioEdicion = {
   persona?: Pick<
     PersonaDetail,
+    | "rut"
     | "nombres"
     | "nombre_social"
     | "apellidos"
@@ -195,6 +196,11 @@ export type BeneficiarioEdicion = {
   beneficiario?: {
     fecha_ingreso?: string;
   };
+  unidades_disponibles?: Array<{
+    id: number;
+    nombre: string;
+    rama: { id: number; nombre: string };
+  }>;
   contexto?: {
     rama: { id: number | null; nombre: string | null };
     unidad: { id: number | null; nombre: string | null };
@@ -203,6 +209,7 @@ export type BeneficiarioEdicion = {
 export type BeneficiarioEdicionPatch = {
   persona?: Pick<
     PersonaDetail,
+    | "rut"
     | "nombres"
     | "nombre_social"
     | "apellidos"
@@ -212,7 +219,7 @@ export type BeneficiarioEdicionPatch = {
     | "telefono"
     | "email"
   >;
-  beneficiario?: { fecha_ingreso?: string };
+  beneficiario?: { fecha_ingreso?: string; unidad?: number };
   foto?: File;
   portada?: File;
   restaurar_foto?: boolean;

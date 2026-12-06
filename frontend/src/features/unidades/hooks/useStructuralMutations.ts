@@ -7,9 +7,10 @@ import {
   patchAdultoUnidadRol,
   patchSubgrupo,
   patchUnidad,
-  patchUnidadBranding,
   reassignSubgrupoMiembro,
   relevarResponsableUnidad,
+  type UnidadBrandingPayload,
+  type UnidadPayload,
 } from "../../../api/unidadesApi";
 import { unidadesQueryKeys } from "../unidadesQueryKeys";
 
@@ -20,12 +21,13 @@ export function useUnidadCommand() {
     mutationFn: ({
       id,
       values,
+      includeStructuralFields,
     }: {
       id?: number;
-      values: Parameters<typeof createUnidad>[0];
+      values: UnidadPayload & UnidadBrandingPayload;
+      includeStructuralFields?: boolean;
     }) => {
-      const source = values as Parameters<typeof createUnidad>[0] &
-        Record<string, unknown>;
+      const source = values;
       const unitValues = {
         grupo: source.grupo,
         rama: source.rama,
@@ -35,22 +37,21 @@ export function useUnidadCommand() {
         cupo_maximo: source.cupo_maximo,
       };
       if (!id) return createUnidad(unitValues);
-      const editable = Object.fromEntries(
-        Object.entries(unitValues).filter(
-          ([key]) => key !== "grupo" && key !== "rama",
-        ),
-      );
-      return patchUnidad(id, editable);
+      return patchUnidad(id, {
+        ...(includeStructuralFields !== false
+          ? {
+              nombre: unitValues.nombre,
+              tipo_composicion: unitValues.tipo_composicion,
+              estado: unitValues.estado,
+              cupo_maximo: unitValues.cupo_maximo,
+            }
+          : {}),
+        ...(source.logo instanceof File ? { logo: source.logo } : {}),
+        ...(source.portada instanceof File ? { portada: source.portada } : {}),
+        ...(source.restaurar_logo ? { restaurar_logo: true } : {}),
+        ...(source.restaurar_portada ? { restaurar_portada: true } : {}),
+      });
     },
-    onSuccess: () => invalidate(client),
-  });
-}
-
-export function useUnidadBrandingCommand(id: number) {
-  const client = useQueryClient();
-  return useMutation({
-    mutationFn: (values: Parameters<typeof patchUnidadBranding>[1]) =>
-      patchUnidadBranding(id, values),
     onSuccess: () => invalidate(client),
   });
 }

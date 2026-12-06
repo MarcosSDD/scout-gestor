@@ -48,6 +48,7 @@ describe('Sidebar', () => {
     expect(screen.getByRole('link', { name: /grupos/i })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /personas/i })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /unidades/i })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /^grupo$/i })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /formacion/i })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /mi perfil/i })).toBeInTheDocument()
   })
@@ -56,6 +57,7 @@ describe('Sidebar', () => {
     renderSidebar(user({ is_staff: true, persona_id: 1 }))
 
     expect(screen.queryByRole('link', { name: /grupos/i })).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /^grupo$/i })).toBeInTheDocument()
   })
 
   it('hides management links from apoderado-only users', () => {
@@ -64,6 +66,7 @@ describe('Sidebar', () => {
     expect(screen.getByRole('link', { name: /dashboard/i })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /mi perfil/i })).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: /grupos/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /^grupo$/i })).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: /unidades/i })).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: /formacion/i })).not.toBeInTheDocument()
   })

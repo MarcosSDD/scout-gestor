@@ -4,6 +4,7 @@ import { toApiError } from "../../api/errors";
 import {
   getGrupo,
   getGrupoEstructura,
+  getAccessibleGrupos,
   getGrupos,
   type GruposQueryParams,
 } from "../../api/gruposApi";
@@ -14,6 +15,21 @@ export function useGruposQuery(params: GruposQueryParams) {
     queryFn: async () => {
       try {
         return await getGrupos(params);
+      } catch (error) {
+        throw toApiError(error);
+      }
+    },
+  });
+}
+
+export function useAccessibleGruposQuery() {
+  return useQuery({
+    // Dashboard already owns ["grupos", "accessible"] with the paginated
+    // API envelope. This query resolves that envelope into a plain array.
+    queryKey: ["grupos", "own"],
+    queryFn: async () => {
+      try {
+        return await getAccessibleGrupos();
       } catch (error) {
         throw toApiError(error);
       }

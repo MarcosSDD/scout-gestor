@@ -4,6 +4,7 @@ import type { PropsWithChildren } from "react";
 import {
   createUnidad,
   patchUnidad,
+  patchUnidadBranding,
   reassignSubgrupoMiembro,
 } from "../../../api/unidadesApi";
 import { useUnidadCommand } from "./useStructuralMutations";
@@ -12,6 +13,7 @@ vi.mock("../../../api/unidadesApi", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../../api/unidadesApi")>()),
   createUnidad: vi.fn(),
   patchUnidad: vi.fn(),
+  patchUnidadBranding: vi.fn(),
   reassignSubgrupoMiembro: vi.fn(),
 }));
 
@@ -48,7 +50,7 @@ describe("structural mutations", () => {
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ["dashboard"] });
   });
 
-  it("removes immutable unit context on patch and reassignment sends only destination", async () => {
+  it("patches existing units atomically without immutable context or a branding request", async () => {
     vi.mocked(patchUnidad).mockResolvedValue({
       success: true,
       message: "OK",
@@ -64,6 +66,7 @@ describe("structural mutations", () => {
       <QueryClientProvider client={client}>{children}</QueryClientProvider>
     );
     const { result } = renderHook(() => useUnidadCommand(), { wrapper });
+    const logo = new File(["logo"], "logo.png", { type: "image/png" });
     await act(async () => {
       await result.current.mutateAsync({
         id: 3,
@@ -74,6 +77,7 @@ describe("structural mutations", () => {
           tipo_composicion: "",
           estado: "ACTIVA",
           cupo_maximo: null,
+          logo,
         },
       });
     });
@@ -82,7 +86,9 @@ describe("structural mutations", () => {
       tipo_composicion: "",
       estado: "ACTIVA",
       cupo_maximo: null,
+      logo,
     });
+    expect(patchUnidadBranding).not.toHaveBeenCalled();
     await reassignSubgrupoMiembro(8, 9);
     expect(reassignSubgrupoMiembro).toHaveBeenCalledWith(8, 9);
   });

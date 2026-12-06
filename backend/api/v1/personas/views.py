@@ -57,8 +57,6 @@ from api.v1.access import (
     can_edit_persona_contact,
     can_edit_persona_identity,
     can_replace_persona_photo,
-    can_view_expanded_persona_pii,
-    can_view_operational_persona_pii,
     can_edit_progresion,
     can_manage_group_data,
     can_relevar_responsable_unidad,
@@ -84,6 +82,7 @@ from api.v1.access import (
     get_editable_principal_roles,
     get_apoderado_detail_permissions,
     get_beneficiario_detail_permissions,
+    get_beneficiario_reassignment_unidades_qs,
     get_persona_detail_permissions,
     can_manage_apoderado_beneficiario,
 )
@@ -572,8 +571,6 @@ class AdultoEdicionView(_FileWriteThrottleMixin, GenericAPIView):
         can_contact = can_edit_persona_contact(request.user, adulto.persona)
         can_photo = can_replace_persona_photo(request.user, adulto.persona)
         can_portada = can_replace_persona_portada(request.user, adulto.persona)
-        can_operational_pii = can_view_operational_persona_pii(request.user, adulto.persona)
-        can_expanded_pii = can_view_expanded_persona_pii(request.user, adulto.persona)
         role_allowed = bool(permissions["can_edit"] and get_editable_principal_roles(request.user, adulto))
         can_edit = bool(can_identity or can_contact or can_photo or role_allowed or permissions["can_manage_adult_assignments"])
         persona = adulto.persona
@@ -582,10 +579,10 @@ class AdultoEdicionView(_FileWriteThrottleMixin, GenericAPIView):
             if can_identity:
                 persona_data.update({field: getattr(persona, field) for field in ("rut", "nombres", "apellidos", "fecha_nacimiento", "sexo")})
             if can_contact:
-                if can_operational_pii:
-                    persona_data.update({field: getattr(persona, field) for field in ("telefono", "email")})
-                if can_expanded_pii:
-                    persona_data["direccion"] = persona.direccion
+                persona_data.update({
+                    field: getattr(persona, field)
+                    for field in ("direccion", "telefono", "email")
+                })
                 persona_data["foto_disponible"] = bool(persona.foto and can_view_persona_photo(request.user, persona))
                 persona_data["portada_disponible"] = bool(persona.portada and can_view_persona_portada(request.user, persona))
         data = {"persona": persona_data, "adulto": {}, "asignacion": {}}
@@ -933,13 +930,26 @@ class BeneficiarioEdicionView(GenericAPIView):
         data = {"persona": {}, "beneficiario": {}}
         if permissions["can_edit_identity"]:
             data["persona"].update({field: getattr(persona, field) for field in ("nombres", "nombre_social", "apellidos", "fecha_nacimiento", "sexo")})
-            if can_edit_persona_identity(request.user, persona):
+            # RUT is writable on this composed surface when the beneficiary
+            # scoped identity policy allows it (including an authorized unit
+            # assistant/responsible).  The generic Persona endpoint remains
+            # governed by can_edit_persona_identity.
+            if permissions["can_edit_identity"]:
                 data["persona"]["rut"] = persona.rut
         if permissions["can_edit_contact"]:
             data["persona"].update({field: getattr(persona, field) for field in ("direccion", "telefono", "email")})
             data["persona"]["portada_disponible"] = bool(persona.portada and can_view_persona_portada(request.user, persona))
         if permissions["can_edit_profile_data"]:
             data["beneficiario"]["fecha_ingreso"] = beneficiary.fecha_ingreso
+        if permissions["can_reassign_unit"]:
+            data["unidades_disponibles"] = [
+                {
+                    "id": unit.pk,
+                    "nombre": unit.nombre,
+                    "rama": {"id": unit.rama_id, "nombre": unit.rama.nombre},
+                }
+                for unit in get_beneficiario_reassignment_unidades_qs(request.user, beneficiary).select_related("rama")
+            ]
         data["contexto"] = {"unidad": {"id": beneficiary.unidad_id, "nombre": beneficiary.unidad.nombre if beneficiary.unidad else None}, "rama": {"id": beneficiary.rama_actual_id, "nombre": beneficiary.rama_actual.nombre if beneficiary.rama_actual else None}}
         return success_response(data=data, meta={"permissions": {"can_edit": permissions["can_edit"], "can_edit_identity": permissions["can_edit_identity"], "can_edit_contact": permissions["can_edit_contact"], "can_replace_photo": can_replace_persona_photo(request.user, persona), "can_replace_portada": can_replace_persona_portada(request.user, persona), "can_download_portada": can_view_persona_portada(request.user, persona), "can_edit_profile_data": permissions["can_edit_profile_data"], "can_reassign_unit": permissions["can_reassign_unit"]}})
 
@@ -962,6 +972,8 @@ class BeneficiarioEdicionView(GenericAPIView):
         except DjangoPermissionDenied as exc:
             raise PermissionDenied(str(exc)) from exc
         except DuplicatePersonaRutError as exc:
+            raise AltaConflict() from exc
+        except DuplicatePersonaIdentityError as exc:
             raise AltaConflict() from exc
         except DjangoValidationError as exc:
             details = exc.message_dict if hasattr(exc, "message_dict") else {"non_field_errors": exc.messages}

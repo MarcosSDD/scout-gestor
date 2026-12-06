@@ -45,34 +45,85 @@ def create_unidad(*, user, data):
 
 @transaction.atomic
 def update_unidad(*, user, unidad, data):
-    unidad = Unidad.objects.select_for_update().select_related("rama", "grupo").get(pk=unidad.pk)
+    return update_unidad_composed(user=user, unidad=unidad, data=data, branding_data={})
+
+
+def _validate_locked_unit_update(*, unidad, data, locked_user):
+    from api.v1.access import can_edit_unidad, can_manage_group_data
+
+    if not can_edit_unidad(locked_user, unidad):
+        raise PermissionDenied("No tiene permisos para editar esta unidad")
+
+    was_active = unidad.estado == "ACTIVA"
     for field, value in data.items():
         setattr(unidad, field, value)
+
+    # Deactivation is a governance-safe operation: no historical or inactive
+    # relation may be silently orphaned.  Lock both relation sets before the
+    # check so PostgreSQL concurrent assignment/deactivation transactions are
+    # serialized on the unit and its complete membership/assignment set.
+    if was_active and unidad.estado == "INACTIVA":
+        list(Beneficiario.objects.select_for_update().filter(unidad_id=unidad.pk).values_list("pk", flat=True))
+        list(AdultoUnidadRol.objects.select_for_update().filter(unidad_id=unidad.pk).values_list("pk", flat=True))
+        if (
+            Beneficiario.objects.filter(unidad_id=unidad.pk).exists()
+            or AdultoUnidadRol.objects.filter(unidad_id=unidad.pk).exists()
+        ):
+            raise ValidationError({
+                "estado": "No se puede desactivar la unidad: existen dirigentes y/o beneficiarios vinculados. "
+                "Retire explícitamente todas las vinculaciones antes de continuar."
+            })
+
+    # Reactivation is intentionally limited to current group authority/staff;
+    # a former unit responsible cannot regain authority through this endpoint.
+    if not was_active and unidad.estado == "ACTIVA" and not can_manage_group_data(locked_user, unidad.grupo_id):
+        raise PermissionDenied("Solo el responsable del grupo o el personal autorizado puede reactivar esta unidad")
     _validate_unit_population(unidad)
-    return _save(unidad, user)
+    return was_active
 
 
 @transaction.atomic
 def update_unidad_branding(*, user, unidad, data):
-    """Replace or restore private unit images with storage-safe cleanup."""
+    return update_unidad_composed(user=user, unidad=unidad, data={}, branding_data=data)
+
+
+@transaction.atomic
+def update_unidad_composed(*, user, unidad, data, branding_data):
+    """Atomically update structure and branding with storage compensation."""
     from api.v1.access import can_manage_unidad_branding
 
     unidad = Unidad.objects.select_for_update().select_related("grupo", "rama").get(pk=unidad.pk)
     locked_user = user.__class__.objects.select_for_update().get(pk=user.pk)
-    if not can_manage_unidad_branding(locked_user, unidad):
+    structural_data = {key: value for key, value in data.items() if key in {
+        "nombre", "tipo_composicion", "estado", "cupo_maximo"
+    }}
+    # Authorize both portions against the locked, pre-write unit.  This keeps
+    # an active responsible's one request allowed when it also deactivates the
+    # unit; the state transition itself is still checked below.
+    if branding_data and not can_manage_unidad_branding(locked_user, unidad):
         raise PermissionDenied("No tiene permisos para editar las imágenes de esta unidad")
+    if structural_data:
+        _validate_locked_unit_update(unidad=unidad, data=structural_data, locked_user=locked_user)
 
     originals = {field: getattr(unidad, field) for field in ("logo", "portada")}
     original_names = {field: value.name if value else None for field, value in originals.items()}
+    new_names = set()
     try:
+        for field, value in structural_data.items():
+            setattr(unidad, field, value)
         for field in ("logo", "portada"):
-            if data.get(f"restaurar_{field}"):
+            if branding_data.get(f"restaurar_{field}"):
                 setattr(unidad, field, None)
-            elif field in data:
-                setattr(unidad, field, data[field])
+            elif field in branding_data:
+                setattr(unidad, field, branding_data[field])
         unidad.full_clean()
         unidad._history_user = locked_user
         unidad.save()
+        new_names = {
+            current.name
+            for field, current in ((field, getattr(unidad, field)) for field in ("logo", "portada"))
+            if current and current.name and current.name not in original_names.values()
+        }
         for field, previous in originals.items():
             old_name = original_names[field]
             current = getattr(unidad, field)
@@ -80,11 +131,16 @@ def update_unidad_branding(*, user, unidad, data):
             if old_name and old_name != current_name:
                 transaction.on_commit(lambda storage=previous.storage, name=old_name: storage.delete(name))
     except Exception:
-        for field, old_name in original_names.items():
-            current = getattr(unidad, field)
-            current_name = current.name if current else None
-            if current_name and current_name != old_name:
-                current.storage.delete(current_name)
+        if not new_names:
+            new_names = {
+                current.name
+                for field, current in ((field, getattr(unidad, field)) for field in ("logo", "portada"))
+                if current and current.name and current.name not in original_names.values()
+            }
+        storage = next((current.storage for current in originals.values()), None)
+        if storage:
+            for name in new_names:
+                storage.delete(name)
         raise
     return unidad
 

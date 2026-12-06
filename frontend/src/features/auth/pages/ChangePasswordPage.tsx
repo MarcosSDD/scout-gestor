@@ -52,7 +52,7 @@ export function ChangePasswordPage() {
   }
   return (
     <section
-      className={`home-feed form-page ${styles.page}`}
+      className={`home-feed ${styles.page}`}
       aria-labelledby="change-password-title"
     >
       <article className={`home-card ${styles.card}`}>

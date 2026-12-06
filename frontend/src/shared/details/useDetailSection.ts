@@ -18,10 +18,14 @@ export function useDetailSection<Id extends string>(
   const navigate = useNavigate();
   const shouldFocus = useRef(false);
   const requested = location.hash.slice(1) as Id;
-  const current = ids.includes(requested) ? requested : fallback;
+  const hasRequestedSection = ids.includes(requested);
+  const current = hasRequestedSection ? requested : fallback;
 
   useEffect(() => {
-    if (!ready) return;
+    // A detail page without a hash must retain its route-level position (the
+    // top of the page). Only an explicit section link, either in the URL or
+    // clicked in the page, may move the viewport past the profile header.
+    if (!ready || (!hasRequestedSection && !shouldFocus.current)) return;
     const section = document.getElementById(current);
     if (!section) return;
     section.scrollIntoView?.({ block: "start" });
@@ -29,7 +33,7 @@ export function useDetailSection<Id extends string>(
       shouldFocus.current = false;
       section.focus({ preventScroll: true });
     }
-  }, [current, ready]);
+  }, [current, hasRequestedSection, ready, requested]);
 
   function link(id: Id): SectionLink {
     return {

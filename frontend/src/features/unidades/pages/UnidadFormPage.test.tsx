@@ -1,8 +1,14 @@
 import { screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
 
 import { getRamas } from "../../../api/catalogosApi";
-import { getGrupoOptions, getUnidad } from "../../../api/unidadesApi";
+import {
+  getGrupoOptions,
+  getUnidad,
+  patchUnidad,
+  patchUnidadBranding,
+} from "../../../api/unidadesApi";
 import { renderWithQueryClient } from "../../../test/renderWithQueryClient";
 import { UnidadFormPage } from "./UnidadFormPage";
 
@@ -13,6 +19,8 @@ vi.mock("../../../api/unidadesApi", async (importOriginal) => {
     getUnidad: vi.fn(),
     getUnidades: vi.fn(),
     getGrupoOptions: vi.fn(),
+    patchUnidad: vi.fn(),
+    patchUnidadBranding: vi.fn(),
   };
 });
 
@@ -22,6 +30,19 @@ vi.mock("../../../api/catalogosApi", async (importOriginal) => {
 });
 
 describe("UnidadFormPage", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  beforeAll(() => {
+    HTMLDialogElement.prototype.showModal = function showModal() {
+      this.open = true;
+    };
+    HTMLDialogElement.prototype.close = function close() {
+      this.open = false;
+    };
+  });
+
   it("renders the icon header and grouped fields", async () => {
     vi.mocked(getRamas).mockResolvedValue({
       success: true,
@@ -156,5 +177,115 @@ describe("UnidadFormPage", () => {
     expect(
       await screen.findByText("No fue posible cargar las ramas."),
     ).toBeInTheDocument();
+  });
+
+  it("shows the inactivation dialog when the server rejects linked people", async () => {
+    const user = userEvent.setup();
+    vi.mocked(getRamas).mockResolvedValue({
+      success: true,
+      message: "OK",
+      data: [],
+      meta: { count: 0, next: null, previous: null },
+    });
+    vi.mocked(getUnidad).mockResolvedValue({
+      success: true,
+      message: "OK",
+      data: {
+        id: 7,
+        grupo: 1,
+        grupo_nombre: "Grupo Norte",
+        rama: 2,
+        rama_nombre: "Manada",
+        nombre: "Unidad Norte",
+        tipo_composicion: "MIXTA",
+        estado: "ACTIVA",
+        cupo_maximo: 24,
+      },
+      meta: {
+        permissions: { can_edit: true, can_manage_branding: true },
+      } as never,
+    });
+    vi.mocked(patchUnidad).mockRejectedValue({
+      success: false,
+      error: {
+        code: "validation_error",
+        message: "Datos inválidos",
+        details: { estado: ["La unidad tiene vínculos activos."] },
+        status: 400,
+      },
+    });
+
+    const router = createMemoryRouter(
+      [{ path: "/app/unidades/:unidadId/editar", element: <UnidadFormPage /> }],
+      { initialEntries: ["/app/unidades/7/editar"] },
+    );
+    renderWithQueryClient(<RouterProvider router={router} />);
+
+    await screen.findByRole("heading", { level: 1, name: "Editar unidad" });
+    await user.selectOptions(screen.getByLabelText("Estado"), "INACTIVA");
+    await user.click(screen.getByRole("button", { name: "Guardar" }));
+
+    expect(
+      await screen.findByText(
+        "No se puede inactivar la unidad. Existen dirigentes y/o beneficiarios vinculados a esta unidad. Primero debes resolver sus vínculos.",
+      ),
+    ).toBeInTheDocument();
+    expect(patchUnidad).toHaveBeenCalledWith(7, expect.objectContaining({
+      estado: "INACTIVA",
+    }));
+  });
+
+  it("does not split an existing branding edit into structural and branding requests", async () => {
+    const user = userEvent.setup();
+    vi.mocked(getRamas).mockResolvedValue({
+      success: true,
+      message: "OK",
+      data: [],
+      meta: { count: 0, next: null, previous: null },
+    });
+    vi.mocked(getUnidad).mockResolvedValue({
+      success: true,
+      message: "OK",
+      data: {
+        id: 7,
+        grupo: 1,
+        grupo_nombre: "Grupo Norte",
+        rama: 2,
+        rama_nombre: "Manada",
+        nombre: "Unidad Norte",
+        tipo_composicion: "MIXTA",
+        estado: "ACTIVA",
+        cupo_maximo: 24,
+      },
+      meta: {
+        permissions: { can_edit: true, can_manage_branding: true },
+      } as never,
+    });
+    vi.mocked(patchUnidad).mockRejectedValue({
+      success: false,
+      error: {
+        code: "validation_error",
+        message: "Datos inválidos",
+        details: { logo: ["El archivo no es válido."] },
+        status: 400,
+      },
+    });
+    const router = createMemoryRouter(
+      [{ path: "/app/unidades/:unidadId/editar", element: <UnidadFormPage /> }],
+      { initialEntries: ["/app/unidades/7/editar"] },
+    );
+    renderWithQueryClient(<RouterProvider router={router} />);
+
+    await screen.findByRole("heading", { level: 1, name: "Editar unidad" });
+    const logo = new File(["logo"], "logo.png", { type: "image/png" });
+    await user.upload(screen.getByLabelText("Logo"), logo);
+    await user.click(screen.getByRole("button", { name: "Guardar" }));
+
+    expect(patchUnidad).toHaveBeenCalledTimes(1);
+    expect(patchUnidad).toHaveBeenCalledWith(7, expect.objectContaining({
+      nombre: "Unidad Norte",
+      logo,
+    }));
+    expect(patchUnidadBranding).not.toHaveBeenCalled();
   });
 });

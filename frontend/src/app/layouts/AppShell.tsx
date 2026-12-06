@@ -20,7 +20,11 @@ export function AppShell({ children }: PropsWithChildren) {
   const mainRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
-    mainRef.current?.focus();
+    // React Router does not reset the document scroll position on navigation.
+    // Start each new application route at its heading; detail-section links
+    // handle their own hash-based scrolling after their content is ready.
+    window.scrollTo(0, 0);
+    mainRef.current?.focus({ preventScroll: true });
   }, [location.pathname]);
 
   async function handleLogout() {

@@ -1,3 +1,5 @@
+import copy
+
 from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
 
@@ -76,6 +78,40 @@ class UnidadBrandingSerializer(serializers.Serializer):
         for field in ("logo", "portada"):
             if field in attrs and attrs.get(f"restaurar_{field}"):
                 raise serializers.ValidationError({field: "No puede subir y restaurar la misma imagen."})
+        return attrs
+
+
+class UnidadComposedWriteSerializer(ModelValidationMixin, serializers.ModelSerializer):
+    """Strict PATCH contract for structure and private branding together."""
+
+    logo = serializers.ImageField(required=False, allow_null=True)
+    portada = serializers.ImageField(required=False, allow_null=True)
+    restaurar_logo = serializers.BooleanField(required=False, default=False)
+    restaurar_portada = serializers.BooleanField(required=False, default=False)
+
+    class Meta:
+        model = Unidad
+        fields = (
+            "nombre", "tipo_composicion", "estado", "cupo_maximo",
+            "logo", "portada", "restaurar_logo", "restaurar_portada",
+        )
+
+    def validate(self, attrs):
+        for field in ("logo", "portada"):
+            if field in attrs and attrs.get(field) is not None and attrs.get(f"restaurar_{field}"):
+                raise serializers.ValidationError({field: "No puede subir y restaurar la misma imagen."})
+        meaningful_branding = any(field in attrs for field in ("logo", "portada")) or any(
+            attrs.get(field) for field in ("restaurar_logo", "restaurar_portada")
+        )
+        structural = any(field in attrs for field in ("nombre", "tipo_composicion", "estado", "cupo_maximo"))
+        if not structural and not meaningful_branding:
+            raise serializers.ValidationError("El PATCH debe incluir al menos un campo.")
+
+        candidate = copy.copy(self.instance)
+        for field in ("nombre", "tipo_composicion", "estado", "cupo_maximo"):
+            if field in attrs:
+                setattr(candidate, field, attrs[field])
+        self._run_model_validation(candidate)
         return attrs
 
 

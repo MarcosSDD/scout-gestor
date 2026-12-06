@@ -180,7 +180,7 @@ export function PersonaFormPage() {
     }
   }
   return (
-    <FormPage title="Editar persona" returnTo={returnTo}>
+    <FormPage title="Editar Perfil" returnTo={returnTo}>
       {unsavedChangesDialog}
       <form
         className="domain-form"

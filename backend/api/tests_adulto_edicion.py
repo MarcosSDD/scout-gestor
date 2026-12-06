@@ -298,7 +298,7 @@ class AdultoEdicionApiTests(TestCase):
         self.adulto.persona.refresh_from_db()
         self.assertFalse(self.adulto.persona.portada)
 
-    def test_get_oculta_direccion_a_editor_operativo(self):
+    def test_get_expone_direccion_a_editor_operativo_con_permiso_contacto(self):
         user = get_user_model().objects.create_user(username="asistente", password="password")
         persona = Persona.objects.create(
             usuario=user, rut="22222222-2", nombres="Editor", apellidos="Unidad",
@@ -318,5 +318,6 @@ class AdultoEdicionApiTests(TestCase):
         response = self.client.get(f"/api/v1/personas/adultos/{self.adulto.pk}/edicion/")
 
         self.assertEqual(response.status_code, 200)
-        self.assertNotIn("direccion", response.data["data"]["persona"])
+        self.assertTrue(response.data["meta"]["permissions"]["can_edit_contact"])
+        self.assertEqual(response.data["data"]["persona"]["direccion"], "Direccion")
         self.assertEqual(response.data["data"]["persona"]["telefono"], "1")

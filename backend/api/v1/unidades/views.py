@@ -6,7 +6,7 @@ from rest_framework import status
 from rest_framework.exceptions import APIException, PermissionDenied, ValidationError
 from rest_framework.generics import GenericAPIView
 from rest_framework.permissions import IsAuthenticated
-from rest_framework.parsers import FormParser, MultiPartParser
+from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.throttling import ScopedRateThrottle
 
 from api.v1.access import (
@@ -30,14 +30,16 @@ from api.v1.unidades.serializers import (
     OpcionAltaBeneficiarioUnidadSerializer, OpcionAltaAdultoUnidadSerializer, OpcionUnidadSerializer,
     OpcionDestinoMembresiaSerializer, OpcionPersonaSerializer, SubgrupoListSerializer, SubgrupoMiembroListSerializer,
     SubgrupoMiembroReasignacionSerializer, SubgrupoMiembroWriteSerializer,
-    SubgrupoWriteSerializer, UnidadBrandingSerializer, UnidadDetailSerializer, UnidadListSerializer, UnidadWriteSerializer,
+    SubgrupoWriteSerializer, UnidadBrandingSerializer, UnidadComposedWriteSerializer, UnidadDetailSerializer,
+    UnidadListSerializer, UnidadWriteSerializer,
     ResponsableRelevoSerializer,
 )
 from personas.models import Beneficiario, EstadoPersona
 from unidades.models import AdultoUnidadRol, EstadoUnidad, RolAdultoUnidad, Subgrupo, SubgrupoMiembro, Unidad
 from unidades.services import (
     create_adulto_unidad_rol, create_subgrupo, create_subgrupo_miembro, create_unidad,
-    reassign_subgrupo_miembro, update_adulto_unidad_rol, update_subgrupo, update_unidad, update_unidad_branding,
+    reassign_subgrupo_miembro, update_adulto_unidad_rol, update_subgrupo, update_unidad_branding,
+    update_unidad_composed,
     ResponsableRelevoConflict, relevar_responsable_unidad,
 )
 from unidades.selectors import unidad_detail_summary
@@ -151,6 +153,7 @@ class UnidadListCreateView(_ListResponseMixin, GenericAPIView):
 
 class UnidadRetrieveUpdateView(GenericAPIView):
     permission_classes = [IsAuthenticated]
+    parser_classes = [JSONParser, MultiPartParser, FormParser]
 
     def get_queryset(self):
         return get_accessible_unidades_qs(self.request.user).select_related("grupo", "rama")
@@ -163,12 +166,23 @@ class UnidadRetrieveUpdateView(GenericAPIView):
 
     def patch(self, request, pk):
         instance = get_object_or_404(self.get_queryset(), pk=pk)
-        if not can_edit_unidad(request.user, instance):
-            raise PermissionDenied("No tiene permisos para editar esta unidad")
-        _reject_fields(request, {"nombre", "tipo_composicion", "estado", "cupo_maximo"})
-        serializer = UnidadWriteSerializer(instance, data=request.data, partial=True)
+        serializer = UnidadComposedWriteSerializer(instance, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
-        instance = _service(update_unidad, user=request.user, unidad=instance, data=serializer.validated_data)
+        structural = {
+            key: value for key, value in serializer.validated_data.items()
+            if key in {"nombre", "tipo_composicion", "estado", "cupo_maximo"}
+        }
+        branding = {
+            key: value for key, value in serializer.validated_data.items()
+            if key in {"logo", "portada"} or (key in {"restaurar_logo", "restaurar_portada"} and value)
+        }
+        instance = _service(
+            update_unidad_composed,
+            user=request.user,
+            unidad=instance,
+            data=structural,
+            branding_data=branding,
+        )
         return success_response(data=UnidadDetailSerializer(instance).data, message="Unidad actualizada")
 
 

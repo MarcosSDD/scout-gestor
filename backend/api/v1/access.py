@@ -286,13 +286,27 @@ def get_accessible_unidades_qs(user):
 
 def get_structure_unidades_qs(user, group_id: int):
     """Return only the units whose member data the user may see in a group tree."""
-    if is_full_access(user) or can_manage_group_data(user, group_id):
+    if can_view_full_group_structure(user, group_id):
         return Unidad.objects.filter(grupo_id=group_id)
 
     unidad_ids = get_unidad_ids(user)
     if not unidad_ids:
         return Unidad.objects.none()
     return Unidad.objects.filter(grupo_id=group_id, id__in=unidad_ids)
+
+
+def can_view_full_group_structure(user, group_id: int) -> bool:
+    """Whether a valid operational leader may read a group's complete tree.
+
+    This read-only capability is intentionally separate from
+    ``can_manage_group_data``: it must never grant group-wide write authority.
+    """
+    if is_full_access(user) or can_manage_group_data(user, group_id):
+        return True
+    return get_unidad_roles(user).filter(
+        unidad__grupo_id=group_id,
+        rol__in=(RolAdultoUnidad.RESPONSABLE, RolAdultoUnidad.ASISTENTE),
+    ).exists()
 
 
 def get_accessible_beneficiarios_qs(user):
@@ -512,7 +526,22 @@ def can_manage_group_data(user, group_id: int, *, responsible_group_ids=None) ->
 
 
 def can_edit_beneficiario(user, beneficiario: Beneficiario) -> bool:
-    return get_editable_beneficiarios_qs(user).filter(pk=beneficiario.pk).exists()
+    """Whether the actor may write operational data for ``beneficiario``.
+
+    Read visibility intentionally includes inactive units for authorized users,
+    but that must not become write authority.  Staff remains the global
+    authority; every other actor needs an active target unit in addition to
+    their existing unit/group scope.
+    """
+    if is_full_access(user):
+        return True
+    unit = getattr(beneficiario, "unidad", None)
+    if not unit or unit.estado != EstadoUnidad.ACTIVA:
+        return False
+    return get_editable_beneficiarios_qs(user).filter(
+        pk=beneficiario.pk,
+        unidad__estado=EstadoUnidad.ACTIVA,
+    ).exists()
 
 
 def can_manage_beneficiario_progression(user, beneficiario: Beneficiario) -> bool:
@@ -874,7 +903,9 @@ def can_reassign_beneficiario(user, beneficiario: Beneficiario, destination: Uni
     """Return whether the actor may move a beneficiary between assignments."""
     if is_full_access(user):
         return True
-    if not beneficiario.unidad_id:
+    if not beneficiario.unidad_id or not destination or beneficiario.unidad.estado != EstadoUnidad.ACTIVA:
+        return False
+    if destination.estado != EstadoUnidad.ACTIVA:
         return False
 
     source_unit_id = beneficiario.unidad_id
@@ -889,6 +920,22 @@ def can_reassign_beneficiario(user, beneficiario: Beneficiario, destination: Uni
     return source_unit_id in editable_unit_ids and destination_unit_id in editable_unit_ids
 
 
+def get_beneficiario_reassignment_unidades_qs(user, beneficiario: Beneficiario):
+    """Active destinations allowed by the source-and-destination policy."""
+    active = Unidad.objects.filter(estado=EstadoUnidad.ACTIVA)
+    if is_full_access(user):
+        return active
+    if not beneficiario or not beneficiario.unidad_id:
+        return active.none()
+    responsible_groups = set(get_responsable_grupo_ids(user))
+    if beneficiario.unidad.grupo_id in responsible_groups:
+        return active.filter(grupo_id__in=responsible_groups)
+    editable = set(get_editable_unidad_ids(user))
+    if beneficiario.unidad_id not in editable:
+        return active.none()
+    return active.filter(pk__in=editable)
+
+
 def can_edit_apoderado(user, apoderado: Apoderado) -> bool:
     user_persona = get_user_persona(user)
     return bool(is_full_access(user) or (user_persona and getattr(user_persona, "apoderado", None) == apoderado))
@@ -899,7 +946,23 @@ def can_edit_apoderado_committee(user, apoderado: Apoderado) -> bool:
 
 
 def can_edit_unidad(user, unidad: Unidad, *, responsible_group_ids=None) -> bool:
-    return can_manage_group_data(user, unidad.grupo_id, responsible_group_ids=responsible_group_ids)
+    """Whether ``user`` may edit the complete unit resource.
+
+    Unit leadership is deliberately narrower than group representation: only
+    the current responsible of this *active* unit, with the same operational
+    certificate requirements used by the rest of the API, gets unit-edit
+    authority.  In particular, an assignment left on an inactive unit must
+    not be a way to reactivate it.
+    """
+    if can_manage_group_data(user, unidad.grupo_id, responsible_group_ids=responsible_group_ids):
+        return True
+    if is_full_access(user) or unidad.estado != EstadoUnidad.ACTIVA:
+        return False
+    return get_unidad_roles(user).filter(
+        unidad_id=unidad.pk,
+        unidad__estado=EstadoUnidad.ACTIVA,
+        rol=RolAdultoUnidad.RESPONSABLE,
+    ).exists()
 
 
 def can_manage_unidad_memberships(user, unidad: Unidad, *, editable_unit_ids=None) -> bool:
@@ -930,13 +993,15 @@ def can_edit_subgrupo(user, subgrupo: Subgrupo, *, editable_unit_ids=None) -> bo
 
 
 def can_manage_unidad_branding(user, unidad: Unidad) -> bool:
-    """Only group and unit responsible roles may change unit images."""
-    if is_full_access(user):
+    """Only group authority or the current responsible of an active unit."""
+    if can_manage_group_data(user, unidad.grupo_id):
         return True
-    if unidad.grupo_id in set(get_responsable_grupo_ids(user)):
-        return True
+    if is_full_access(user) or unidad.estado != EstadoUnidad.ACTIVA:
+        return False
     return get_unidad_roles(user).filter(
-        unidad_id=unidad.pk, rol=RolAdultoUnidad.RESPONSABLE
+        unidad_id=unidad.pk,
+        unidad__estado=EstadoUnidad.ACTIVA,
+        rol=RolAdultoUnidad.RESPONSABLE,
     ).exists()
 
 
@@ -1013,11 +1078,9 @@ def get_beneficiario_detail_permissions(user, beneficiario: Beneficiario) -> dic
         "can_replace_portada": can_replace_persona_portada(user, beneficiario.persona),
         "can_download_portada": can_view_persona_portada(user, beneficiario.persona),
         "can_manage_progression": can_edit_profile_data,
-        "can_reassign_unit": bool(beneficiario.unidad_id) and (
-            is_full_access(user)
-            or beneficiario.unidad.grupo_id in set(get_responsable_grupo_ids(user))
-            or beneficiario.unidad_id in set(get_editable_unidad_ids(user))
-        ),
+        "can_reassign_unit": bool(beneficiario.unidad_id) and get_beneficiario_reassignment_unidades_qs(
+            user, beneficiario
+        ).exists(),
         "can_add_apoderado": can_add_apoderado(user, beneficiario),
     }
 

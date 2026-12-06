@@ -95,6 +95,34 @@ describe("AdultoEdicionPage", () => {
     expect(useAdultoAsignacionOpcionesQuery).toHaveBeenCalledWith(7, true);
   });
 
+  it("precarga y envía la dirección cuando el backend concede edición de contacto", async () => {
+    const user = userEvent.setup();
+    vi.mocked(useAdultoEdicionQuery).mockReturnValue({
+      ...edition,
+      data: {
+        ...edition.data,
+        data: {
+          ...edition.data.data,
+          persona: {
+            ...edition.data.data.persona,
+            direccion: "Calle Uno 123",
+          },
+        },
+      },
+    } as never);
+    renderPage();
+
+    const direccion = screen.getByLabelText("Dirección");
+    expect(direccion).toHaveValue("Calle Uno 123");
+    await user.clear(direccion);
+    await user.type(direccion, "Calle Dos 456");
+    await user.click(screen.getByRole("button", { name: "Guardar cambios" }));
+
+    await waitFor(() => expect(mutation.mutateAsync).toHaveBeenCalledWith({
+      persona: { direccion: "Calle Dos 456" },
+    }));
+  });
+
   it("envía el cambio de unidad junto con los demás cambios autorizados", async () => {
     const user = userEvent.setup();
     renderPage();

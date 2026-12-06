@@ -1,7 +1,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useEffect, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import { toast } from "react-toastify";
 import { FiGitBranch, FiGrid, FiMapPin } from "react-icons/fi";
 
@@ -44,6 +44,8 @@ export function BeneficiarioFormPage() {
   const photoFile = useWatch({ control: form.control, name: "foto" });
   const coverFile = useWatch({ control: form.control, name: "portada" });
   const canReassignUnit = Boolean(permissions?.can_reassign_unit);
+  const availableUnits = canReassignUnit ? data?.unidades_disponibles : undefined;
+  const canChooseUnit = Boolean(availableUnits);
   useEffect(() => {
     if (!data || form.formState.isDirty) return;
     form.reset({
@@ -51,6 +53,7 @@ export function BeneficiarioFormPage() {
         ...(canIdentity
           ? {
               nombres: data.persona?.nombres ?? "",
+              rut: data.persona?.rut ?? "",
               nombre_social: data.persona?.nombre_social ?? "",
               apellidos: data.persona?.apellidos ?? "",
               fecha_nacimiento: data.persona?.fecha_nacimiento ?? "",
@@ -68,14 +71,19 @@ export function BeneficiarioFormPage() {
           : {}),
       },
       beneficiario: canProfileData
-        ? { fecha_ingreso: data.beneficiario?.fecha_ingreso ?? "" }
-        : {},
+        ? {
+            fecha_ingreso: data.beneficiario?.fecha_ingreso ?? "",
+            ...(canChooseUnit ? { unidad: data.contexto?.unidad.id ?? undefined } : {}),
+          }
+        : canChooseUnit
+          ? { unidad: data.contexto?.unidad.id ?? undefined }
+          : {},
       foto: undefined,
       portada: undefined,
       restaurar_foto: false,
       restaurar_portada: false,
     });
-  }, [canContact, canIdentity, canProfileData, data, form]);
+  }, [canChooseUnit, canContact, canIdentity, canProfileData, data, form]);
   const unsavedChangesDialog = useUnsavedChanges(form.formState.isDirty);
   if (query.isLoading || query.isError)
     return (
@@ -97,13 +105,14 @@ export function BeneficiarioFormPage() {
     );
   const dirty = form.formState.dirtyFields;
   const errors = form.formState.errors;
-  const hasEditableSection = canIdentity || canContact || canProfileData || canPhoto || canPortada;
+  const hasEditableSection = canIdentity || canContact || canProfileData || canChooseUnit || canPhoto || canPortada;
   async function submit(values: BeneficiarioEdicionFormValues) {
     setGlobalErrors([]);
     const persona = {
       ...(canIdentity && dirty.persona?.nombres
         ? { nombres: values.persona.nombres }
         : {}),
+      ...(canIdentity && dirty.persona?.rut ? { rut: values.persona.rut } : {}),
       ...(canIdentity && dirty.persona?.nombre_social
         ? { nombre_social: values.persona.nombre_social }
         : {}),
@@ -126,11 +135,17 @@ export function BeneficiarioFormPage() {
         ? { email: values.persona.email }
         : {}),
     };
+    const beneficiario = {
+      ...(canProfileData && dirty.beneficiario?.fecha_ingreso
+        ? { fecha_ingreso: values.beneficiario.fecha_ingreso }
+        : {}),
+      ...(canChooseUnit && dirty.beneficiario?.unidad
+        ? { unidad: values.beneficiario.unidad }
+        : {}),
+    };
     const payload = beneficiarioEdicionPayloadSchema.parse({
       ...(Object.keys(persona).length ? { persona } : {}),
-      ...(canProfileData && dirty.beneficiario?.fecha_ingreso
-        ? { beneficiario: { fecha_ingreso: values.beneficiario.fecha_ingreso } }
-        : {}),
+      ...(Object.keys(beneficiario).length ? { beneficiario } : {}),
       ...(canPhoto && values.foto instanceof File ? { foto: values.foto } : {}),
       ...(canPortada && values.portada instanceof File ? { portada: values.portada } : {}),
       ...(canPhoto && values.restaurar_foto ? { restaurar_foto: true } : {}),
@@ -177,16 +192,6 @@ export function BeneficiarioFormPage() {
             },
           ]}
         />
-        {canReassignUnit ? (
-          <p className={styles.assignmentLink}>
-            <Link
-              className="secondary-link"
-              to={`/app/personas/beneficiarios/${id}/asignacion`}
-            >
-              Cambiar asignación de unidad
-            </Link>
-          </p>
-        ) : null}
       </section>
       {hasEditableSection ? (
         <form
@@ -204,6 +209,11 @@ export function BeneficiarioFormPage() {
             <fieldset>
               <legend>Identidad</legend>
               <div className="form-grid">
+                <FormField
+                  label="RUT"
+                  {...form.register("persona.rut")}
+                  error={errors.persona?.rut?.message}
+                />
                 <FormField
                   label="Nombres"
                   {...form.register("persona.nombres")}
@@ -263,16 +273,30 @@ export function BeneficiarioFormPage() {
               </div>
             </fieldset>
           ) : null}
-          {canProfileData ? (
+          {canProfileData || canChooseUnit ? (
             <fieldset>
               <legend>Datos de beneficiario</legend>
               <div className="form-grid">
-                <FormField
-                  label="Fecha de ingreso"
-                  type="date"
-                  {...form.register("beneficiario.fecha_ingreso")}
-                  error={errors.beneficiario?.fecha_ingreso?.message}
-                />
+                {canProfileData ? (
+                  <FormField
+                    label="Fecha de ingreso"
+                    type="date"
+                    {...form.register("beneficiario.fecha_ingreso")}
+                    error={errors.beneficiario?.fecha_ingreso?.message}
+                  />
+                ) : null}
+                {canChooseUnit ? (
+                  <FormSelect
+                    label="Unidad autorizada"
+                    options={availableUnits!.map((unit) => ({
+                      value: String(unit.id),
+                      label: `${unit.nombre} · ${unit.rama.nombre}`,
+                    }))}
+                    {...form.register("beneficiario.unidad", { valueAsNumber: true })}
+                    error={errors.beneficiario?.unidad?.message}
+                    hint="La rama se derivará de la unidad seleccionada."
+                  />
+                ) : null}
               </div>
             </fieldset>
           ) : null}

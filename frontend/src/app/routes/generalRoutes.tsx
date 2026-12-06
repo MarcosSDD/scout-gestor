@@ -4,6 +4,7 @@ import { ChangePasswordPage } from "../../features/auth/pages/ChangePasswordPage
 import { RequireAuth } from "../../features/auth/guards/RequireAuth";
 import { DashboardPage } from "../../features/dashboard/DashboardPage";
 import { GrupoDetailPage } from "../../features/grupos/GrupoDetailPage";
+import { OwnGrupoPage } from "../../features/grupos/OwnGrupoPage";
 import { GruposPage } from "../../features/grupos/GruposPage";
 import { HealthPage } from "../../features/health/HealthPage";
 import { OwnPersonaPage } from "../../features/personas/pages/OwnPersonaPage";
@@ -22,6 +23,16 @@ export function generalRoutes() {
           <RequireAuth>
             <AppPage navItemId="dashboard">
               <DashboardPage />
+            </AppPage>
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/app/grupo"
+        element={
+          <RequireAuth>
+            <AppPage navItemId="grupo">
+              <OwnGrupoPage />
             </AppPage>
           </RequireAuth>
         }

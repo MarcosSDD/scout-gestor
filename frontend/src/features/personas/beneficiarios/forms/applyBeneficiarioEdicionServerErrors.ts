@@ -2,6 +2,7 @@ import type { UseFormSetError } from "react-hook-form";
 import type { BeneficiarioEdicionFormValues } from "../schemas/beneficiariosSchemas";
 
 const beneficiarioEdicionFieldPaths = [
+  "persona.rut",
   "persona.nombres",
   "persona.apellidos",
   "persona.fecha_nacimiento",
@@ -10,6 +11,7 @@ const beneficiarioEdicionFieldPaths = [
   "persona.telefono",
   "persona.email",
   "beneficiario.fecha_ingreso",
+  "beneficiario.unidad",
 ] as const;
 
 // Kept with the composed form so API and RHF nested paths cannot drift.

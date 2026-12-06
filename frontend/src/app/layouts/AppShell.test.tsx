@@ -19,6 +19,14 @@ const authUser = {
 }
 
 describe('AppShell', () => {
+  beforeEach(() => {
+    vi.stubGlobal('scrollTo', vi.fn())
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
   it('renders default.html inspired shell regions and mobile footer', () => {
     render(
       <MemoryRouter>
@@ -45,5 +53,6 @@ describe('AppShell', () => {
     expect(screen.getByRole('link', { name: 'Saltar al contenido principal' })).toHaveAttribute('href', '#main-content')
     expect(screen.getByRole('main')).toHaveAttribute('tabindex', '-1')
     expect(document.activeElement).toBe(screen.getByRole('main'))
+    expect(window.scrollTo).toHaveBeenCalledWith(0, 0)
   })
 })

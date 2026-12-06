@@ -4,7 +4,7 @@ import type { IconName } from './Icon'
 
 export type ShellNavGroup = 'Gestion' | 'Operativo' | 'Cuenta'
 
-export type ShellNavItemId = 'dashboard' | 'grupos' | 'personas' | 'unidades' | 'formacion' | 'perfil'
+export type ShellNavItemId = 'dashboard' | 'grupo' | 'grupos' | 'personas' | 'unidades' | 'formacion' | 'perfil'
 
 export type ShellNavItem = {
   id: ShellNavItemId
@@ -59,6 +59,14 @@ export const shellNavItems: ShellNavItem[] = [
     showInHeader: true,
     showInMobile: true,
     showInRightPanel: true,
+  },
+  {
+    id: 'grupo',
+    label: 'Grupo',
+    icon: 'users',
+    to: '/app/grupo',
+    group: 'Gestion',
+    visibleWhen: ['grupo', 'unidad'],
   },
   {
     id: 'formacion',

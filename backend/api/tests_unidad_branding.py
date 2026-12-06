@@ -37,7 +37,7 @@ class UnidadBrandingApiTests(TestCase):
     def test_unit_responsible_can_replace_restore_and_download_branding(self):
         detail = self.client.get(f"/api/v1/unidades/{self.unidad.pk}/")
         self.assertTrue(detail.data["meta"]["permissions"]["can_manage_branding"])
-        self.assertFalse(detail.data["meta"]["permissions"]["can_edit"])
+        self.assertTrue(detail.data["meta"]["permissions"]["can_edit"])
         response = self.client.patch(
             f"/api/v1/unidades/{self.unidad.pk}/branding/", {"logo": image_file(), "portada": image_file("cover.png", "blue")}, format="multipart"
         )
@@ -51,9 +51,64 @@ class UnidadBrandingApiTests(TestCase):
         self.assertEqual(restored.status_code, 200)
         self.assertFalse(restored.data["data"]["logo_disponible"])
 
+    def test_composed_patch_persists_structure_and_branding_together(self):
+        response = self.client.patch(
+            f"/api/v1/unidades/{self.unidad.pk}/",
+            {"nombre": "Unidad compuesta", "logo": image_file("composed.png")},
+            format="multipart",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.unidad.refresh_from_db()
+        self.assertEqual(self.unidad.nombre, "Unidad compuesta")
+        self.assertTrue(self.unidad.logo)
+
+    def test_composed_patch_rejects_state_and_does_not_store_branding(self):
+        response = self.client.patch(
+            f"/api/v1/unidades/{self.unidad.pk}/",
+            {"nombre": "No debe persistir", "estado": "INACTIVA", "logo": image_file("rollback.png")},
+            format="multipart",
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("dirigentes y/o beneficiarios", str(response.data))
+        self.unidad.refresh_from_db()
+        self.assertEqual(self.unidad.nombre, "Unidad branding")
+        self.assertFalse(self.unidad.logo)
+
     def test_assistant_cannot_manage_branding(self):
         AdultoUnidadRol.objects.filter(unidad=self.unidad).update(rol=RolAdultoUnidad.ASISTENTE)
         response = self.client.patch(f"/api/v1/unidades/{self.unidad.pk}/branding/", {"logo": image_file()}, format="multipart")
+        self.assertEqual(response.status_code, 403)
+
+    def test_assistant_cannot_edit_structural_fields(self):
+        AdultoUnidadRol.objects.filter(unidad=self.unidad).update(rol=RolAdultoUnidad.ASISTENTE)
+        response = self.client.patch(
+            f"/api/v1/unidades/{self.unidad.pk}/",
+            {"nombre": "No autorizado"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 403)
+        self.unidad.refresh_from_db()
+        self.assertEqual(self.unidad.nombre, "Unidad branding")
+
+    def test_responsible_cannot_deactivate_unit_with_existing_assignment(self):
+        response = self.client.patch(
+            f"/api/v1/unidades/{self.unidad.pk}/",
+            {"estado": "INACTIVA"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("dirigentes y/o beneficiarios", str(response.data))
+        self.unidad.refresh_from_db()
+        self.assertEqual(self.unidad.estado, "ACTIVA")
+
+    def test_responsible_cannot_reactivate_inactive_unit(self):
+        self.unidad.estado = "INACTIVA"
+        self.unidad.save(update_fields=["estado"])
+        response = self.client.patch(
+            f"/api/v1/unidades/{self.unidad.pk}/",
+            {"estado": "ACTIVA"},
+            format="json",
+        )
         self.assertEqual(response.status_code, 403)
 
     def test_rejects_conflicting_restore_and_upload(self):

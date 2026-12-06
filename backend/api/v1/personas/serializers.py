@@ -9,6 +9,8 @@ from api.v1.access import (
     can_manage_apoderado_beneficiario,
     can_view_expanded_persona_pii,
     can_view_operational_persona_pii,
+    can_edit_persona_contact,
+    can_edit_persona_identity,
     can_view_persona_photo,
     can_view_persona_portada,
 )
@@ -85,14 +87,22 @@ class PersonaDetailSerializer(serializers.ModelSerializer):
     def to_representation(self, instance):
         data = super().to_representation(instance)
         user = self.context.get("request").user if self.context.get("request") else None
+        can_edit_identity = can_edit_persona_identity(user, instance)
+        can_edit_contact = can_edit_persona_contact(user, instance)
         if can_view_expanded_persona_pii(user, instance):
             return data
         if can_view_operational_persona_pii(user, instance):
-            for field in ("rut", "direccion"):
-                data.pop(field, None)
+            if not can_edit_identity:
+                data.pop("rut", None)
+            if not can_edit_contact:
+                data.pop("direccion", None)
             return data
-        for field in ("rut", "fecha_nacimiento", "direccion", "telefono", "email"):
-            data.pop(field, None)
+        if not can_edit_identity:
+            for field in ("rut", "fecha_nacimiento"):
+                data.pop(field, None)
+        if not can_edit_contact:
+            for field in ("direccion", "telefono", "email"):
+                data.pop(field, None)
         return data
 
     def get_foto_disponible(self, obj):
@@ -524,9 +534,12 @@ class BeneficiarioEdicionSerializer(serializers.Serializer):
 
     class BeneficiarioSerializer(serializers.Serializer):
         fecha_ingreso = serializers.DateField(required=False)
+        unidad = serializers.PrimaryKeyRelatedField(
+            queryset=Unidad.objects.all(), required=False
+        )
 
         def to_internal_value(self, data):
-            unknown = set(data) - {"fecha_ingreso"}
+            unknown = set(data) - {"fecha_ingreso", "unidad"}
             if unknown:
                 raise serializers.ValidationError({
                     field: "Este campo no puede modificarse por este endpoint"
@@ -544,8 +557,8 @@ class BeneficiarioEdicionSerializer(serializers.Serializer):
         if unknown:
             raise serializers.ValidationError({field: "Este campo no puede modificarse por este endpoint" for field in unknown})
         beneficiary_data = attrs.get("beneficiario", {})
-        if set(beneficiary_data) != (set(beneficiary_data) & {"fecha_ingreso"}):
-            unknown = set(beneficiary_data) - {"fecha_ingreso"}
+        if set(beneficiary_data) != (set(beneficiary_data) & {"fecha_ingreso", "unidad"}):
+            unknown = set(beneficiary_data) - {"fecha_ingreso", "unidad"}
             raise serializers.ValidationError({"beneficiario": {field: "Este campo no puede modificarse por este endpoint" for field in unknown}})
         if not attrs or not any(attrs.values()):
             raise serializers.ValidationError({"non_field_errors": "Debe enviar al menos un campo para actualizar"})

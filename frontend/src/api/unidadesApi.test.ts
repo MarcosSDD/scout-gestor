@@ -8,6 +8,7 @@ import {
   getUnidades,
   getAdultoAltaUnidadOptions,
   patchAdultoUnidadRol,
+  patchUnidad,
   reassignSubgrupoMiembro,
 } from "./unidadesApi";
 
@@ -68,6 +69,43 @@ describe("unidadesApi", () => {
       unidad: 2,
       unidad_nombre: "Tropa",
     });
+  });
+
+  it("sends an existing unit edit with branding as one allowed multipart payload", async () => {
+    vi.mocked(httpClient.patch).mockClear();
+    vi.mocked(httpClient.patch).mockResolvedValue({
+      data: { success: true, message: "OK", data: {} },
+    });
+    const logo = new File(["logo"], "logo.png", { type: "image/png" });
+
+    await patchUnidad(7, {
+      nombre: "Tropa Norte",
+      estado: "ACTIVA",
+      tipo_composicion: "MIXTA",
+      cupo_maximo: null,
+      logo,
+      restaurar_portada: true,
+    });
+
+    expect(httpClient.patch).toHaveBeenCalledTimes(1);
+    const [path, body] = vi.mocked(httpClient.patch).mock.calls[0]!;
+    expect(path).toBe("/unidades/7/");
+    expect(body).toBeInstanceOf(FormData);
+    const form = body as FormData;
+    expect(form.get("nombre")).toBe("Tropa Norte");
+    expect(form.get("estado")).toBe("ACTIVA");
+    expect(form.get("tipo_composicion")).toBe("MIXTA");
+    expect(form.get("cupo_maximo")).toBe("");
+    expect(form.get("logo")).toBe(logo);
+    expect(form.get("restaurar_portada")).toBe("true");
+    expect([...form.keys()]).toEqual([
+      "nombre",
+      "estado",
+      "tipo_composicion",
+      "cupo_maximo",
+      "logo",
+      "restaurar_portada",
+    ]);
   });
 
   it("requests unit options scoped by branch", async () => {

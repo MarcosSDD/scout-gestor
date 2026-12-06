@@ -133,6 +133,10 @@ class OwnPersonaPatchTests(TestCase):
         response = self.client.get(f"/api/v1/personas/{self.persona.pk}/")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data["data"]["vinculaciones"], [])
+        self.assertEqual(response.data["data"]["rut"], "12345678-5")
+        self.assertEqual(response.data["data"]["direccion"], "Calle Uno")
+        self.assertEqual(response.data["data"]["telefono"], "1")
+        self.assertEqual(response.data["data"]["email"], "self@example.test")
 
     def test_inactive_persona_cannot_use_own_edit_exception(self):
         self.persona.estado = EstadoPersona.INACTIVO

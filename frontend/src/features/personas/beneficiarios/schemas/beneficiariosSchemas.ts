@@ -8,10 +8,13 @@ import {
 
 export const beneficiarioEdicionSchema = z
   .object({
-    persona: personaEdicionFieldsSchema,
+    persona: personaEdicionFieldsSchema.extend({
+      rut: z.string().trim().min(1, "Ingresa el RUT.").max(12).optional(),
+    }),
     beneficiario: z
       .object({
         fecha_ingreso: z.string().min(1, "Indica la fecha de ingreso.").optional(),
+        unidad: z.number().int().positive("Selecciona una unidad.").optional(),
       })
       .strict(),
     foto: imagenSchema.optional(),

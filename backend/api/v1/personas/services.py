@@ -500,7 +500,7 @@ def edit_beneficiario_compuesto(*, user, beneficiario: Beneficiario, data: dict)
         can_edit_beneficiario,
         can_edit_beneficiario_persona_contact,
         can_edit_beneficiario_persona_identity,
-        can_edit_persona_identity,
+        can_reassign_beneficiario,
     )
     from organizacion.models import ConsejoGrupo, GrupoScout
     from unidades.models import AdultoUnidadRol
@@ -520,11 +520,6 @@ def edit_beneficiario_compuesto(*, user, beneficiario: Beneficiario, data: dict)
     target_persona = Persona.objects.select_for_update().get(pk=target.persona_id)
     if target_persona.usuario_id and target_persona.usuario_id != locked_user.pk:
         locked_user.__class__.objects.select_for_update().get(pk=target_persona.usuario_id)
-    target_unit = None
-    if target.unidad_id:
-        target_unit = Unidad.objects.select_for_update().select_related("rama").get(pk=target.unidad_id)
-        GrupoScout.objects.select_for_update().filter(pk=target_unit.grupo_id).first()
-
     # Lock every scope-bearing profile/relation on a shared Persona before the
     # checks.  This includes scopes not represented by the beneficiary itself.
     target_adulto = Adulto.objects.select_for_update().filter(persona_id=target_persona.pk).first()
@@ -537,10 +532,47 @@ def edit_beneficiario_compuesto(*, user, beneficiario: Beneficiario, data: dict)
         related_beneficiaries = list(
             Beneficiario.objects.select_for_update().filter(pk__in={relation.beneficiario_id for relation in relations})
         )
-        list(Unidad.objects.select_for_update().filter(pk__in={item.unidad_id for item in related_beneficiaries if item.unidad_id}))
+        related_unit_ids = {item.unidad_id for item in related_beneficiaries if item.unidad_id}
+    else:
+        related_unit_ids = set()
 
     persona_data = data.get("persona", {})
     beneficiary_data = data.get("beneficiario", {})
+    destination = beneficiary_data.get("unidad")
+    # Lock every unit participating in this operation exactly once.  In
+    # particular, source and destination must be acquired in the same order
+    # for both directions of a concurrent reassignment.
+    destination_pk = getattr(destination, "pk", None)
+    unit_ids = related_unit_ids | {target.unidad_id, destination_pk}
+    unit_ids.discard(None)
+    locked_units = {
+        row.pk: row
+        for row in Unidad.objects.select_for_update().select_related("grupo", "rama").filter(
+            pk__in=unit_ids
+        ).order_by("pk")
+    }
+    target_unit = locked_units.get(target.unidad_id) if target.unidad_id else None
+    if target_unit and target_unit.grupo_id:
+        GrupoScout.objects.select_for_update().filter(pk=target_unit.grupo_id).first()
+    if destination is not None:
+        destination = locked_units.get(destination.pk)
+        if destination is None:
+            raise ValidationError({"beneficiario": {"unidad": "La unidad no existe."}})
+        target.unidad = target_unit
+        if not can_reassign_beneficiario(locked_user, target, destination):
+            raise PermissionDenied("No tiene permisos para reasignar este beneficiario")
+        if destination.estado != EstadoUnidad.ACTIVA:
+            raise ValidationError({"beneficiario": {"unidad": "La unidad de destino debe estar activa."}})
+        if target.persona.estado != EstadoPersona.ACTIVO and destination.pk != target.unidad_id:
+            raise ValidationError({"beneficiario": {"unidad": "El beneficiario debe estar activo."}})
+        if destination.pk != target.unidad_id:
+            if SubgrupoMiembro.objects.filter(beneficiario_id=target.pk).exists():
+                raise ValidationError({"beneficiario": {"unidad": "No se puede cambiar la unidad mientras pertenezca a un subgrupo"}})
+            if target.subgrupos_liderados.exists():
+                raise ValidationError({"beneficiario": {"unidad": "No se puede cambiar la unidad mientras lidere un subgrupo"}})
+        beneficiary_data = beneficiary_data.copy()
+        beneficiary_data["unidad"] = destination
+        beneficiary_data["rama_actual"] = destination.rama
     persona_data = persona_data.copy()
     if persona_data.pop("restaurar_foto", False):
         persona_data["foto"] = None
@@ -548,7 +580,10 @@ def edit_beneficiario_compuesto(*, user, beneficiario: Beneficiario, data: dict)
         persona_data["portada"] = None
     identity_fields = {"nombres", "nombre_social", "apellidos", "fecha_nacimiento", "sexo"}
     contact_fields = {"direccion", "telefono", "email", "foto", "portada"}
-    if "rut" in persona_data and not can_edit_persona_identity(locked_user, target_persona):
+    # The composed beneficiary surface has a narrower, explicit exception for
+    # unit operators.  Do not change the generic Persona endpoint: its RUT
+    # policy remains group-wide identity authority only.
+    if "rut" in persona_data and not can_edit_beneficiario_persona_identity(locked_user, target):
         raise PermissionDenied("No tiene permisos para editar el RUT de esta persona")
     if persona_data.keys() & identity_fields and not can_edit_beneficiario_persona_identity(locked_user, target):
         raise PermissionDenied("No tiene permisos para editar la identidad de esta persona")
@@ -561,52 +596,91 @@ def edit_beneficiario_compuesto(*, user, beneficiario: Beneficiario, data: dict)
     old_foto_name = old_foto.name if old_foto else None
     old_portada = target_persona.portada
     old_portada_name = old_portada.name if old_portada else None
+
+    def cleanup_replacements() -> None:
+        """Remove only files actually committed by this transaction.
+
+        Django writes uploaded files before the database transaction commits.
+        A later model validation can therefore leave an orphan.  Checking
+        ``_committed`` avoids deleting a storage object merely because a
+        validation failed while the field still held an UploadedFile; the
+        name comparison protects the previously persisted object.
+        """
+        for current, previous_name in (
+            (target_persona.foto, old_foto_name),
+            (target_persona.portada, old_portada_name),
+        ):
+            current_name = current.name if current else None
+            if (
+                current_name
+                and current_name != previous_name
+                and getattr(current, "_committed", False)
+            ):
+                try:
+                    current.storage.delete(current_name)
+                except Exception:  # pragma: no cover - storage failure is non-fatal cleanup
+                    logger.warning("No se pudo limpiar el archivo subido %s", current_name, exc_info=True)
+
     if persona_data:
         new_rut = persona_data.get("rut")
         if new_rut and Persona.objects.filter(rut=new_rut).exclude(pk=target_persona.pk).exists():
             raise DuplicatePersonaRutError
         for field, value in persona_data.items():
             setattr(target_persona, field, value)
-        target_persona.full_clean()
+        try:
+            target_persona.full_clean()
+        except ValidationError as exc:
+            if "email" in getattr(exc, "message_dict", {}):
+                raise DuplicatePersonaIdentityError from exc
+            raise
         target_persona._history_user = locked_user
         try:
             target_persona.save()
+        except ValidationError as exc:
+            if "email" in getattr(exc, "message_dict", {}):
+                raise DuplicatePersonaIdentityError from exc
+            raise
         except IntegrityError as exc:
-            for current, previous_name in (
-                (target_persona.foto, old_foto_name),
-                (target_persona.portada, old_portada_name),
-            ):
-                current_name = current.name if current else None
-                if current_name and current_name != previous_name:
-                    current.storage.delete(current_name)
+            cleanup_replacements()
             if _is_persona_rut_integrity_error(exc):
                 raise DuplicatePersonaRutError from exc
+            raise
+        except Exception:
+            cleanup_replacements()
             raise
         new_foto = target_persona.foto
         new_portada = target_persona.portada
 
-    for field, value in beneficiary_data.items():
-        setattr(target, field, value)
-    # Revalidate the resulting composition and all profiles sharing identity.
-    target.persona = target_persona
-    target.full_clean()
-    if beneficiary_data:
-        target._history_user = locked_user
-        target.save()
-    if target_adulto:
-        target_adulto.persona = target_persona
-        target_adulto.full_clean()
-    if target_apoderado:
-        target_apoderado.persona = target_persona
-        target_apoderado.full_clean()
-    if persona_data:
-        new_foto_name = new_foto.name if new_foto else None
-        new_portada_name = new_portada.name if new_portada else None
-        if old_foto_name and old_foto_name != new_foto_name:
-            transaction.on_commit(lambda: old_foto.storage.delete(old_foto_name))
-        if old_portada_name and old_portada_name != new_portada_name:
-            transaction.on_commit(lambda: old_portada.storage.delete(old_portada_name))
-    return target
+    try:
+        if "unidad" in beneficiary_data:
+            target.unidad = beneficiary_data["unidad"]
+            target.rama_actual = beneficiary_data["unidad"].rama
+        for field, value in beneficiary_data.items():
+            if field not in {"unidad", "rama_actual"}:
+                setattr(target, field, value)
+        # Revalidate the resulting composition and all profiles sharing identity.
+        target.persona = target_persona
+        target.full_clean()
+        if beneficiary_data:
+            target._history_user = locked_user
+            target.save()
+        if target_adulto:
+            target_adulto.persona = target_persona
+            target_adulto.full_clean()
+        if target_apoderado:
+            target_apoderado.persona = target_persona
+            target_apoderado.full_clean()
+        if persona_data:
+            new_foto_name = new_foto.name if new_foto else None
+            new_portada_name = new_portada.name if new_portada else None
+            if old_foto_name and old_foto_name != new_foto_name:
+                transaction.on_commit(lambda: old_foto.storage.delete(old_foto_name))
+            if old_portada_name and old_portada_name != new_portada_name:
+                transaction.on_commit(lambda: old_portada.storage.delete(old_portada_name))
+        return target
+    except Exception:
+        cleanup_replacements()
+        raise
 
 
 def _is_persona_rut_integrity_error(exc: IntegrityError) -> bool:

@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
+import { afterEach, beforeEach, expect, vi } from "vitest";
 
 import { useDetailSection } from "./useDetailSection";
 
@@ -17,6 +18,19 @@ function Example() {
 }
 
 describe("useDetailSection", () => {
+  const scrollIntoView = vi.fn();
+
+  beforeEach(() => {
+    Object.defineProperty(HTMLElement.prototype, "scrollIntoView", {
+      configurable: true,
+      value: scrollIntoView,
+    });
+  });
+
+  afterEach(() => {
+    scrollIntoView.mockReset();
+  });
+
   it("uses a valid hash and focuses the selected panel after navigation", () => {
     render(<MemoryRouter initialEntries={["/ficha#informacion"]}><Example /></MemoryRouter>);
 
@@ -26,6 +40,14 @@ describe("useDetailSection", () => {
     expect(screen.getByText("Panel asignaciones")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Asignaciones" })).toHaveAttribute("aria-current", "location");
     expect(screen.getByText("Panel asignaciones")).toHaveFocus();
+    expect(scrollIntoView).toHaveBeenCalledWith({ block: "start" });
+  });
+
+  it("does not scroll past the detail header when the URL has no section hash", () => {
+    render(<MemoryRouter initialEntries={["/ficha"]}><Example /></MemoryRouter>);
+
+    expect(screen.getByText("Panel informacion")).toBeInTheDocument();
+    expect(scrollIntoView).not.toHaveBeenCalled();
   });
 
   it("falls back to information for an invalid hash", () => {

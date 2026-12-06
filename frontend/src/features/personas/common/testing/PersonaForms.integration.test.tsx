@@ -14,6 +14,7 @@ import { BeneficiarioFormPage } from "../../beneficiarios/pages/BeneficiarioForm
 import { NuevoBeneficiarioPage } from "../../beneficiarios/pages/NuevoBeneficiarioPage";
 import { PersonaFormPage } from "../../pages/PersonaFormPage";
 import {
+  useBeneficiarioAltaApoderadosPageLoader,
   useBeneficiarioAltaUnidadesQuery,
   useBeneficiarioDetailQuery,
   useBeneficiarioEdicionQuery,
@@ -504,7 +505,7 @@ describe("PersonaFormPage", () => {
     expect(screen.queryByRole("button", { name: "Crear beneficiario" })).not.toBeInTheDocument();
   });
 
-  it("alterna el apoderado existente sin perder los datos del apoderado nuevo", async () => {
+  it("alterna entre los paneles de apoderado sin perder el borrador nuevo", async () => {
     const user = userEvent.setup();
     const router = createMemoryRouter(
       [{ path: "/app/personas/beneficiarios/nuevo", element: <NuevoBeneficiarioPage /> }],
@@ -513,12 +514,56 @@ describe("PersonaFormPage", () => {
     renderWithQueryClient(<RouterProvider router={router} />);
 
     await user.type(screen.getAllByLabelText("Nombres")[1], "Ana");
+    const existingGuardianToggle = screen.getByRole("button", {
+      name: "Vincular apoderado existente",
+    });
+    const newGuardianToggle = screen.getByRole("button", {
+      name: "Crear nuevo apoderado",
+    });
     expect(screen.getByText("Nuevo apoderado")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Usar un apoderado existente" }));
-    expect(screen.getByText("Apoderado existente")).toBeInTheDocument();
-    expect(screen.queryByText("Nuevo apoderado")).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Usar un apoderado existente" }));
+    expect(newGuardianToggle).toHaveAttribute("aria-expanded", "true");
+    expect(existingGuardianToggle).toHaveAttribute("aria-expanded", "false");
+    await user.click(existingGuardianToggle);
+    expect(existingGuardianToggle).toHaveAttribute("aria-expanded", "true");
+    expect(newGuardianToggle).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByText("Apoderado existente")).toBeVisible();
+    expect(screen.getByText("Nuevo apoderado")).not.toBeVisible();
+    await user.click(newGuardianToggle);
     expect(screen.getAllByLabelText("Nombres")[1]).toHaveValue("Ana");
+  });
+
+  it("envía el apoderado seleccionado al cambiar al panel de vínculo", async () => {
+    const user = userEvent.setup();
+    vi.mocked(useBeneficiarioAltaApoderadosPageLoader).mockReturnValue(
+      async () => ({
+        options: [{ value: 31, label: "Ana Apoderada" }],
+        hasMore: false,
+      }),
+    );
+    const router = createMemoryRouter(
+      [{ path: "/app/personas/beneficiarios/nuevo", element: <NuevoBeneficiarioPage /> }],
+      { initialEntries: ["/app/personas/beneficiarios/nuevo"] },
+    );
+    renderWithQueryClient(<RouterProvider router={router} />);
+
+    await user.type(screen.getAllByLabelText("RUT")[0], "11.111.111-1");
+    await user.type(screen.getAllByLabelText("Nombres")[0], "Nina");
+    await user.type(screen.getAllByLabelText("Apellidos")[0], "Scout");
+    await user.type(screen.getAllByLabelText("Fecha de nacimiento")[0], "2012-01-01");
+    await user.type(screen.getAllByLabelText("Dirección")[0], "Calle Norte 1");
+    await user.type(screen.getAllByLabelText("Teléfono")[0], "+56911111111");
+    await user.type(screen.getByLabelText("Fecha de ingreso"), "2026-01-01");
+    await user.selectOptions(screen.getByLabelText("Unidad autorizada"), "4");
+    await user.click(screen.getByRole("button", { name: "Vincular apoderado existente" }));
+    await user.click(screen.getByLabelText("Buscar por nombre"));
+    await user.click(screen.getByRole("option", { name: "Ana Apoderada" }));
+    await user.click(screen.getByRole("button", { name: "Crear beneficiario" }));
+
+    await waitFor(() => expect(altaExistenteMutation.mutateAsync).toHaveBeenCalledWith(
+      expect.objectContaining({ unidad: 4, apoderado: 31 }),
+    ));
+    expect(altaMutation.mutateAsync).not.toHaveBeenCalled();
+    expect(router.state.location.pathname).toBe("/app/personas/beneficiarios/78");
   });
 
 
@@ -541,7 +586,7 @@ describe("PersonaFormPage", () => {
     });
   });
 
-  it("edita solo los campos autorizados y modificados mediante el contrato compuesto", async () => {
+  it("muestra RUT y unidad autorizada, y envía solo los cambios compuestos permitidos", async () => {
     const user = userEvent.setup();
     vi.mocked(useBeneficiarioEdicionQuery).mockReturnValue({
       isLoading: false,
@@ -549,10 +594,14 @@ describe("PersonaFormPage", () => {
       data: {
         data: {
           persona: {
-            nombres: "Nina", nombre_social: "Nina Sol", apellidos: "Scout", fecha_nacimiento: "2012-01-01", sexo: "F",
+            rut: "12.345.678-5", nombres: "Nina", nombre_social: "Nina Sol", apellidos: "Scout", fecha_nacimiento: "2012-01-01", sexo: "F",
             direccion: "Calle privada", telefono: "+56911111111", email: "nina@example.test",
           },
           beneficiario: { fecha_ingreso: "2020-01-01" },
+          unidades_disponibles: [
+            { id: 8, nombre: "Pumas", rama: { id: 2, nombre: "Tropa" } },
+            { id: 9, nombre: "Lobos", rama: { id: 3, nombre: "Caminantes" } },
+          ],
           contexto: {
             rama: { id: 2, nombre: "Tropa" },
             unidad: { id: 8, nombre: "Pumas" },
@@ -568,20 +617,51 @@ describe("PersonaFormPage", () => {
     renderWithQueryClient(<RouterProvider router={router} />);
 
     await vi.waitFor(() => expect(screen.getByLabelText("Nombres")).toHaveValue("Nina"));
+    expect(screen.getByLabelText("RUT")).toHaveValue("12.345.678-5");
     expect(screen.getByLabelText("Nombre social (opcional)")).toHaveValue("Nina Sol");
     expect(screen.queryByLabelText("Correo")).not.toBeInTheDocument();
     expect(screen.getAllByText("Tropa").some((element) => element.tagName === "DD")).toBe(true);
     expect(screen.getAllByText("Pumas").some((element) => element.tagName === "DD")).toBe(true);
-    expect(screen.getByRole("link", { name: "Cambiar asignación de unidad" })).toHaveAttribute(
-      "href", "/app/personas/beneficiarios/7/asignacion",
-    );
+    expect(screen.getByLabelText("Unidad autorizada")).toHaveValue("8");
+    expect(screen.getByRole("option", { name: "Lobos · Caminantes" })).toHaveValue("9");
     await user.clear(screen.getByLabelText("Nombres"));
     await user.type(screen.getByLabelText("Nombres"), "Nina María");
+    await user.clear(screen.getByLabelText("RUT"));
+    await user.type(screen.getByLabelText("RUT"), "9.876.543-2");
+    await user.selectOptions(screen.getByLabelText("Unidad autorizada"), "9");
     await user.click(screen.getByRole("button", { name: "Guardar cambios" }));
 
     await vi.waitFor(() => expect(beneficiarioEdicionMutation.mutateAsync).toHaveBeenCalledWith({
-      persona: { nombres: "Nina María" },
+      persona: { rut: "9.876.543-2", nombres: "Nina María" },
+      beneficiario: { unidad: 9 },
     }));
+  });
+
+  it("no muestra el selector de unidad cuando el backend no autoriza la reasignación", async () => {
+    vi.mocked(useBeneficiarioEdicionQuery).mockReturnValue({
+      isLoading: false,
+      isError: false,
+      data: {
+        data: {
+          persona: { rut: "12.345.678-5", nombres: "Nina" },
+          beneficiario: { fecha_ingreso: "2020-01-01" },
+          unidades_disponibles: [{ id: 9, nombre: "Lobos", rama: { id: 3, nombre: "Caminantes" } }],
+          contexto: {
+            rama: { id: 2, nombre: "Tropa" },
+            unidad: { id: 8, nombre: "Pumas" },
+          },
+        },
+        meta: { permissions: { can_edit_identity: true, can_edit_profile_data: true, can_reassign_unit: false } },
+      },
+    } as ReturnType<typeof useBeneficiarioEdicionQuery>);
+    const router = createMemoryRouter(
+      [{ path: "/app/personas/beneficiarios/:beneficiarioId/editar", element: <BeneficiarioFormPage /> }],
+      { initialEntries: ["/app/personas/beneficiarios/7/editar"] },
+    );
+    renderWithQueryClient(<RouterProvider router={router} />);
+
+    expect(await screen.findByLabelText("RUT")).toHaveValue("12.345.678-5");
+    expect(screen.queryByLabelText("Unidad autorizada")).not.toBeInTheDocument();
   });
 
   it("identifies an unassigned branch and unit instead of rendering empty fields", async () => {
@@ -651,11 +731,16 @@ describe("PersonaFormPage", () => {
   it("mapea errores anidados de la edición a los inputs seguros", () => {
     const setError = vi.fn();
     applyBeneficiarioEdicionServerErrors(
-      { persona: { email: ["Correo inválido"] }, beneficiario: { fecha_ingreso: ["Fecha inválida"] } },
+      {
+        persona: { rut: ["RUT inválido"], email: ["Correo inválido"] },
+        beneficiario: { fecha_ingreso: ["Fecha inválida"], unidad: ["Unidad inválida"] },
+      },
       setError,
     );
+    expect(setError).toHaveBeenCalledWith("persona.rut", { type: "server", message: "RUT inválido" });
     expect(setError).toHaveBeenCalledWith("persona.email", { type: "server", message: "Correo inválido" });
     expect(setError).toHaveBeenCalledWith("beneficiario.fecha_ingreso", { type: "server", message: "Fecha inválida" });
+    expect(setError).toHaveBeenCalledWith("beneficiario.unidad", { type: "server", message: "Unidad inválida" });
   });
 
   it("edita únicamente los valores autorizados y modificados del apoderado", async () => {

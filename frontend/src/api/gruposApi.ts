@@ -136,6 +136,22 @@ export async function getGrupos(
   return data;
 }
 
+/** Fetch every group already scoped by the backend for the signed-in user. */
+export async function getAccessibleGrupos(): Promise<GrupoListItem[]> {
+  const grupos: GrupoListItem[] = [];
+  let page = 1;
+  let hasNextPage = true;
+
+  while (hasNextPage) {
+    const response = await getGrupos({ page });
+    grupos.push(...response.data);
+    hasNextPage = Boolean(response.meta?.next);
+    page += 1;
+  }
+
+  return grupos;
+}
+
 export async function getGrupo(grupoId: number): Promise<GrupoDetailResponse> {
   const { data } = await httpClient.get<GrupoDetailResponse>(
     `/grupos/${grupoId}/`,

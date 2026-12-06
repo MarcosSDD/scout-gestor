@@ -1,8 +1,10 @@
 import json
+import os
 import shutil
 import tempfile
 from datetime import date, timedelta
 from io import BytesIO
+from unittest.mock import patch
 
 from django.conf import settings
 from django.core.cache import cache
@@ -37,6 +39,7 @@ from personas.models import (
 )
 from unidades.models import AdultoUnidadRol, EstadoUnidad, RolAdultoUnidad, Subgrupo, SubgrupoMiembro, Unidad
 from api.v1.personas.serializers import AltaBeneficiarioConApoderadoSerializer
+from api.v1.personas.services import edit_beneficiario_compuesto
 
 
 class SecurityConfigurationTests(SimpleTestCase):
@@ -2639,6 +2642,40 @@ class RbacApiTests(APITestCase):
         )
         self.assertEqual(response.status_code, status.HTTP_200_OK)
 
+    def test_operadores_no_pueden_editar_beneficiario_de_unidad_inactiva(self):
+        self.unidad.estado = EstadoUnidad.INACTIVA
+        self.unidad.save(update_fields=["estado"])
+
+        for username in ("asis", "resp"):
+            with self.subTest(username=username):
+                self._auth(username)
+                for route in ("v1:beneficiarios-detail", "v1:beneficiarios-edicion"):
+                    response = self.client.patch(
+                        reverse(route, kwargs={"pk": self.beneficiario.pk}),
+                        {"fecha_ingreso": "2025-01-02"}
+                        if route.endswith("detail")
+                        else {"beneficiario": {"fecha_ingreso": "2025-01-02"}},
+                        format="json",
+                    )
+                    self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN, response.data)
+
+        self.beneficiario.refresh_from_db()
+        self.assertEqual(str(self.beneficiario.fecha_ingreso), str(timezone.localdate()))
+
+    def test_staff_puede_editar_beneficiario_de_unidad_inactiva(self):
+        self.unidad.estado = EstadoUnidad.INACTIVA
+        self.unidad.save(update_fields=["estado"])
+        self._auth("staff")
+
+        response = self.client.patch(
+            reverse("v1:beneficiarios-edicion", kwargs={"pk": self.beneficiario.pk}),
+            {"beneficiario": {"fecha_ingreso": "2025-01-02"}},
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
+        self.beneficiario.refresh_from_db()
+        self.assertEqual(str(self.beneficiario.fecha_ingreso), "2025-01-02")
+
     def test_responsable_y_asistente_pueden_gestionar_foto_y_portada_de_su_unidad(self):
         for username, color in (("resp", "red"), ("asis", "blue")):
             with self.subTest(username=username):
@@ -2664,7 +2701,6 @@ class RbacApiTests(APITestCase):
                     status.HTTP_200_OK if expected_cover else status.HTTP_403_FORBIDDEN,
                     response.data,
                 )
-
                 response = self.client.patch(
                     edit_url,
                     {"restaurar_foto": "true"},
@@ -2681,6 +2717,39 @@ class RbacApiTests(APITestCase):
                     status.HTTP_200_OK if expected_cover else status.HTTP_403_FORBIDDEN,
                     response.data,
                 )
+
+    def test_edicion_compuesta_limpia_archivos_si_falla_validacion_posterior(self):
+        """Uploads must not survive a rollback caused after Persona.save()."""
+        old_foto_name = self.beneficiario.persona.foto.name
+        existing_files = {}
+        for directory in ("personas/fotos", "personas/portadas"):
+            path = f"{settings.MEDIA_ROOT}/{directory}"
+            existing_files[directory] = set(os.listdir(path)) if os.path.isdir(path) else set()
+
+        def uploaded(name):
+            content = BytesIO()
+            Image.new("RGB", (1, 1), color="white").save(content, format="PNG")
+            return SimpleUploadedFile(name, content.getvalue(), content_type="image/png")
+
+        with self.assertRaises(ValidationError):
+            with patch.object(Beneficiario, "full_clean", side_effect=ValidationError("fallo posterior")):
+                edit_beneficiario_compuesto(
+                    user=self.user_asistente,
+                    beneficiario=self.beneficiario,
+                    data={
+                        "persona": {
+                            "foto": uploaded("rollback-foto.png"),
+                            "portada": uploaded("rollback-portada.png"),
+                        }
+                    },
+                )
+
+        self.beneficiario.persona.refresh_from_db()
+        self.assertEqual(self.beneficiario.persona.foto.name, old_foto_name)
+        for directory in ("personas/fotos", "personas/portadas"):
+            path = f"{settings.MEDIA_ROOT}/{directory}"
+            current_files = set(os.listdir(path)) if os.path.isdir(path) else set()
+            self.assertEqual(current_files, existing_files[directory])
 
     def test_colaborador_y_unidad_ajena_no_tienen_capacidad_ni_descarga_de_imagenes(self):
         for username, beneficiary in (("colab", self.beneficiario), ("asis", self.beneficiario_otro)):
@@ -2724,9 +2793,9 @@ class RbacApiTests(APITestCase):
         self.assertIn("fecha_ingreso", response.data["data"]["beneficiario"])
         self.assertEqual(
             set(response.data["data"]["persona"]),
-            {"nombres", "nombre_social", "apellidos", "fecha_nacimiento", "sexo", "direccion", "telefono", "email", "portada_disponible"},
+            {"rut", "nombres", "nombre_social", "apellidos", "fecha_nacimiento", "sexo", "direccion", "telefono", "email", "portada_disponible"},
         )
-        self.assertNotIn("rut", response.data["data"]["persona"])
+        self.assertIn("rut", response.data["data"]["persona"])
         self.assertNotIn("estado", response.data["data"]["persona"])
 
     def test_asistente_puede_editar_identidad_de_beneficiario_sin_rut(self):
@@ -2753,20 +2822,46 @@ class RbacApiTests(APITestCase):
         self.assertEqual(str(self.beneficiario.persona.fecha_nacimiento), "2012-12-31")
         self.assertEqual(self.beneficiario.persona.sexo, SexoPersona.FEMENINO)
 
-    def test_asistente_no_puede_editar_rut_de_beneficiario_ni_aplicar_cambios_parciales(self):
+    def test_asistente_puede_editar_rut_de_beneficiario_autorizado_y_se_normaliza(self):
         self._auth("asis")
-        before_rut = self.beneficiario.persona.rut
+        self.beneficiario.persona.foto = None
+        self.beneficiario.persona.save(update_fields=["foto"])
         before_nombre = self.beneficiario.persona.nombres
         response = self.client.patch(
             reverse("v1:beneficiarios-edicion", kwargs={"pk": self.beneficiario.id}),
-            {"persona": {"rut": before_rut, "nombres": "No debe guardarse"}},
+            {"persona": {"rut": "20.000.011-0", "nombres": "Nombre actualizado"}},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
+        self.beneficiario.persona.refresh_from_db()
+        self.assertEqual(self.beneficiario.persona.rut, "20000011-0")
+        self.assertNotEqual(self.beneficiario.persona.nombres, before_nombre)
+
+    def test_reasignacion_compuesta_persiste_unidad_y_deriva_rama(self):
+        self._auth("resp")
+        response = self.client.patch(
+            reverse("v1:beneficiarios-edicion", kwargs={"pk": self.beneficiario.id}),
+            {"beneficiario": {"unidad": self.unidad_misma_grupo.id}},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
+        self.beneficiario.refresh_from_db()
+        self.assertEqual(self.beneficiario.unidad_id, self.unidad_misma_grupo.id)
+        self.assertEqual(self.beneficiario.rama_actual_id, self.unidad_misma_grupo.rama_id)
+
+    def test_reasignacion_fuera_del_grupo_no_muta_el_origen(self):
+        self._auth("resp")
+        response = self.client.patch(
+            reverse("v1:beneficiarios-edicion", kwargs={"pk": self.beneficiario.id}),
+            {"beneficiario": {"unidad": self.unidad_otra.id}},
             format="json",
         )
 
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
-        self.beneficiario.persona.refresh_from_db()
-        self.assertEqual(self.beneficiario.persona.rut, before_rut)
-        self.assertEqual(self.beneficiario.persona.nombres, before_nombre)
+        self.beneficiario.refresh_from_db()
+        self.assertEqual(self.beneficiario.unidad_id, self.unidad.id)
 
     def test_edicion_beneficiario_rechaza_inyeccion_anidada_sin_escritura(self):
         self._auth("asis")
@@ -3161,6 +3256,30 @@ class RbacApiTests(APITestCase):
         self.assertNotIn("MismoGrupo", serialized)
         self.assertNotIn(persona_adulta_privada.rut, serialized)
         self.assertNotIn("Privada", serialized)
+
+    def test_asistente_ve_estructura_completa_del_grupo_sin_rut(self):
+        subgrupo = Subgrupo.objects.create(
+            nombre="Patrulla Asistente", unidad=self.unidad_misma_grupo
+        )
+        self._auth("asis")
+
+        response = self.client.get(
+            reverse("v1:grupos-estructura", kwargs={"pk": self.grupo.id})
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        estructura = response.data["data"]
+        unidades = [unidad for rama in estructura["ramas"] for unidad in rama["unidades"]]
+        unit_ids = {unidad["id"] for unidad in unidades}
+        serialized = str(estructura)
+
+        self.assertEqual(unit_ids, {self.unidad.id, self.unidad_misma_grupo.id})
+        self.assertEqual(estructura["resumen"]["total_unidades"], 2)
+        self.assertIn(
+            subgrupo.id,
+            {item["id"] for unidad in unidades for item in unidad["subgrupos"]},
+        )
+        self.assertNotIn(self.beneficiario_mismo_grupo.persona.rut, serialized)
 
     def test_responsable_grupo_ve_estructura_completa(self):
         self._auth("resp")

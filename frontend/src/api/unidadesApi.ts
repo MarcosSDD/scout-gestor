@@ -53,6 +53,15 @@ export type UnidadPayload = {
   estado: string;
   cupo_maximo: number | null;
 };
+export type UnidadBrandingPayload = {
+  logo?: File;
+  portada?: File;
+  restaurar_logo?: boolean;
+  restaurar_portada?: boolean;
+};
+export type UnidadEditPayload =
+  & Partial<Omit<UnidadPayload, "grupo" | "rama">>
+  & UnidadBrandingPayload;
 export type Subgrupo = {
   id: number;
   nombre: string;
@@ -150,17 +159,19 @@ export async function createUnidad(payload: UnidadPayload) {
 }
 export async function patchUnidad(
   id: number,
-  payload: Partial<Omit<UnidadPayload, "grupo" | "rama">>,
+  payload: UnidadEditPayload,
 ) {
+  const multipart = hasBrandingChange(payload);
+  const body = multipart ? unidadEditFormData(payload) : unidadEditJson(payload);
   const { data } = await httpClient.patch<ApiSuccess<UnidadDetail>>(
     `/unidades/${id}/`,
-    payload,
+    body,
   );
   return data;
 }
 export async function patchUnidadBranding(
   id: number,
-  payload: { logo?: File; portada?: File; restaurar_logo?: boolean; restaurar_portada?: boolean },
+  payload: UnidadBrandingPayload,
 ) {
   const form = new FormData();
   if (payload.logo) form.append("logo", payload.logo);
@@ -171,6 +182,41 @@ export async function patchUnidadBranding(
     `/unidades/${id}/branding/`, form,
   );
   return data;
+}
+
+function hasBrandingChange(payload: UnidadEditPayload) {
+  return Boolean(
+    payload.logo ||
+      payload.portada ||
+      payload.restaurar_logo ||
+      payload.restaurar_portada,
+  );
+}
+
+function unidadEditJson(payload: UnidadEditPayload) {
+  const { nombre, estado, tipo_composicion, cupo_maximo } = payload;
+  return {
+    ...(nombre !== undefined ? { nombre } : {}),
+    ...(estado !== undefined ? { estado } : {}),
+    ...(tipo_composicion !== undefined ? { tipo_composicion } : {}),
+    ...(cupo_maximo !== undefined ? { cupo_maximo } : {}),
+  };
+}
+
+function unidadEditFormData(payload: UnidadEditPayload) {
+  const form = new FormData();
+  const json = unidadEditJson(payload);
+  if (json.nombre !== undefined) form.append("nombre", json.nombre);
+  if (json.estado !== undefined) form.append("estado", json.estado);
+  if (json.tipo_composicion !== undefined)
+    form.append("tipo_composicion", json.tipo_composicion);
+  if (json.cupo_maximo !== undefined)
+    form.append("cupo_maximo", json.cupo_maximo === null ? "" : String(json.cupo_maximo));
+  if (payload.logo) form.append("logo", payload.logo);
+  if (payload.portada) form.append("portada", payload.portada);
+  if (payload.restaurar_logo) form.append("restaurar_logo", "true");
+  if (payload.restaurar_portada) form.append("restaurar_portada", "true");
+  return form;
 }
 export async function getSubgrupos(
   params: { unidad_id?: number; page?: number } = {},

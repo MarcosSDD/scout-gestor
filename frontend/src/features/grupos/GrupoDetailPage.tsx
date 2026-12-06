@@ -8,12 +8,9 @@ import { isAdminUser, isGrupoResponsable } from "../auth/guards/rbac";
 import { BackLink } from "../../shared/ui/BackLink";
 
 export function GrupoDetailPage() {
-  const { user } = useAuth();
   const rawGrupoId = useParams().grupoId;
   const grupoId =
     rawGrupoId && /^\d+$/.test(rawGrupoId) ? Number(rawGrupoId) : null;
-  const detailQuery = useGrupoQuery(grupoId);
-  const structureQuery = useGrupoEstructuraQuery(grupoId);
 
   if (grupoId === null)
     return (
@@ -22,6 +19,25 @@ export function GrupoDetailPage() {
         message="El identificador de grupo no es valido."
       />
     );
+
+  return <GrupoDetailContent grupoId={grupoId} />;
+}
+
+type GrupoDetailContentProps = {
+  grupoId: number;
+  readOnly?: boolean;
+  backLinkTo?: string;
+};
+
+export function GrupoDetailContent({
+  grupoId,
+  readOnly = false,
+  backLinkTo = "/app/grupos",
+}: GrupoDetailContentProps) {
+  const { user } = useAuth();
+  const detailQuery = useGrupoQuery(grupoId);
+  const structureQuery = useGrupoEstructuraQuery(grupoId);
+
   if (detailQuery.isLoading || structureQuery.isLoading)
     return (
       <GrupoStateCard
@@ -75,7 +91,7 @@ export function GrupoDetailPage() {
           <span className="dashboard-status-badge">
             {grupo.estado_vigencia}
           </span>
-          {isAdminUser(user) || isGrupoResponsable(user) ? (
+          {!readOnly && (isAdminUser(user) || isGrupoResponsable(user)) ? (
             <Link
             className="secondary-link"
             to={`/app/unidades/nueva?grupo_id=${grupo.id}&grupo_nombre=${encodeURIComponent(grupo.nombre_oficial)}`}
@@ -186,7 +202,7 @@ export function GrupoDetailPage() {
           </div>
         )}
       </section>
-    <BackLink to="/app/grupos" label="Volver a grupos" />
+    <BackLink to={backLinkTo} label={readOnly ? "Volver al inicio" : "Volver a grupos"} />
     </section>
   );
 }
