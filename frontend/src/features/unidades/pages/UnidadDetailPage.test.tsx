@@ -155,7 +155,9 @@ describe("UnidadDetailPage", () => {
     expect(await screen.findByText("1 integrante")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Editar subgrupo" })).toHaveAttribute("href", "/app/unidades/subgrupos/12/editar");
     expect(screen.getByRole("link", { name: "Agregar integrante" })).toHaveAttribute("href", "/app/unidades/7/subgrupos/12/miembros/nuevo");
-    expect(await screen.findByText("Ana Soto")).not.toHaveAttribute("href");
+    expect(await screen.findByRole("link", { name: "Ana Soto" })).toHaveAttribute(
+      "href", "/app/personas/beneficiarios/5",
+    );
     expect(screen.getByText("Líder")).toBeInTheDocument();
     expect(await screen.findByRole("link", { name: "Reasignar" })).toHaveAttribute("href", "/app/unidades/miembros/40/reasignar");
   });
@@ -187,6 +189,33 @@ describe("UnidadDetailPage", () => {
       "href", "/app/unidades/7/subgrupos/12/miembros/nuevo",
     );
     expect(screen.queryByRole("link", { name: "Editar subgrupo" })).not.toBeInTheDocument();
+  });
+
+  it("does not link beneficiaries when the opened unit has no membership capability", async () => {
+    vi.mocked(getUnidad).mockResolvedValue({
+      success: true, message: "OK", data: {
+        id: 7, grupo: 1, grupo_nombre: "Grupo Mapu", rama: 2, rama_nombre: "Lobatos",
+        nombre: "Manada Amanecer", tipo_composicion: "MIXTA", estado: "ACTIVA", cupo_maximo: 30,
+      }, meta: {
+        summary: { beneficiarios_activos: 18, subgrupos: 1, adultos_asignados: 2 },
+        permissions: { can_edit: false, can_create_subgroup: false, can_manage_memberships: false, can_manage_adult_assignments: false },
+      },
+    });
+    vi.mocked(getSubgrupos).mockResolvedValue({
+      success: true, message: "OK",
+      data: [{ id: 12, nombre: "Patrulla Águila", unidad: 7, unidad_nombre: "Manada Amanecer", lider_juvenil: null }],
+      meta: { count: 1, next: null, previous: null },
+    });
+    vi.mocked(getSubgrupoMiembros).mockResolvedValue({
+      success: true, message: "OK",
+      data: [{ id: 40, subgrupo: 12, subgrupo_nombre: "Patrulla Águila", beneficiario: 5, beneficiario_persona_nombre: "Ana Soto" }],
+      meta: { count: 1, next: null, previous: null },
+    });
+
+    renderUnit("subgrupos");
+
+    expect(await screen.findByText("Ana Soto")).not.toHaveAttribute("href");
+    expect(screen.queryByRole("link", { name: "Ana Soto" })).not.toBeInTheDocument();
   });
 
   it("renders the adult team role as a readable pill", async () => {

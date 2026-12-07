@@ -68,6 +68,7 @@ export function SubgrupoFormPage() {
     <StructuralFormPage
       title={editing ? "Editar subgrupo" : "Nuevo subgrupo"}
       dirty={form.formState.isDirty}
+      backTo={editing ? undefined : `/app/unidades/${unidadId}`}
       icon={<FiGrid />}
     >
       <form

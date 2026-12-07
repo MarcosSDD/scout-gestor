@@ -1,6 +1,6 @@
-import { FiActivity, FiBriefcase, FiCalendar, FiCheckCircle, FiCheckSquare, FiEdit2, FiFlag, FiGitBranch, FiGrid, FiInfo, FiMapPin, FiTool, FiUserCheck, FiUserPlus, FiUsers } from "react-icons/fi";
-import { useContext } from "react";
-import { Link, useParams } from "react-router-dom";
+import { FiActivity, FiBriefcase, FiCalendar, FiCheckCircle, FiCheckSquare, FiEdit2, FiFlag, FiGitBranch, FiGrid, FiInfo, FiMapPin, FiSlash, FiTool, FiUserCheck, FiUserPlus, FiUsers } from "react-icons/fi";
+import { useContext, useState } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
 
 import type { ApoderadoBeneficiarioListItem, BeneficiarioDetail, RegistroProgresion } from "../../../../api/personasApi";
 import type { DetailPermissions } from "../../../../api/types";
@@ -16,6 +16,8 @@ import { useApoderadoDetailQuery, useApoderadosBeneficiarioQuery } from "../../a
 import { idFromParam, personItems, personName } from "../../common/personaDetailPresentation";
 import { useAuthorizedPersonaCover, useAuthorizedPersonaPhoto } from "../../common/hooks/useAuthorizedPersonaPhoto";
 import styles from "../../common/styles/PersonaDetailPage.module.css";
+import { BeneficiarioDeactivationDialog } from "./BeneficiarioDeactivationDialog";
+import { useBeneficiarioDeactivationMutation } from "../hooks/useBeneficiariosMutations";
 import { useBeneficiarioDetailQuery } from "../hooks/useBeneficiariosQueries";
 
 const beneficiaryBaseSections = ["informacion", "apoderado", "ficha-medica"] as const;
@@ -50,6 +52,8 @@ export function BeneficiarioDetailPage() {
     <BeneficiarioDetailLayout
       data={data}
       permissions={permissions}
+      apoderadosActivos={query.data?.meta?.deactivation?.apoderados_activos ?? 0}
+      apoderadosQueSeDeshabilitaran={query.data?.meta?.deactivation?.apoderados_que_se_deshabilitaran ?? 0}
       backTo={isGuardianOnly ? "/app" : "/app/personas/beneficiarios"}
       backLabel={isGuardianOnly ? "inicio" : "beneficiarios"}
     />
@@ -59,14 +63,21 @@ export function BeneficiarioDetailPage() {
 function BeneficiarioDetailLayout({
   data,
   permissions,
+  apoderadosActivos,
+  apoderadosQueSeDeshabilitaran,
   backTo,
   backLabel,
 }: {
   data: BeneficiarioDetail;
   permissions?: DetailPermissions;
+  apoderadosActivos: number;
+  apoderadosQueSeDeshabilitaran: number;
   backTo: string;
   backLabel: string;
 }) {
+  const navigate = useNavigate();
+  const [isDeactivationOpen, setIsDeactivationOpen] = useState(false);
+  const deactivation = useBeneficiarioDeactivationMutation(data.id);
   const name = personName(data.persona) || "Beneficiario";
   const photoSrc = useAuthorizedPersonaPhoto({
     personaId: data.persona.id,
@@ -84,7 +95,7 @@ function BeneficiarioDetailLayout({
     ...(permissions?.can_edit
       ? [
           {
-            label: "Editar beneficiario",
+            label: "Editar",
             to: `/app/personas/beneficiarios/${data.id}/editar`,
             icon: <FiEdit2 />,
           },
@@ -93,7 +104,7 @@ function BeneficiarioDetailLayout({
     ...(permissions?.can_reassign_unit
       ? [
           {
-            label: "Asignar unidad",
+            label: "Unidad",
             to: `/app/personas/beneficiarios/${data.id}/asignacion`,
             icon: <FiMapPin />,
             variant: "secondary" as const,
@@ -103,10 +114,20 @@ function BeneficiarioDetailLayout({
     ...(permissions?.can_add_apoderado
       ? [
           {
-            label: "Nuevo apoderado",
+            label: "Apoderado",
             to: `/app/personas/beneficiarios/${data.id}/apoderados/nuevo`,
             icon: <FiUserPlus />,
             variant: "secondary" as const,
+          },
+        ]
+      : []),
+    ...(permissions?.can_deactivate
+      ? [
+          {
+            label: "Desactivar",
+            onClick: () => setIsDeactivationOpen(true),
+            icon: <FiSlash />,
+            variant: "danger" as const,
           },
         ]
       : []),
@@ -148,6 +169,17 @@ function BeneficiarioDetailLayout({
         avatarFallbackAlt="Avatar predeterminado"
         actions={actions}
         navigation={navigation}
+      />
+      <BeneficiarioDeactivationDialog
+        open={isDeactivationOpen}
+        isPending={deactivation.isPending}
+        apoderadosActivos={apoderadosActivos}
+        apoderadosQueSeDeshabilitaran={apoderadosQueSeDeshabilitaran}
+        onCancel={() => setIsDeactivationOpen(false)}
+        onConfirm={async (motivoBaja) => {
+          await deactivation.mutateAsync({ motivo_baja: motivoBaja });
+          navigate(backTo, { replace: true });
+        }}
       />
       {section.current === "informacion" ? (
         <section

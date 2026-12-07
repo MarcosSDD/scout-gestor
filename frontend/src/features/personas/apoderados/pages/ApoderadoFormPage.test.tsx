@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { vi } from "vitest";
@@ -23,16 +23,17 @@ function renderPage() {
   const router = createMemoryRouter(
     [
       {
-        path: "/app/personas/apoderados/:apoderadoId",
+        path: "/app/personas/apoderados",
         children: [
-          { index: true, element: <h1>Ficha</h1> },
-          { path: "editar", element: <ApoderadoFormPage /> },
+          { index: true, element: <h1>Listado de apoderados</h1> },
+          { path: ":apoderadoId", element: <h1>Ficha</h1> },
+          { path: ":apoderadoId/editar", element: <ApoderadoFormPage /> },
         ],
       },
     ],
     { initialEntries: ["/app/personas/apoderados/9/editar"] },
   );
-  return renderWithQueryClient(<RouterProvider router={router} />);
+  return { router, ...renderWithQueryClient(<RouterProvider router={router} />) };
 }
 
 describe("ApoderadoFormPage", () => {
@@ -75,9 +76,9 @@ describe("ApoderadoFormPage", () => {
     } as never);
   });
 
-  it("renders and saves only the relationship supplied by the composed endpoint", async () => {
+  it("saves to the explicit apoderado detail route", async () => {
     const user = userEvent.setup();
-    renderPage();
+    const { router } = renderPage();
 
     expect(await screen.findByRole("heading", { name: "Ben Uno" })).toBeInTheDocument();
     expect(screen.queryByRole("group", { name: "Identidad" })).not.toBeInTheDocument();
@@ -89,6 +90,70 @@ describe("ApoderadoFormPage", () => {
 
     expect(mutation.mutateAsync).toHaveBeenCalledWith({
       relaciones: [{ id: 13, autoriza_salidas_terreno: false }],
+    });
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe("/app/personas/apoderados/9"),
+    );
+    expect(screen.getByRole("heading", { name: "Ficha" })).toBeInTheDocument();
+  });
+
+  it("saves the authorized identity, contact, and relationship fields together", async () => {
+    vi.mocked(useApoderadoEdicionQuery).mockReturnValue({
+      data: {
+        success: true,
+        message: "OK",
+        data: {
+          persona: {
+            nombres: "Patricia",
+            apellidos: "Apoderada",
+            fecha_nacimiento: "1980-01-01",
+            sexo: "F",
+            direccion: "Dirección anterior",
+            telefono: "111",
+            email: "patricia@example.test",
+          },
+          relaciones: [
+            {
+              id: 13,
+              beneficiario: {
+                id: 8,
+                nombres: "Ben",
+                apellidos: "Uno",
+              },
+              parentesco: "MADRE",
+              autoriza_salidas_terreno: false,
+              fecha_autorizacion: null,
+            },
+          ],
+        },
+        meta: {
+          permissions: {
+            can_edit: true,
+            can_edit_identity: true,
+            can_edit_contact: true,
+            can_edit_relationships: true,
+          },
+        },
+      },
+      isLoading: false,
+      isError: false,
+    } as never);
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.clear(await screen.findByLabelText("Nombres"));
+    await user.type(screen.getByLabelText("Nombres"), "Patricia Actualizada");
+    await user.clear(screen.getByLabelText("Correo"));
+    await user.type(screen.getByLabelText("Correo"), "actualizada@example.test");
+    await user.selectOptions(screen.getByLabelText("Parentesco"), "TUTOR");
+    await user.click(screen.getByRole("button", { name: "Guardar cambios" }));
+
+    expect(mutation.mutateAsync).toHaveBeenCalledWith({
+      persona: {
+        nombres: "Patricia Actualizada",
+        email: "actualizada@example.test",
+      },
+      relaciones: [{ id: 13, parentesco: "TUTOR" }],
     });
   });
 });

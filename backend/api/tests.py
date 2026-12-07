@@ -656,6 +656,31 @@ class PersonasUnidadesApiTests(APITestCase):
             fecha_ingreso=fecha_ingreso,
         )
 
+    def test_beneficiarios_estado_filtra_activo_propio_y_permite_inactivos(self):
+        activo_persona_inactiva = self._create_persona_fixture(
+            rut="20.000.026-8", nombres="Activo", apellidos="PersonaInactiva",
+            estado=EstadoPersona.INACTIVO, email="beneficiario-activo@example.test",
+        )
+        activo = self._create_beneficiario_fixture(activo_persona_inactiva)
+        inactivo_persona_activa = self._create_persona_fixture(
+            rut="20.000.027-6", nombres="Inactivo", apellidos="PersonaActiva",
+            estado=EstadoPersona.ACTIVO, email="beneficiario-inactivo@example.test",
+        )
+        inactivo = self._create_beneficiario_fixture(inactivo_persona_activa)
+        inactivo.activo = False
+        inactivo.save(update_fields=["activo"])
+
+        self._authenticate()
+
+        activos = self.client.get(reverse("v1:beneficiarios-list"), {"estado": "ACTIVO"})
+        inactivos = self.client.get(reverse("v1:beneficiarios-list"), {"estado": "INACTIVO"})
+
+        self.assertEqual(activos.status_code, status.HTTP_200_OK)
+        self.assertEqual(inactivos.status_code, status.HTTP_200_OK)
+        self.assertIn(activo.id, {item["id"] for item in activos.data["data"]})
+        self.assertNotIn(inactivo.id, {item["id"] for item in activos.data["data"]})
+        self.assertEqual({item["id"] for item in inactivos.data["data"]}, {inactivo.id})
+
     def _foto_png(self, name="foto.png"):
         image = Image.new("RGB", (1, 1), color="white")
         buffer = BytesIO()
@@ -2677,8 +2702,16 @@ class RbacApiTests(APITestCase):
         self.assertEqual(str(self.beneficiario.fecha_ingreso), "2025-01-02")
 
     def test_responsable_y_asistente_pueden_gestionar_foto_y_portada_de_su_unidad(self):
-        for username, color in (("resp", "red"), ("asis", "blue")):
-            with self.subTest(username=username):
+        for username, color, role in (
+            ("resp", "red", None),
+            ("asis", "blue", RolAdultoUnidad.ASISTENTE),
+            ("asis", "green", RolAdultoUnidad.RESPONSABLE),
+        ):
+            with self.subTest(username=username, role=role):
+                if role:
+                    AdultoUnidadRol.objects.filter(
+                        adulto__persona__usuario=self.user_asistente
+                    ).update(rol=role)
                 self._auth(username)
                 image = Image.new("RGB", (1, 1), color=color)
                 content = BytesIO()

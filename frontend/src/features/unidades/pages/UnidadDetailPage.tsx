@@ -363,6 +363,8 @@ function SubgroupOperation({
             <li key={member.id}>
               <MemberOperation
                 memberId={member.id}
+                beneficiarioId={member.beneficiario}
+                canViewBeneficiario={canManageMemberships}
                 isLeader={member.beneficiario === subgroup.data?.data.lider_juvenil}
                 name={member.beneficiario_persona_nombre}
               />
@@ -412,10 +414,14 @@ function SectionPagination({
 
 function MemberOperation({
   memberId,
+  beneficiarioId,
+  canViewBeneficiario,
   isLeader,
   name,
 }: {
   memberId: number;
+  beneficiarioId: number;
+  canViewBeneficiario: boolean;
   isLeader: boolean;
   name: string;
 }) {
@@ -424,7 +430,13 @@ function MemberOperation({
     <div className={styles.memberRow}>
       <span className={styles.memberChip} aria-hidden="true"><FiUser /></span>
       <div className={styles.memberIdentity}>
-        <span className={styles.memberName}>{name}</span>
+        {canViewBeneficiario ? (
+          <Link className={styles.memberName} to={`/app/personas/beneficiarios/${beneficiarioId}`}>
+            {name}
+          </Link>
+        ) : (
+          <span className={styles.memberName}>{name}</span>
+        )}
         {isLeader ? (
           <span className={styles.leaderBadge}>
             <FiStar aria-hidden="true" /> Líder

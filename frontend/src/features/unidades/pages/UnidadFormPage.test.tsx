@@ -77,6 +77,10 @@ describe("UnidadFormPage", () => {
       screen.getByRole("group", { name: "Datos de la unidad" }),
     ).toBeInTheDocument();
     expect(screen.getByText("Cupo máximo")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /volver/i })).toHaveAttribute(
+      "href",
+      "/app/unidades",
+    );
   });
 
   it("preloads the group label passed from its group detail link", async () => {
@@ -157,6 +161,59 @@ describe("UnidadFormPage", () => {
     expect(screen.getByLabelText("Logo")).toBeInTheDocument();
     expect(screen.getByLabelText("Portada")).toBeInTheDocument();
     expect(screen.queryByText(/no se puede cambiar/i)).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /volver/i })).toHaveAttribute(
+      "href",
+      "/app/unidades/7",
+    );
+  });
+
+  it("returns to the edited unit after discarding dirty changes", async () => {
+    const user = userEvent.setup();
+    vi.mocked(getRamas).mockResolvedValue({
+      success: true,
+      message: "OK",
+      data: [],
+      meta: { count: 0, next: null, previous: null },
+    });
+    vi.mocked(getUnidad).mockResolvedValue({
+      success: true,
+      message: "OK",
+      data: {
+        id: 7,
+        grupo: 1,
+        grupo_nombre: "Grupo Norte",
+        rama: 2,
+        rama_nombre: "Manada",
+        nombre: "Unidad Norte",
+        tipo_composicion: "MIXTA",
+        estado: "ACTIVA",
+        cupo_maximo: 24,
+      },
+      meta: {
+        permissions: { can_edit: true, can_manage_branding: true },
+      } as never,
+    });
+    const router = createMemoryRouter(
+      [
+        {
+          path: "/app/unidades/:unidadId/editar",
+          element: <UnidadFormPage />,
+        },
+        { path: "/app/unidades/7", element: <h1>Unidad 7</h1> },
+      ],
+      { initialEntries: ["/app/unidades/7/editar"] },
+    );
+    renderWithQueryClient(<RouterProvider router={router} />);
+
+    await screen.findByRole("heading", { level: 1, name: "Editar unidad" });
+    await user.clear(screen.getByLabelText("Nombre"));
+    await user.type(screen.getByLabelText("Nombre"), "Unidad actualizada");
+    await user.click(screen.getByRole("button", { name: /volver/i }));
+    await user.click(screen.getByRole("button", { name: "Descartar cambios" }));
+
+    expect(
+      await screen.findByRole("heading", { name: "Unidad 7" }),
+    ).toBeInTheDocument();
   });
 
   it("surfaces branch catalog errors instead of silently emptying options", async () => {

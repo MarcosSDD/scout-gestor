@@ -78,6 +78,7 @@ export function AdultoRolFormPage() {
     <StructuralFormPage
       title={editing ? "Editar rol adulto" : "Asignar adulto"}
       dirty={form.formState.isDirty}
+      backTo={editing ? undefined : `/app/unidades/${asId(unidadId)}`}
       icon={<FiUserCheck />}
     >
       <form

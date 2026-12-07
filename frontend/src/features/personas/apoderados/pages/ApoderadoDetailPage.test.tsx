@@ -94,4 +94,24 @@ describe("ApoderadoDetailPage", () => {
 
     expect(screen.queryByRole("link", { name: "Editar apoderado" })).not.toBeInTheDocument();
   });
+
+  it("uses the apoderado image as the default cover", () => {
+    vi.mocked(useApoderadoEdicionQuery).mockReturnValue({
+      data: {
+        success: true,
+        message: "OK",
+        data: { persona: {}, relaciones: [] },
+        meta: { permissions: { can_edit: false } },
+      },
+      isLoading: false,
+      isError: false,
+    } as never);
+
+    renderPage();
+
+    expect(document.querySelector('img[src="/images/apoderado.jpg"]')).toHaveAttribute(
+      "alt",
+      "",
+    );
+  });
 });

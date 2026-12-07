@@ -670,94 +670,98 @@ function ContextualGuardianCreate({
     },
   });
   const relation = useWatch({ control: form.control, name: "relaciones.0" });
+  const unsavedChangesDialog = useUnsavedChanges(form.formState.isDirty);
   return (
-    <form
-      className="domain-form"
-      noValidate
-      onSubmit={form.handleSubmit(async (values) => {
-        const { email, ...apoderado } = values.apoderado;
-        await mutation.mutateAsync({
-          apoderado: { ...apoderado, ...(email ? { email } : {}) },
-          relaciones: [
-            {
-              ...relation,
-              ...(relation.fecha_autorizacion
-                ? { fecha_autorizacion: relation.fecha_autorizacion }
-                : {}),
-            },
-          ],
-        });
-        form.reset();
-        toast.success("Apoderado creado y asociado.");
-      })}
-    >
-      <div className="form-grid">
-        <FormField
-          label="RUT"
-          {...form.register("apoderado.rut")}
-          error={form.formState.errors.apoderado?.rut?.message}
+    <>
+      {unsavedChangesDialog}
+      <form
+        className="domain-form"
+        noValidate
+        onSubmit={form.handleSubmit(async (values) => {
+          const { email, ...apoderado } = values.apoderado;
+          await mutation.mutateAsync({
+            apoderado: { ...apoderado, ...(email ? { email } : {}) },
+            relaciones: [
+              {
+                ...relation,
+                ...(relation.fecha_autorizacion
+                  ? { fecha_autorizacion: relation.fecha_autorizacion }
+                  : {}),
+              },
+            ],
+          });
+          form.reset();
+          toast.success("Apoderado creado y asociado.");
+        })}
+      >
+        <div className="form-grid">
+          <FormField
+            label="RUT"
+            {...form.register("apoderado.rut")}
+            error={form.formState.errors.apoderado?.rut?.message}
+          />
+          <FormField
+            label="Nombres"
+            {...form.register("apoderado.nombres")}
+            error={form.formState.errors.apoderado?.nombres?.message}
+          />
+          <FormField
+            label="Apellidos"
+            {...form.register("apoderado.apellidos")}
+            error={form.formState.errors.apoderado?.apellidos?.message}
+          />
+          <FormField
+            label="Fecha de nacimiento"
+            type="date"
+            {...form.register("apoderado.fecha_nacimiento")}
+            error={form.formState.errors.apoderado?.fecha_nacimiento?.message}
+          />
+          <FormSelect
+            label="Sexo"
+            options={sexOptions}
+            {...form.register("apoderado.sexo")}
+          />
+          <FormField
+            label="Dirección"
+            {...form.register("apoderado.direccion")}
+            error={form.formState.errors.apoderado?.direccion?.message}
+          />
+          <FormField
+            label="Teléfono"
+            type="tel"
+            {...form.register("apoderado.telefono")}
+            error={form.formState.errors.apoderado?.telefono?.message}
+          />
+          <FormField
+            label="Correo"
+            type="email"
+            {...form.register("apoderado.email")}
+          />
+        </div>
+        <div className="form-grid">
+          <FormSelect
+            label="Parentesco"
+            options={relationOptions}
+            {...form.register("relaciones.0.parentesco")}
+          />
+          <FormField
+            label="Fecha de autorización"
+            type="date"
+            {...form.register("relaciones.0.fecha_autorizacion")}
+          />
+          <label className="form-checkbox">
+            <input
+              type="checkbox"
+              {...form.register("relaciones.0.autoriza_salidas_terreno")}
+            />{" "}
+            Autoriza salidas a terreno
+          </label>
+        </div>
+        <FormActions
+          isSubmitting={mutation.isPending}
+          submitLabel="Crear y asociar"
         />
-        <FormField
-          label="Nombres"
-          {...form.register("apoderado.nombres")}
-          error={form.formState.errors.apoderado?.nombres?.message}
-        />
-        <FormField
-          label="Apellidos"
-          {...form.register("apoderado.apellidos")}
-          error={form.formState.errors.apoderado?.apellidos?.message}
-        />
-        <FormField
-          label="Fecha de nacimiento"
-          type="date"
-          {...form.register("apoderado.fecha_nacimiento")}
-          error={form.formState.errors.apoderado?.fecha_nacimiento?.message}
-        />
-        <FormSelect
-          label="Sexo"
-          options={sexOptions}
-          {...form.register("apoderado.sexo")}
-        />
-        <FormField
-          label="Dirección"
-          {...form.register("apoderado.direccion")}
-          error={form.formState.errors.apoderado?.direccion?.message}
-        />
-        <FormField
-          label="Teléfono"
-          type="tel"
-          {...form.register("apoderado.telefono")}
-          error={form.formState.errors.apoderado?.telefono?.message}
-        />
-        <FormField
-          label="Correo"
-          type="email"
-          {...form.register("apoderado.email")}
-        />
-      </div>
-      <div className="form-grid">
-        <FormSelect
-          label="Parentesco"
-          options={relationOptions}
-          {...form.register("relaciones.0.parentesco")}
-        />
-        <FormField
-          label="Fecha de autorización"
-          type="date"
-          {...form.register("relaciones.0.fecha_autorizacion")}
-        />
-        <label className="form-checkbox">
-          <input
-            type="checkbox"
-            {...form.register("relaciones.0.autoriza_salidas_terreno")}
-          />{" "}
-          Autoriza salidas a terreno
-        </label>
-      </div>
-      <FormActions
-        isSubmitting={mutation.isPending}
-        submitLabel="Crear y asociar"
-      />
-    </form>
+      </form>
+    </>
   );
 }

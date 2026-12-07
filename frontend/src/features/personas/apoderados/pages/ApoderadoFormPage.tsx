@@ -18,9 +18,11 @@ import { applyApoderadoEdicionServerErrors } from "../forms/applyApoderadoEdicio
 import { useApoderadoEdicionMutation } from "../hooks/useApoderadosMutations";
 import { useApoderadoEdicionQuery } from "../hooks/useApoderadosQueries";
 import { apoderadoEdicionPayloadSchema, apoderadoEdicionSchema, type ApoderadoEdicionFormValues } from "../schemas/apoderadosSchemas";
+import styles from "./ApoderadoFormPage.module.css";
 
 export function ApoderadoFormPage() {
   const id = idFromParam(useParams().apoderadoId);
+  const detailPath = `/app/personas/apoderados/${id}`;
   const query = useApoderadoEdicionQuery(id);
   const mutation = useApoderadoEdicionMutation(id);
   const navigate = useNavigate();
@@ -73,7 +75,7 @@ export function ApoderadoFormPage() {
           title="Editar apoderado"
           isLoading={query.isLoading}
           error={query.isError ? query.error : null}
-          returnTo={`/app/personas/apoderados/${id}`}
+          returnTo={detailPath}
         />
       </>
     );
@@ -81,7 +83,7 @@ export function ApoderadoFormPage() {
     return (
       <FormPage
         title="Editar apoderado"
-        returnTo={`/app/personas/apoderados/${id}`}
+        returnTo={detailPath}
       >
         {unsavedChangesDialog}
         <p role="alert">El backend no permite editar esta ficha.</p>
@@ -143,7 +145,7 @@ export function ApoderadoFormPage() {
       await mutation.mutateAsync(payload);
       toast.success("Apoderado actualizado.");
       allowDirtyNavigation();
-      navigate("..");
+      navigate(detailPath);
     } catch (error) {
       const apiError = toApiError(error);
       const global = applyApoderadoEdicionServerErrors(
@@ -156,7 +158,7 @@ export function ApoderadoFormPage() {
   return (
     <FormPage
       title="Editar apoderado"
-      returnTo={`/app/personas/apoderados/${id}`}
+      returnTo={detailPath}
     >
       {unsavedChangesDialog}
       {hasEditableSection ? (
@@ -230,80 +232,82 @@ export function ApoderadoFormPage() {
             </fieldset>
           ) : null}
           {data.relaciones.length ? (
-            <fieldset>
+            <fieldset className={styles.relationshipsFieldset}>
               <legend>Relaciones y autorizaciones</legend>
-              {data.relaciones.map((relation, index) => (
-                <section
-                  key={relation.id}
-                  className="form-grid"
-                  aria-labelledby={`relacion-${relation.id}`}
-                >
-                  <div>
-                    <h2 id={`relacion-${relation.id}`}>
-                      {relation.beneficiario.nombres}{" "}
-                      {relation.beneficiario.apellidos}
-                    </h2>
-                    <p>
-                      {[
-                        relation.beneficiario.rama_nombre,
-                        relation.beneficiario.unidad_nombre,
-                      ]
-                        .filter(Boolean)
-                        .join(" · ") || "Beneficiario asociado"}
-                    </p>
-                  </div>
-                  {canEditRelations ? (
-                    <>
-                      <FormSelect
-                        label="Parentesco"
-                        options={[
-                          { value: "PADRE", label: "Padre" },
-                          { value: "MADRE", label: "Madre" },
-                          { value: "TUTOR", label: "Tutor" },
-                          { value: "ABUELO", label: "Abuelo/a" },
-                          { value: "OTRO", label: "Otro" },
-                        ]}
-                        {...form.register(`relaciones.${index}.parentesco`)}
-                        error={errors.relaciones?.[index]?.parentesco?.message}
-                      />
-                      <FormField
-                        label="Fecha de autorización"
-                        type="date"
-                        {...form.register(
-                          `relaciones.${index}.fecha_autorizacion`,
-                        )}
-                        error={
-                          errors.relaciones?.[index]?.fecha_autorizacion
-                            ?.message
-                        }
-                      />
-                      <label className="form-checkbox">
-                        <input
-                          type="checkbox"
+              <div className={styles.relationshipList}>
+                {data.relaciones.map((relation, index) => (
+                  <section
+                    key={relation.id}
+                    className={styles.relationshipCard}
+                    aria-labelledby={`relacion-${relation.id}`}
+                  >
+                    <div className={styles.relationshipHeader}>
+                      <h2 id={`relacion-${relation.id}`}>
+                        {relation.beneficiario.nombres}{" "}
+                        {relation.beneficiario.apellidos}
+                      </h2>
+                      <p>
+                        {[
+                          relation.beneficiario.rama_nombre,
+                          relation.beneficiario.unidad_nombre,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ") || "Beneficiario asociado"}
+                      </p>
+                    </div>
+                    {canEditRelations ? (
+                      <div className={styles.relationshipFields}>
+                        <FormSelect
+                          label="Parentesco"
+                          options={[
+                            { value: "PADRE", label: "Padre" },
+                            { value: "MADRE", label: "Madre" },
+                            { value: "TUTOR", label: "Tutor" },
+                            { value: "ABUELO", label: "Abuelo/a" },
+                            { value: "OTRO", label: "Otro" },
+                          ]}
+                          {...form.register(`relaciones.${index}.parentesco`)}
+                          error={errors.relaciones?.[index]?.parentesco?.message}
+                        />
+                        <FormField
+                          label="Fecha de autorización"
+                          type="date"
                           {...form.register(
-                            `relaciones.${index}.autoriza_salidas_terreno`,
+                            `relaciones.${index}.fecha_autorizacion`,
                           )}
-                        />{" "}
-                        Autoriza salidas a terreno
-                      </label>
-                    </>
-                  ) : (
-                    <p>
-                      Parentesco: {relation.parentesco}.{" "}
-                      {relation.autoriza_salidas_terreno
-                        ? `Autoriza salidas${relation.fecha_autorizacion ? ` desde ${relation.fecha_autorizacion}` : ""}.`
-                        : "No autoriza salidas a terreno."}
-                    </p>
-                  )}
-                </section>
-              ))}
+                          error={
+                            errors.relaciones?.[index]?.fecha_autorizacion
+                              ?.message
+                          }
+                        />
+                        <label className={`form-checkbox ${styles.authorization}`}>
+                          <input
+                            type="checkbox"
+                            {...form.register(
+                              `relaciones.${index}.autoriza_salidas_terreno`,
+                            )}
+                          />{" "}
+                          Autoriza salidas a terreno
+                        </label>
+                      </div>
+                    ) : (
+                      <p className={styles.relationshipSummary}>
+                        Parentesco: {relation.parentesco}.{" "}
+                        {relation.autoriza_salidas_terreno
+                          ? `Autoriza salidas${relation.fecha_autorizacion ? ` desde ${relation.fecha_autorizacion}` : ""}.`
+                          : "No autoriza salidas a terreno."}
+                      </p>
+                    )}
+                  </section>
+                ))}
+              </div>
             </fieldset>
           ) : null}
           <FormActions
             isSubmitting={mutation.isPending}
             submitLabel="Guardar cambios"
           >
-            <Link className="secondary-link" to="..">
+            <Link className="secondary-link" to={detailPath}>
               Cancelar
             </Link>
           </FormActions>

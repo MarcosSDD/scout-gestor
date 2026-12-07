@@ -420,6 +420,7 @@ class BeneficiarioListSerializer(serializers.ModelSerializer):
             "grupo",
             "grupo_nombre",
             "fecha_ingreso",
+            "activo",
         )
 
     def get_persona_nombre(self, obj):
@@ -447,6 +448,9 @@ class BeneficiarioDetailSerializer(serializers.ModelSerializer):
             "registros_progresion_recientes",
             "created_at",
             "updated_at",
+            "activo",
+            "fecha_baja",
+            "motivo_baja",
         )
 
     def get_registros_progresion_recientes(self, obj):
@@ -487,6 +491,24 @@ class BeneficiarioWriteSerializer(ModelValidationMixin, serializers.ModelSeriali
         self._run_model_validation(instance)
         instance.save()
         return instance
+
+
+class BeneficiarioBajaSerializer(serializers.Serializer):
+    motivo_baja = serializers.CharField(max_length=255, allow_blank=False)
+
+    def validate_motivo_baja(self, value):
+        if not value.strip():
+            raise serializers.ValidationError("El motivo de baja no puede estar vacío")
+        return value.strip()
+
+    def to_internal_value(self, data):
+        unexpected = set(data) - {"motivo_baja"}
+        if unexpected:
+            raise serializers.ValidationError({
+                field: "Este campo no está permitido en la baja del beneficiario"
+                for field in sorted(unexpected)
+            })
+        return super().to_internal_value(data)
 
 
 class BeneficiarioEdicionSerializer(serializers.Serializer):
@@ -913,6 +935,7 @@ class ApoderadoListSerializer(serializers.ModelSerializer):
             "persona_estado",
             "es_miembro_comite",
             "rol_comite",
+            "activo",
         )
 
     def get_persona_nombre(self, obj):
@@ -931,6 +954,9 @@ class ApoderadoDetailSerializer(serializers.ModelSerializer):
             "rol_comite",
             "created_at",
             "updated_at",
+            "activo",
+            "fecha_baja",
+            "motivo_baja",
         )
 
 

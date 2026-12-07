@@ -5,11 +5,17 @@ import { UnsavedChangesDialog } from "../../../shared/forms/UnsavedChangesDialog
 import { allowDirtyNavigation } from "../../../shared/forms/useDirtyNavigationGuard";
 import { BackLink } from "../../../shared/ui/BackLink";
 
-export function ConfirmingBackLink({ dirty }: { dirty: boolean }) {
+export function ConfirmingBackLink({
+  dirty,
+  to = "/app/unidades",
+}: {
+  dirty: boolean;
+  to?: string;
+}) {
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const navigate = useNavigate();
-  if (!dirty) return <BackLink to="/app/unidades" />;
+  if (!dirty) return <BackLink to={to} />;
   return (
     <>
       <BackLink
@@ -24,7 +30,7 @@ export function ConfirmingBackLink({ dirty }: { dirty: boolean }) {
         onContinueEditing={() => setOpen(false)}
         onDiscard={() => {
           allowDirtyNavigation();
-          navigate("/app/unidades");
+          navigate(to);
         }}
       />
     </>

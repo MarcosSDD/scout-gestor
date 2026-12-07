@@ -225,6 +225,13 @@ class Apoderado(TimeStampedModel):
     es_miembro_comite = models.BooleanField(default=False)
     rol_comite = models.CharField(max_length=20, blank=True)
     history = HistoricalRecords()
+    activo = models.BooleanField(default=True)
+    fecha_baja = models.DateTimeField(null=True, blank=True)
+    motivo_baja = models.CharField(max_length=255, blank=True)
+    baja_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="apoderados_dados_de_baja",
+    )
 
     class Meta:
         verbose_name = "Apoderado"
@@ -263,6 +270,13 @@ class Beneficiario(TimeStampedModel):
     )
     fecha_ingreso = models.DateField()
     history = HistoricalRecords()
+    activo = models.BooleanField(default=True)
+    fecha_baja = models.DateTimeField(null=True, blank=True)
+    motivo_baja = models.CharField(max_length=255, blank=True)
+    baja_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="beneficiarios_dados_de_baja",
+    )
 
     class Meta:
         verbose_name = "Beneficiario"
@@ -280,9 +294,9 @@ class Beneficiario(TimeStampedModel):
             raise ValidationError({"rama_actual": "La rama actual debe coincidir con la rama de la unidad"})
 
         if self.unidad_id:
-            if self.persona.estado == EstadoPersona.ACTIVO and self.unidad.cupo_maximo is not None:
+            if self.activo and self.persona.estado == EstadoPersona.ACTIVO and self.unidad.cupo_maximo is not None:
                 activos = Beneficiario.objects.filter(
-                    unidad_id=self.unidad_id, persona__estado=EstadoPersona.ACTIVO
+                    unidad_id=self.unidad_id, activo=True, persona__estado=EstadoPersona.ACTIVO
                 ).exclude(pk=self.pk).count()
                 if activos >= self.unidad.cupo_maximo:
                     raise ValidationError({"unidad": "La unidad no tiene cupos disponibles."})
@@ -338,7 +352,9 @@ class RegistroProgresionScout(TimeStampedModel):
         if self.fecha and self.fecha > timezone.localdate():
             raise ValidationError({"fecha": "La fecha no puede ser futura"})
 
-        if self.beneficiario_id and self.beneficiario.persona.estado != EstadoPersona.ACTIVO:
+        if self.beneficiario_id and (
+            self.beneficiario.persona.estado != EstadoPersona.ACTIVO or not self.beneficiario.activo
+        ):
             raise ValidationError({"beneficiario": "El beneficiario debe estar activo"})
 
 

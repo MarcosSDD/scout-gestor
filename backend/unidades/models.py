@@ -62,7 +62,7 @@ class Unidad(TimeStampedModel):
         from personas.models import EstadoPersona
 
         if self.pk and self.cupo_maximo is not None:
-            activos = self.beneficiarios.filter(persona__estado=EstadoPersona.ACTIVO).count()
+            activos = self.beneficiarios.filter(activo=True, persona__estado=EstadoPersona.ACTIVO).count()
             if activos > self.cupo_maximo:
                 raise ValidationError({"cupo_maximo": "El cupo no puede ser menor que los beneficiarios activos."})
 

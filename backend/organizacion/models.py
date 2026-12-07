@@ -62,7 +62,7 @@ class GrupoScout(TimeStampedModel):
         from personas.models import Adulto, Beneficiario, EstadoPersona
 
         total_beneficiarios = Beneficiario.objects.filter(
-            persona__estado=EstadoPersona.ACTIVO,
+            activo=True, persona__estado=EstadoPersona.ACTIVO,
             unidad__grupo=self,
         ).count()
         total_adultos = Adulto.objects.filter(

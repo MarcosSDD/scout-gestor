@@ -1,0 +1,76 @@
+.relationshipsFieldset {
+  display: grid;
+  gap: 16px;
+}
+
+.relationshipList {
+  display: grid;
+  gap: 14px;
+}
+
+.relationshipCard {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--color-border, #dbe4d5);
+  border-radius: 14px;
+  background: var(--color-surface, #fff);
+}
+
+.relationshipHeader {
+  display: grid;
+  gap: 3px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid #edf1ea;
+}
+
+.relationshipHeader h2,
+.relationshipHeader p,
+.relationshipSummary {
+  margin: 0;
+}
+
+.relationshipHeader h2 {
+  overflow-wrap: anywhere;
+  color: #172019;
+  font-size: 1rem;
+  line-height: 1.35;
+}
+
+.relationshipHeader p,
+.relationshipSummary {
+  color: #68736c;
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.relationshipFields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.authorization {
+  grid-column: 1 / -1;
+  min-height: 28px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--color-soft-bg, #f1f8e9);
+}
+
+.relationshipSummary {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #f7faf5;
+}
+
+@media (max-width: 575.98px) {
+  .relationshipCard {
+    padding: 14px;
+  }
+
+  .relationshipFields {
+    grid-template-columns: 1fr;
+  }
+}

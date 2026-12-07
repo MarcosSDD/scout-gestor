@@ -3,11 +3,13 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   createBeneficiarioAlta,
   createBeneficiarioConApoderadoExistente,
+  deactivateBeneficiario,
   patchBeneficiarioAsignacion,
   patchBeneficiarioEdicion,
   type BeneficiarioAltaPayload,
   type BeneficiarioAsignacion,
   type BeneficiarioEdicionPatch,
+  type BeneficiarioDeactivationPayload,
   type BeneficiarioExistenteAltaPayload,
 } from "../../../../api/personasApi";
 import { personaRequest } from "../../common/personaRequest";
@@ -15,6 +17,7 @@ import {
   invalidateBeneficiarioAlta,
   invalidateBeneficiarioAsignacion,
   invalidateBeneficiarioExistenteAlta,
+  invalidateBeneficiarioDeactivation,
   invalidatePersonaScopes,
 } from "../../personasInvalidations";
 
@@ -57,5 +60,14 @@ export function useAsignacionMutation(id: number) {
     mutationFn: (values: BeneficiarioAsignacion) =>
       personaRequest(() => patchBeneficiarioAsignacion(id, values)),
     onSuccess: () => invalidateBeneficiarioAsignacion(queryClient, id),
+  });
+}
+
+export function useBeneficiarioDeactivationMutation(id: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (values: BeneficiarioDeactivationPayload) =>
+      personaRequest(() => deactivateBeneficiario(id, values)),
+    onSuccess: () => invalidateBeneficiarioDeactivation(queryClient, id),
   });
 }

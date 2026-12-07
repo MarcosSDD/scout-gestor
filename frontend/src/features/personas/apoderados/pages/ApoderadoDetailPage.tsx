@@ -69,12 +69,12 @@ function ApoderadoDetailLayout({
   ];
   const actions: ProfileHeaderAction[] = [
     ...(canEdit
-      ? [{ label: "Editar apoderado", to: `/app/personas/apoderados/${data.id}/editar`, icon: <FiEdit2 /> }]
+      ? [{ label: "Editar", to: `/app/personas/apoderados/${data.id}/editar`, icon: <FiEdit2 /> }]
       : []),
     ...(permissions?.can_manage_beneficiaries
       ? [
           {
-            label: "Editar beneficiarios",
+            label: "Beneficiarios",
             to: `/app/personas/apoderados/${data.id}/beneficiarios`,
             icon: <FiUsers />,
             variant: "secondary" as const,
@@ -88,6 +88,7 @@ function ApoderadoDetailLayout({
         name={name}
         role="Apoderado"
         headingAs="h1"
+        coverFallbackSrc="/images/apoderado.jpg"
         avatarSrc={photoSrc}
         avatarAlt={`Foto de ${name}`}
         avatarFallbackSrc="/images/avatar-default.svg"

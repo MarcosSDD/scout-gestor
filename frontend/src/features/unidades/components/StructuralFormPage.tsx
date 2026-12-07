@@ -7,11 +7,13 @@ import styles from "./StructuralForm.module.css";
 export function StructuralFormPage({
   title,
   dirty,
+  backTo,
   icon,
   children,
 }: {
   title: string;
   dirty?: boolean;
+  backTo?: string;
   icon: ReactNode;
   children: ReactNode;
 }) {
@@ -23,7 +25,6 @@ export function StructuralFormPage({
         className="home-feed form-page"
         aria-labelledby="structural-title"
       >
-        <ConfirmingBackLink dirty={Boolean(dirty)} />
         <article className="home-card">
           <header className={styles.formHeader}>
             <span className={styles.formHeaderIcon} aria-hidden="true">
@@ -35,6 +36,7 @@ export function StructuralFormPage({
           </header>
           {children}
         </article>
+        <ConfirmingBackLink dirty={Boolean(dirty)} to={backTo} />
       </section>
     </>
   );

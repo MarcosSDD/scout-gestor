@@ -226,6 +226,7 @@ export type BeneficiarioEdicionPatch = {
   restaurar_portada?: boolean;
 };
 export type BeneficiarioAsignacion = { unidad: number; rama_actual?: number };
+export type BeneficiarioDeactivationPayload = { motivo_baja: string };
 export type CertificadoPatch = {
   certificado_vigencia_hasta?: string;
   certificado_inhabilidades?: File;
@@ -468,6 +469,16 @@ export const getBeneficiario = (id: number) =>
   getDetail<BeneficiarioDetail>(`/personas/beneficiarios/${id}/`);
 export const getBeneficiarioEdicion = (id: number) =>
   getDetail<BeneficiarioEdicion>(`/personas/beneficiarios/${id}/edicion/`);
+export async function deactivateBeneficiario(
+  id: number,
+  payload: BeneficiarioDeactivationPayload,
+) {
+  const { data } = await httpClient.post<ApiSuccess<BeneficiarioDetail>>(
+    `/personas/beneficiarios/${id}/baja/`,
+    payload,
+  );
+  return data;
+}
 export const getApoderado = (id: number) =>
   getDetail<ApoderadoDetail>(`/personas/apoderados/${id}/`);
 export async function getApoderadoEdicion(id: number): Promise<ApiSuccess<ApoderadoEdicion, DetailMeta>> {

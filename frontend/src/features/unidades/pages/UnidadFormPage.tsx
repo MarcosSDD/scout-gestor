@@ -116,6 +116,7 @@ export function UnidadFormPage() {
     <StructuralFormPage
       title={editing ? "Editar unidad" : "Nueva unidad"}
       dirty={form.formState.isDirty}
+      backTo={editing ? `/app/unidades/${id}` : "/app/unidades"}
       icon={<FiFlag />}
     >
       <form

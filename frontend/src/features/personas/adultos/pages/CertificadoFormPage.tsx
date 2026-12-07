@@ -20,6 +20,7 @@ import { certificadoSchema, type CertificadoFormValues } from "../schemas/adulto
 
 export function CertificadoFormPage() {
   const id = idFromParam(useParams().adultoId);
+  const returnTo = `/app/personas/adultos/${id}`;
   const query = useAdultoDetailQuery(id);
   const mutation = useCertificadoMutation(id);
   const navigate = useNavigate();
@@ -52,18 +53,19 @@ export function CertificadoFormPage() {
           title="Renovar certificado de inhabilidades"
           isLoading={query.isLoading}
           error={query.isError ? query.error : null}
+          returnTo={returnTo}
         />
       </>
     );
   if (!query.data?.data || !query.data.meta?.permissions?.can_renew_certificate)
     return (
-      <FormPage title="Renovar certificado de inhabilidades">
+      <FormPage title="Renovar certificado de inhabilidades" returnTo={returnTo}>
         {unsavedChangesDialog}
         <p role="alert">El backend no permite renovar este certificado.</p>
       </FormPage>
     );
   return (
-    <FormPage title="Renovar certificado de inhabilidades">
+    <FormPage title="Renovar certificado de inhabilidades" returnTo={returnTo}>
       {unsavedChangesDialog}
       <form
         className="domain-form"
@@ -73,7 +75,7 @@ export function CertificadoFormPage() {
             await mutation.mutateAsync(values);
             toast.success("Certificado actualizado.");
             allowDirtyNavigation();
-            navigate("..");
+            navigate(returnTo);
           } catch (error) {
             const apiError = toApiError(error);
             setGlobalErrors(

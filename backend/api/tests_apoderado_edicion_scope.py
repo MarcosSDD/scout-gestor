@@ -147,6 +147,77 @@ class ApoderadoEdicionScopeApiTests(TestCase):
                 self.assertEqual(self.guardian.persona.telefono, f"{username}-updated")
                 self.assertEqual(self.relation.parentesco, Parentesco.TUTOR)
 
+    def test_unit_scoped_editors_can_edit_guardian_identity_when_all_scopes_are_covered(self):
+        for username in ("unit", "assistant"):
+            with self.subTest(username=username):
+                response = self._client(self.actors[username]).patch(
+                    f"/api/v1/personas/apoderados/{self.guardian.pk}/edicion/",
+                    {
+                        "persona": {
+                            "nombres": f"Patricia {username}",
+                            "apellidos": "Actualizada",
+                            "fecha_nacimiento": "1981-02-02",
+                            "sexo": SexoPersona.FEMENINO,
+                            "telefono": f"{username}-phone",
+                        }
+                    },
+                    format="json",
+                )
+                self.assertEqual(response.status_code, 200, response.data)
+                self.guardian.persona.refresh_from_db()
+                self.assertEqual(self.guardian.persona.nombres, f"Patricia {username}")
+                self.assertEqual(self.guardian.persona.telefono, f"{username}-phone")
+
+    def test_unit_editor_cannot_edit_shared_guardian_identity_if_another_scope_is_uncovered(self):
+        second_child_person = Persona.objects.create(
+            rut="98765432-1",
+            nombres="Otro",
+            apellidos="Scout",
+            fecha_nacimiento=date(2013, 1, 1),
+            sexo=SexoPersona.MASCULINO,
+        )
+        second_child = Beneficiario.objects.create(
+            persona=second_child_person,
+            unidad=self.other_unit,
+            rama_actual=self.other_unit.rama,
+            fecha_ingreso=date(2024, 1, 1),
+        )
+        ApoderadoBeneficiario.objects.create(
+            apoderado=self.guardian,
+            beneficiario=second_child,
+            parentesco=Parentesco.TUTOR,
+        )
+
+        response = self._client(self.actors["unit"]).patch(
+            f"/api/v1/personas/apoderados/{self.guardian.pk}/edicion/",
+            {"persona": {"nombres": "No autorizado"}},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 403, response.data)
+        self.guardian.persona.refresh_from_db()
+        self.assertEqual(self.guardian.persona.nombres, "Patricia")
+
+    def test_group_responsable_can_edit_guardian_identity_and_contact(self):
+        response = self._client(self.actors["group"]).patch(
+            f"/api/v1/personas/apoderados/{self.guardian.pk}/edicion/",
+            {"persona": {"nombres": "Patricia Grupo", "email": "group-updated@example.test"}},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 200, response.data)
+        self.guardian.persona.refresh_from_db()
+        self.assertEqual(self.guardian.persona.nombres, "Patricia Grupo")
+        self.assertEqual(self.guardian.persona.email, "group-updated@example.test")
+
+    def test_unit_editor_cannot_change_guardian_rut(self):
+        response = self._client(self.actors["assistant"]).patch(
+            f"/api/v1/personas/apoderados/{self.guardian.pk}/edicion/",
+            {"persona": {"rut": "12345678-5"}},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 403, response.data)
+        self.guardian.persona.refresh_from_db()
+        self.assertEqual(self.guardian.persona.rut, "12345678-5")
+
     def test_scoped_editor_cannot_use_generic_guardian_patch(self):
         response = self._client(self.actors["assistant"]).patch(
             f"/api/v1/personas/apoderados/{self.guardian.pk}/",

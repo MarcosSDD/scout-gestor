@@ -28,12 +28,13 @@ describe("ConfirmingBackLink", () => {
     delete (HTMLDialogElement.prototype as Partial<HTMLDialogElement>).close;
   });
 
-  async function openDialog() {
+  async function openDialog(to = "/app/unidades") {
     const user = userEvent.setup();
     const router = createMemoryRouter(
       [
-        { path: "/", element: <ConfirmingBackLink dirty /> },
+        { path: "/", element: <ConfirmingBackLink dirty to={to} /> },
         { path: "/app/unidades", element: <h1>Unidades</h1> },
+        { path: "/app/unidades/7", element: <h1>Unidad 7</h1> },
       ],
       { initialEntries: ["/"] },
     );
@@ -71,7 +72,7 @@ describe("ConfirmingBackLink", () => {
   });
 
   it("uses the shared dialog markup and discards changes before navigating", async () => {
-    const { user, dialog } = await openDialog();
+    const { user, dialog } = await openDialog("/app/unidades/7");
 
     expect(dialog).toHaveClass("unsaved-changes-dialog");
     expect(
@@ -86,7 +87,7 @@ describe("ConfirmingBackLink", () => {
     await user.click(screen.getByRole("button", { name: "Descartar cambios" }));
 
     expect(
-      await screen.findByRole("heading", { name: "Unidades" }),
+      await screen.findByRole("heading", { name: "Unidad 7" }),
     ).toBeInTheDocument();
   });
 });

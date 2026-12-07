@@ -123,6 +123,25 @@ export function invalidateBeneficiarioAsignacion(
   invalidate(queryClient, dashboardQueryKeys.all);
 }
 
+export function invalidateBeneficiarioDeactivation(
+  queryClient: QueryClient,
+  beneficiarioId: number,
+) {
+  return Promise.all([
+    queryClient.invalidateQueries({
+      queryKey: personasQueryKeys.beneficiario(beneficiarioId),
+    }),
+    queryClient.invalidateQueries({
+      queryKey: personasQueryKeys.beneficiarioEdicion(beneficiarioId),
+    }),
+    queryClient.invalidateQueries({ queryKey: personasQueryKeys.apoderadosBeneficiario(beneficiarioId) }),
+    queryClient.invalidateQueries({ queryKey: personasQueryKeys.all }),
+    queryClient.invalidateQueries({ queryKey: unidadesQueryKeys.all }),
+    queryClient.invalidateQueries({ queryKey: gruposQueryKeys.all }),
+    queryClient.invalidateQueries({ queryKey: dashboardQueryKeys.all }),
+  ]);
+}
+
 export function invalidateProgresion(
   queryClient: QueryClient,
   beneficiarioId: number,

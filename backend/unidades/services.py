@@ -4,6 +4,7 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import IntegrityError, transaction
 
 from catalogos.models import ComposicionPermitida
+from common.locking import lock_beneficiary_lifecycle, lock_beneficiary_lifecycle_graph
 from personas.models import Adulto, Beneficiario, EstadoPersona, SexoPersona
 from unidades.models import AdultoUnidadRol, RolAdultoUnidad, Subgrupo, SubgrupoMiembro, Unidad
 
@@ -172,11 +173,17 @@ def update_subgrupo(*, user, subgrupo, data):
 
 @transaction.atomic
 def create_subgrupo_miembro(*, user, data):
+    lock_beneficiary_lifecycle_graph()
+    lock_beneficiary_lifecycle(data["beneficiario"].pk)
     subgrupo = Subgrupo.objects.select_for_update().select_related("unidad").get(pk=data["subgrupo"].pk)
     beneficiario = Beneficiario.objects.select_for_update(of=("self",)).select_related(
         "persona", "unidad"
     ).get(pk=data["beneficiario"].pk)
-    if subgrupo.unidad.estado != "ACTIVA" or beneficiario.persona.estado != EstadoPersona.ACTIVO:
+    if (
+        subgrupo.unidad.estado != "ACTIVA"
+        or beneficiario.persona.estado != EstadoPersona.ACTIVO
+        or not beneficiario.activo
+    ):
         raise ValidationError({"subgrupo": "La unidad y el beneficiario deben estar activos."})
     miembro = SubgrupoMiembro(subgrupo=subgrupo, beneficiario=beneficiario)
     return _save(miembro, user)
@@ -184,8 +191,19 @@ def create_subgrupo_miembro(*, user, data):
 
 @transaction.atomic
 def reassign_subgrupo_miembro(*, user, miembro, subgrupo):
+    lock_beneficiary_lifecycle_graph()
     source_unidad_id = SubgrupoMiembro.objects.filter(pk=miembro.pk).values_list("subgrupo__unidad_id", flat=True).get()
     destination_unidad_id = Subgrupo.objects.filter(pk=subgrupo.pk).values_list("unidad_id", flat=True).get()
+    beneficiary_id = SubgrupoMiembro.objects.filter(pk=miembro.pk).values_list("beneficiario_id", flat=True).get()
+    lock_beneficiary_lifecycle(beneficiary_id)
+    # Keep the same lock protocol as beneficiary deactivation and membership
+    # creation: subgroup -> unit -> membership -> beneficiary. In particular,
+    # never lock the beneficiary before the subgroup rows are held.
+    locked_subgroups = {
+        subgroup.pk: subgroup
+        for subgroup in Subgrupo.objects.select_for_update()
+        .filter(pk__in={miembro.subgrupo_id, subgrupo.pk}).order_by("pk")
+    }
     locked_units = {
         unidad.pk: unidad
         for unidad in Unidad.objects.select_for_update().select_related("grupo", "rama").filter(
@@ -195,7 +213,8 @@ def reassign_subgrupo_miembro(*, user, miembro, subgrupo):
     miembro = SubgrupoMiembro.objects.select_for_update().select_related(
         "subgrupo__unidad__grupo", "beneficiario__persona"
     ).get(pk=miembro.pk)
-    destino = Subgrupo.objects.select_for_update().select_related("unidad__grupo", "unidad__rama").get(pk=subgrupo.pk)
+    destino = locked_subgroups[subgrupo.pk]
+    destino.unidad = locked_units[destino.unidad_id]
     if miembro.subgrupo.unidad_id != source_unidad_id or destino.unidad_id != destination_unidad_id:
         raise ValidationError({"subgrupo": "La estructura de unidades cambio; vuelva a intentar la reasignacion."})
     source_unidad = locked_units[source_unidad_id]

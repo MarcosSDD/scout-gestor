@@ -26,6 +26,7 @@ import { beneficiarioEdicionPayloadSchema, beneficiarioEdicionSchema, type Benef
 
 export function BeneficiarioFormPage() {
   const id = idFromParam(useParams().beneficiarioId);
+  const returnTo = `/app/personas/beneficiarios/${id}`;
   const query = useBeneficiarioEdicionQuery(id);
   const mutation = useBeneficiarioEdicionMutation(id);
   const navigate = useNavigate();
@@ -93,12 +94,13 @@ export function BeneficiarioFormPage() {
           title="Editar beneficiario"
           isLoading={query.isLoading}
           error={query.isError ? query.error : null}
+          returnTo={returnTo}
         />
       </>
     );
   if (!data)
     return (
-      <FormPage title="Editar beneficiario">
+      <FormPage title="Editar beneficiario" returnTo={returnTo}>
         {unsavedChangesDialog}
         <p role="alert">El backend no permite editar esta ficha.</p>
       </FormPage>
@@ -156,7 +158,7 @@ export function BeneficiarioFormPage() {
       await mutation.mutateAsync(payload);
       toast.success("Beneficiario actualizado.");
       allowDirtyNavigation();
-      navigate("..");
+      navigate(returnTo);
     } catch (error) {
       const apiError = toApiError(error);
       const global = applyBeneficiarioEdicionServerErrors(
@@ -167,7 +169,7 @@ export function BeneficiarioFormPage() {
     }
   }
   return (
-    <FormPage title="Editar beneficiario">
+    <FormPage title="Editar beneficiario" returnTo={returnTo}>
       {unsavedChangesDialog}
       <section
         className={styles.assignment}

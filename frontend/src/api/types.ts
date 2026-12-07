@@ -51,10 +51,20 @@ export type DetailPermissions = {
   can_edit_role?: boolean;
   can_add_apoderado?: boolean;
   can_send_invitation?: boolean;
+  can_deactivate?: boolean;
+};
+
+/** Consequences calculated by the API before a beneficiary deactivation. */
+export type BeneficiarioDeactivationPreview = {
+  can_deactivate?: boolean;
+  beneficiario_activo?: boolean;
+  apoderados_activos?: number;
+  apoderados_que_se_deshabilitaran?: number;
 };
 
 export type DetailMeta = {
   permissions?: DetailPermissions;
+  deactivation?: BeneficiarioDeactivationPreview;
   /**
    * Adult-profile roles the actor may assign. Kept outside `permissions`
    * because that contract is strictly boolean.

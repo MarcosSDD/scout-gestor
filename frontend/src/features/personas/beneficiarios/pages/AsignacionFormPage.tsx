@@ -25,6 +25,7 @@ import { asignacionSchema, type AsignacionFormValues } from "../schemas/benefici
 
 export function AsignacionFormPage() {
   const id = idFromParam(useParams().beneficiarioId);
+  const returnTo = `/app/personas/beneficiarios/${id}`;
   const beneficiary = useBeneficiarioDetailQuery(id);
   if (beneficiary.isLoading || beneficiary.isError)
     return (
@@ -32,6 +33,7 @@ export function AsignacionFormPage() {
         title="Asignar a unidad"
         isLoading={beneficiary.isLoading}
         error={beneficiary.isError ? beneficiary.error : null}
+        returnTo={returnTo}
       />
     );
   if (
@@ -39,24 +41,30 @@ export function AsignacionFormPage() {
     !beneficiary.data.meta?.permissions?.can_reassign_unit
   )
     return (
-      <FormPage title="Asignar a unidad">
+      <FormPage title="Asignar a unidad" returnTo={returnTo}>
         <p role="alert">El backend no permite reasignar esta ficha.</p>
       </FormPage>
     );
 
   return (
-    <AsignacionForm beneficiarioId={id} beneficiary={beneficiary.data.data} />
+    <AsignacionForm
+      beneficiarioId={id}
+      beneficiary={beneficiary.data.data}
+      returnTo={returnTo}
+    />
   );
 }
 
 function AsignacionForm({
   beneficiarioId,
   beneficiary,
+  returnTo,
 }: {
   beneficiarioId: number;
   beneficiary: NonNullable<
     ReturnType<typeof useBeneficiarioDetailQuery>["data"]
   >["data"];
+  returnTo: string;
 }) {
   const mutation = useAsignacionMutation(beneficiarioId);
   const navigate = useNavigate();
@@ -89,7 +97,7 @@ function AsignacionForm({
       : [];
 
   return (
-    <FormPage title="Asignar a unidad">
+    <FormPage title="Asignar a unidad" returnTo={returnTo}>
       {unsavedChangesDialog}
       <form
         className="domain-form"
@@ -99,16 +107,16 @@ function AsignacionForm({
             if (
               values.rama_actual === beneficiary.rama_actual &&
               values.unidad === beneficiary.unidad
-            ) {
-              toast.info("No hay cambios en la asignación.");
-              allowDirtyNavigation();
-              navigate("..");
+              ) {
+                toast.info("No hay cambios en la asignación.");
+                allowDirtyNavigation();
+                navigate(returnTo);
               return;
             }
             await mutation.mutateAsync(values);
             toast.success("Asignación actualizada.");
             allowDirtyNavigation();
-            navigate("..");
+            navigate(returnTo);
           } catch (error) {
             const apiError = toApiError(error);
             setGlobalErrors(

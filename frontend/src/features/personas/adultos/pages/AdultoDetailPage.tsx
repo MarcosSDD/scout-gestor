@@ -81,7 +81,7 @@ function AdultDetailLayout({
      permissions?.can_edit
       ? [
           {
-            label: "Editar persona",
+            label: "Editar",
             to: "editar",
             icon: <FiEdit2 />,
           },
