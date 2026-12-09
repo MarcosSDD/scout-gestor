@@ -2,6 +2,7 @@ import type { UseFormSetError } from "react-hook-form";
 import type { ApoderadoEdicionFormValues } from "../schemas/apoderadosSchemas";
 
 const apoderadoEdicionFieldPaths = [
+  "persona.rut",
   "persona.nombres",
   "persona.apellidos",
   "persona.fecha_nacimiento",

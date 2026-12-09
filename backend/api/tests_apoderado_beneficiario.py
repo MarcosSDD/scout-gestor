@@ -4,7 +4,11 @@ from catalogos.models import ComposicionPermitida, Distrito, Rama, Zona
 from organizacion.models import GrupoScout, TipoGrupo
 from personas.models import Apoderado, ApoderadoBeneficiario, Beneficiario, Parentesco, Persona, SexoPersona
 from unidades.models import Unidad
-from api.v1.personas.services import create_apoderado_beneficiario, deactivate_apoderado_beneficiario
+from api.v1.personas.services import (
+    create_apoderado_beneficiario,
+    deactivate_apoderado_beneficiario,
+    deactivate_apoderado_in_unit,
+)
 from django.core.exceptions import ValidationError
 
 
@@ -94,3 +98,32 @@ class ApoderadoBeneficiarioServiceTests(TestCase):
         restored = create_apoderado_beneficiario(user=self.user, data=payload)
         self.assertEqual(restored.pk, relation.pk)
         self.assertTrue(restored.activo)
+
+    def test_unit_guardian_deactivation_preserves_beneficiary_with_another_guardian(self):
+        guardian, affected, deactivated = deactivate_apoderado_in_unit(
+            user=self.user,
+            apoderado_id=self.guardians[1].pk,
+            unidad_id=self.child.unidad_id,
+            motivo_baja="Cambio de responsable",
+        )
+        self.assertEqual(affected, [self.child.pk])
+        self.assertEqual(deactivated, [])
+        self.child.refresh_from_db()
+        self.assertTrue(self.child.activo)
+        self.assertFalse(guardian.activo)
+        self.assertFalse(ApoderadoBeneficiario.objects.get(
+            apoderado=self.guardians[1], beneficiario=self.child
+        ).activo)
+
+    def test_unit_guardian_deactivation_retires_unprotected_beneficiary(self):
+        guardian, affected, deactivated = deactivate_apoderado_in_unit(
+            user=self.user,
+            apoderado_id=self.guardians[0].pk,
+            unidad_id=self.child.unidad_id,
+            motivo_baja="Cambio de responsable",
+        )
+        self.assertEqual(affected, [self.child.pk, self.other_child.pk])
+        self.assertNotIn(self.child.pk, deactivated)
+        self.assertIn(self.other_child.pk, deactivated)
+        self.other_child.refresh_from_db()
+        self.assertFalse(self.other_child.activo)

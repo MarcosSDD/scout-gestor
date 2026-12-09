@@ -8,6 +8,7 @@ type Props = {
   role: string;
   to: string;
   cardMeta?: PersonaCardMeta;
+  inactive?: boolean;
 };
 
 export function PersonaListCard(props: Props) {
@@ -17,7 +18,7 @@ export function PersonaListCard(props: Props) {
     canDownload: props.cardMeta?.can_download_photo,
   });
 
-  return <PersonCard name={props.name} role={props.role} to={props.to} avatarSrc={avatarSrc}
+  return <PersonCard name={props.name} role={props.role} to={props.to} inactive={props.inactive} avatarSrc={avatarSrc}
     avatarAlt={`Foto de ${props.name}`} avatarFallbackSrc="/images/avatar-default.svg"
     fallbackAlt="Avatar predeterminado" />;
 }

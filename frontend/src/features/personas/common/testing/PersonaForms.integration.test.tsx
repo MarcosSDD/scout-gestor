@@ -785,12 +785,18 @@ describe("PersonaFormPage", () => {
     expect(payload).not.toHaveProperty("relaciones.0.beneficiario");
   });
 
-  it("mapea errores de relación anidados al input correspondiente", () => {
+  it("mapea errores de identidad y relación al input correspondiente", () => {
     const setError = vi.fn();
     applyApoderadoEdicionServerErrors(
-      { relaciones: [{ fecha_autorizacion: ["Fecha obligatoria"] }] },
+      {
+        persona: { rut: ["RUT inválido"] },
+        relaciones: [{ fecha_autorizacion: ["Fecha obligatoria"] }],
+      },
       setError,
     );
+    expect(setError).toHaveBeenCalledWith("persona.rut", {
+      type: "server", message: "RUT inválido",
+    });
     expect(setError).toHaveBeenCalledWith("relaciones.0.fecha_autorizacion", {
       type: "server", message: "Fecha obligatoria",
     });

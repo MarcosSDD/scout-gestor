@@ -42,6 +42,7 @@ export function ApoderadoFormPage() {
       persona: {
         ...(canIdentity
           ? {
+              rut: data.persona.rut ?? "",
               nombres: data.persona.nombres ?? "",
               apellidos: data.persona.apellidos ?? "",
               fecha_nacimiento: data.persona.fecha_nacimiento ?? "",
@@ -95,6 +96,7 @@ export function ApoderadoFormPage() {
   async function submit(values: ApoderadoEdicionFormValues) {
     setGlobalErrors([]);
     const persona = {
+      ...(canIdentity && dirty.persona?.rut ? { rut: values.persona.rut } : {}),
       ...(canIdentity && dirty.persona?.nombres
         ? { nombres: values.persona.nombres }
         : {}),
@@ -178,6 +180,11 @@ export function ApoderadoFormPage() {
               <legend>Identidad</legend>
               <div className="form-grid">
                 <FormField
+                  label="RUT"
+                  {...form.register("persona.rut")}
+                  error={errors.persona?.rut?.message}
+                />
+                <FormField
                   label="Nombres"
                   {...form.register("persona.nombres")}
                   error={errors.persona?.nombres?.message}
@@ -234,6 +241,11 @@ export function ApoderadoFormPage() {
           {data.relaciones.length ? (
             <fieldset className={styles.relationshipsFieldset}>
               <legend>Relaciones y autorizaciones</legend>
+              <p className={styles.relationshipsNotice}>
+                Puedes actualizar estas relaciones dentro del mismo grupo. Esto no
+                otorga acceso a las fichas, progresiones ni archivos de
+                beneficiarios de otras unidades.
+              </p>
               <div className={styles.relationshipList}>
                 {data.relaciones.map((relation, index) => (
                   <section

@@ -90,6 +90,7 @@ export function AdultosPage() {
           role={adultRoleLabel(item)}
           to={`/app/personas/adultos/${item.id}`}
           cardMeta={query.data?.meta?.cards?.[item.id]}
+          inactive={!item.activo}
         />
       )}
       isLoading={query.isLoading}

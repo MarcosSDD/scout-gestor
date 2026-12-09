@@ -15,6 +15,7 @@ import { FormTextarea } from "../../../../shared/forms/FormTextarea";
 import { allowDirtyNavigation } from "../../../../shared/forms/useDirtyNavigationGuard";
 import { useUnsavedChanges } from "../../../../shared/forms/useUnsavedChanges";
 import { BackLink } from "../../../../shared/ui/BackLink";
+import { ConfirmationDialog } from "../../../../shared/ui/ConfirmationDialog";
 import { useProgresionMutation } from "../hooks/useProgresionesMutations";
 import {
   useAreasDesarrolloQuery,
@@ -52,6 +53,7 @@ export function ProgresionFormPage() {
   );
   const navigate = useNavigate();
   const [globalErrors, setGlobalErrors] = useState<string[]>([]);
+  const [withoutCycleValues, setWithoutCycleValues] = useState<ProgresionFormValues | null>(null);
   const form = useForm<ProgresionFormValues>({
     resolver: zodResolver(progresionSchema),
     defaultValues: {
@@ -60,6 +62,7 @@ export function ProgresionFormPage() {
       tipo: "DURANTE_CICLO",
       texto: "",
       areas: [],
+      confirmar_sin_ciclo: false,
     },
   });
   useEffect(() => {
@@ -71,6 +74,7 @@ export function ProgresionFormPage() {
         tipo: registro.tipo,
         texto: registro.texto,
         areas: registro.areas.map((area) => area.id),
+        confirmar_sin_ciclo: false,
       });
     }
   }, [beneficiario, detail.data, form, progresionIdNumber]);
@@ -104,6 +108,10 @@ export function ProgresionFormPage() {
               navigate(`/app/personas/beneficiarios/${beneficiario}/progresiones`);
             } catch (error) {
               const apiError = toApiError(error);
+              if (!progresionIdNumber && (apiError.error.details as Record<string, unknown> | undefined)?.confirmar_sin_ciclo) {
+                setWithoutCycleValues(values);
+                return;
+              }
               setGlobalErrors(
                 applyDrfErrors(apiError.error.details, form.setError, [
                   "beneficiario",
@@ -166,6 +174,21 @@ export function ProgresionFormPage() {
         </form>
       </article>
       <BackLink to=".." />
+      <ConfirmationDialog
+        open={withoutCycleValues !== null}
+        title="Registrar sin ciclo"
+        confirmLabel="Guardar sin ciclo"
+        pendingLabel="Guardando…"
+        isPending={mutation.isPending}
+        onCancel={() => !mutation.isPending && setWithoutCycleValues(null)}
+        onConfirm={() => {
+          if (!withoutCycleValues) return;
+          void mutation.mutateAsync({ ...withoutCycleValues, confirmar_sin_ciclo: true }).then(() => {
+            toast.success("Registro guardado sin ciclo."); allowDirtyNavigation();
+            navigate(`/app/personas/beneficiarios/${beneficiario}/progresiones`);
+          }).catch((error: unknown) => setGlobalErrors([toApiError(error).error.message]));
+        }}
+      ><p>La unidad no tiene un ciclo activo. El registro quedará sin asociación a ciclo.</p></ConfirmationDialog>
     </section>
   );
 }

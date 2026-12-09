@@ -30,6 +30,11 @@ class ApoderadoEdicionScopeApiTests(TestCase):
             comuna="Comuna",
         )
         self.unit = Unidad.objects.create(grupo=self.group, rama=rama, nombre="Unidad autorizada")
+        self.shared_group_unit = Unidad.objects.create(
+            grupo=self.group,
+            rama=rama,
+            nombre="Otra unidad del grupo",
+        )
         self.other_group = GrupoScout.objects.create(
             nombre_oficial="Grupo ajeno",
             zona=zona,
@@ -68,6 +73,24 @@ class ApoderadoEdicionScopeApiTests(TestCase):
             apoderado=self.guardian,
             beneficiario=child,
             parentesco=Parentesco.MADRE,
+        )
+        shared_child_person = Persona.objects.create(
+            rut="87654321-4",
+            nombres="Nino",
+            apellidos="Misma agrupacion",
+            fecha_nacimiento=date(2013, 1, 1),
+            sexo=SexoPersona.MASCULINO,
+        )
+        self.shared_group_child = Beneficiario.objects.create(
+            persona=shared_child_person,
+            unidad=self.shared_group_unit,
+            rama_actual=rama,
+            fecha_ingreso=date(2024, 1, 1),
+        )
+        self.shared_group_relation = ApoderadoBeneficiario.objects.create(
+            apoderado=self.guardian,
+            beneficiario=self.shared_group_child,
+            parentesco=Parentesco.PADRE,
         )
 
         self.actors = {
@@ -131,7 +154,7 @@ class ApoderadoEdicionScopeApiTests(TestCase):
                 )
                 self.assertEqual(edit_response.status_code, 200)
                 self.assertTrue(edit_response.data["meta"]["permissions"]["can_edit"])
-                self.assertEqual(len(edit_response.data["data"]["relaciones"]), 1)
+                self.assertEqual(len(edit_response.data["data"]["relaciones"]), 2)
 
                 patch_response = self._client(self.actors[username]).patch(
                     f"/api/v1/personas/apoderados/{self.guardian.pk}/edicion/",
@@ -197,6 +220,13 @@ class ApoderadoEdicionScopeApiTests(TestCase):
         self.guardian.persona.refresh_from_db()
         self.assertEqual(self.guardian.persona.nombres, "Patricia")
 
+        relation_response = self._client(self.actors["unit"]).patch(
+            f"/api/v1/personas/apoderados/{self.guardian.pk}/edicion/",
+            {"relaciones": [{"id": self.guardian.relaciones_beneficiarios.get(beneficiario=second_child).pk, "parentesco": Parentesco.MADRE}]},
+            format="json",
+        )
+        self.assertEqual(relation_response.status_code, 403, relation_response.data)
+
     def test_group_responsable_can_edit_guardian_identity_and_contact(self):
         response = self._client(self.actors["group"]).patch(
             f"/api/v1/personas/apoderados/{self.guardian.pk}/edicion/",
@@ -208,15 +238,37 @@ class ApoderadoEdicionScopeApiTests(TestCase):
         self.assertEqual(self.guardian.persona.nombres, "Patricia Grupo")
         self.assertEqual(self.guardian.persona.email, "group-updated@example.test")
 
-    def test_unit_editor_cannot_change_guardian_rut(self):
+    def test_unit_editor_can_edit_shared_guardian_rut_and_other_same_group_relation(self):
         response = self._client(self.actors["assistant"]).patch(
             f"/api/v1/personas/apoderados/{self.guardian.pk}/edicion/",
-            {"persona": {"rut": "12345678-5"}},
+            {
+                "persona": {"rut": "76543210-3"},
+                "relaciones": [
+                    {
+                        "id": self.shared_group_relation.pk,
+                        "parentesco": Parentesco.TUTOR,
+                        "autoriza_salidas_terreno": True,
+                        "fecha_autorizacion": "2025-01-01",
+                    }
+                ],
+            },
             format="json",
         )
-        self.assertEqual(response.status_code, 403, response.data)
+        self.assertEqual(response.status_code, 200, response.data)
         self.guardian.persona.refresh_from_db()
-        self.assertEqual(self.guardian.persona.rut, "12345678-5")
+        self.shared_group_relation.refresh_from_db()
+        self.assertEqual(self.guardian.persona.rut, "76543210-3")
+        self.assertEqual(self.shared_group_relation.parentesco, Parentesco.TUTOR)
+        self.assertTrue(self.shared_group_relation.autoriza_salidas_terreno)
+
+    def test_shared_guardian_relationship_scope_does_not_grant_beneficiary_access(self):
+        client = self._client(self.actors["assistant"])
+        edit = client.get(f"/api/v1/personas/apoderados/{self.guardian.pk}/edicion/")
+        self.assertEqual(edit.status_code, 200)
+        self.assertEqual(len(edit.data["data"]["relaciones"]), 2)
+
+        beneficiary = client.get(f"/api/v1/personas/beneficiarios/{self.shared_group_child.pk}/")
+        self.assertEqual(beneficiary.status_code, 404)
 
     def test_scoped_editor_cannot_use_generic_guardian_patch(self):
         response = self._client(self.actors["assistant"]).patch(

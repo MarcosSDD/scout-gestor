@@ -1,13 +1,18 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   createAdultoUnidadRol,
+  createCiclo,
+  closeCiclo,
   createSubgrupo,
   createSubgrupoMiembro,
   createUnidad,
+  deactivateUnidad,
   patchAdultoUnidadRol,
+  patchCiclo,
   patchSubgrupo,
   patchUnidad,
   reassignSubgrupoMiembro,
+  reactivateUnidad,
   relevarResponsableUnidad,
   type UnidadBrandingPayload,
   type UnidadPayload,
@@ -33,16 +38,14 @@ export function useUnidadCommand() {
         rama: source.rama,
         nombre: source.nombre,
         tipo_composicion: source.tipo_composicion,
-        estado: source.estado,
         cupo_maximo: source.cupo_maximo,
       };
-      if (!id) return createUnidad(unitValues);
+      if (!id) return createUnidad({ ...unitValues, estado: source.estado });
       return patchUnidad(id, {
         ...(includeStructuralFields !== false
           ? {
               nombre: unitValues.nombre,
               tipo_composicion: unitValues.tipo_composicion,
-              estado: unitValues.estado,
               cupo_maximo: unitValues.cupo_maximo,
             }
           : {}),
@@ -52,6 +55,42 @@ export function useUnidadCommand() {
         ...(source.restaurar_portada ? { restaurar_portada: true } : {}),
       });
     },
+    onSuccess: () => invalidate(client),
+  });
+}
+
+export function useUnidadBajaCommand() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, motivoBaja }: { id: number; motivoBaja: string }) =>
+      deactivateUnidad(id, motivoBaja),
+    onSuccess: () => invalidate(client),
+  });
+}
+
+export function useCicloCommand() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, values }: { id?: number; values: Parameters<typeof createCiclo>[0] }) =>
+      id ? patchCiclo(id, values) : createCiclo(values),
+    onSuccess: () => invalidate(client),
+  });
+}
+
+export function useCicloCierreCommand() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, observacionesSalida }: { id: number; observacionesSalida: string }) =>
+      closeCiclo(id, observacionesSalida),
+    onSuccess: () => invalidate(client),
+  });
+}
+
+export function useUnidadReactivacionCommand() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, motivo }: { id: number; motivo: string }) =>
+      reactivateUnidad(id, motivo),
     onSuccess: () => invalidate(client),
   });
 }

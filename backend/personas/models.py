@@ -103,6 +103,28 @@ class Adulto(TimeStampedModel):
         null=True,
     )
     certificado_vigencia_hasta = models.DateField(blank=True, null=True)
+    # The adult operational profile has its own lifecycle.  Do not use
+    # Persona.estado here: an adult may also be an apoderado or retain a user
+    # account and those are separate concerns.
+    activo = models.BooleanField(default=True)
+    fecha_baja = models.DateTimeField(null=True, blank=True)
+    motivo_baja = models.CharField(max_length=255, blank=True)
+    baja_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="adultos_dados_de_baja",
+    )
+    fecha_reactivacion = models.DateTimeField(null=True, blank=True)
+    motivo_reactivacion = models.CharField(max_length=255, blank=True)
+    reactivado_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="adultos_reactivados",
+    )
     history = HistoricalRecords()
 
     class Meta:
@@ -126,7 +148,7 @@ class Adulto(TimeStampedModel):
             })
         if not puede_pendiente and not certificado:
             raise ValidationError({"certificado_inhabilidades": "El certificado es obligatorio"})
-        if vigencia is not None and vigencia < timezone.localdate():
+        if self.activo and vigencia is not None and vigencia < timezone.localdate():
             raise ValidationError({"certificado_vigencia_hasta": "El certificado no puede estar vencido"})
 
         hoy = timezone.localdate()
@@ -232,6 +254,10 @@ class Apoderado(TimeStampedModel):
         settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
         related_name="apoderados_dados_de_baja",
     )
+    baja_beneficiario = models.ForeignKey(
+        "Beneficiario", on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="apoderados_desactivados_por_baja",
+    )
 
     class Meta:
         verbose_name = "Apoderado"
@@ -328,6 +354,7 @@ class AreaDesarrollo(TimeStampedModel):
 
 class RegistroProgresionScout(TimeStampedModel):
     beneficiario = models.ForeignKey(Beneficiario, on_delete=models.CASCADE, related_name="registros_progresion")
+    ciclo = models.ForeignKey("unidades.CicloTrabajo", on_delete=models.SET_NULL, null=True, blank=True, related_name="registros_progresion")
     fecha = models.DateField()
     tipo = models.CharField(max_length=20, choices=TipoRegistroProgresion.choices)
     texto = models.TextField()
@@ -356,6 +383,8 @@ class RegistroProgresionScout(TimeStampedModel):
             self.beneficiario.persona.estado != EstadoPersona.ACTIVO or not self.beneficiario.activo
         ):
             raise ValidationError({"beneficiario": "El beneficiario debe estar activo"})
+        if self.ciclo_id and self.ciclo.unidad_id != self.beneficiario.unidad_id:
+            raise ValidationError({"ciclo": "El ciclo debe pertenecer a la unidad del beneficiario."})
 
 
 class ApoderadoBeneficiario(TimeStampedModel):
@@ -378,6 +407,10 @@ class ApoderadoBeneficiario(TimeStampedModel):
     baja_por = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
         related_name="relaciones_apoderado_beneficiario_dadas_de_baja",
+    )
+    baja_beneficiario = models.ForeignKey(
+        Beneficiario, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="relaciones_suspendidas_por_baja",
     )
     history = HistoricalRecords()
 

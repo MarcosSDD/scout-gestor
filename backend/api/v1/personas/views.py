@@ -16,6 +16,8 @@ from rest_framework.views import APIView
 
 from api.v1.personas.serializers import (
     AdultoDetailSerializer,
+    AdultoBajaSerializer,
+    AdultoReactivacionSerializer,
     AdultoCertificadoRenewalSerializer,
     AdultoListSerializer,
     AdultoWriteSerializer,
@@ -27,6 +29,7 @@ from api.v1.personas.serializers import (
     ApoderadoWriteSerializer,
     AreaDesarrolloSerializer,
     BeneficiarioBajaSerializer,
+    ApoderadoBajaUnidadSerializer,
     BeneficiarioDetailSerializer,
     BeneficiarioAsignacionSerializer,
     BeneficiarioListSerializer,
@@ -87,12 +90,16 @@ from api.v1.access import (
     get_beneficiario_reassignment_unidades_qs,
     get_persona_detail_permissions,
     can_manage_apoderado_beneficiario,
+    get_apoderado_deactivation_units,
 )
+from api.v1.personas.permissions import CanDeactivateAdulto, CanReactivateAdulto
 from api.v1.responses import success_response
 from api.v1.personas.services import (
     DuplicatePersonaRutError, create_beneficiario, create_beneficiario_con_apoderado,
     create_beneficiario_con_apoderado_existente, reassign_beneficiario, renew_adulto_certificate,
     update_adulto_profile,
+    deactivate_adulto,
+    reactivate_adulto,
     create_apoderado_con_beneficiarios,
     edit_beneficiario_compuesto,
     DuplicatePersonaIdentityError,
@@ -101,10 +108,17 @@ from api.v1.personas.services import (
     assert_generic_persona_patch_allowed,
     create_adulto_con_asignacion,
     create_apoderado_beneficiario, deactivate_apoderado_beneficiario, deactivate_beneficiario,
+    deactivate_apoderado_in_unit,
+    reactivate_beneficiario,
     edit_adulto_compuesto,
     issue_account_invitation,
+    create_registro_progresion,
 )
-from api.v1.personas.permissions import CanDeactivateBeneficiario, CanEditAdultoProfile
+from api.v1.personas.permissions import (
+    CanDeactivateBeneficiario,
+    CanEditAdultoProfile,
+    CanReactivateBeneficiario,
+)
 from api.v1.personas.card_meta import card_meta_for_page
 from personas.models import (
     Adulto,
@@ -388,9 +402,11 @@ class AdultoListCreateView(_FileWriteThrottleMixin, _ListResponseMixin, GenericA
         )
 
         queryset = _filter_person_search(queryset, self.request.query_params.get("search"))
-        estado = self.request.query_params.get("estado")
-        if estado:
-            queryset = queryset.filter(persona__estado=estado)
+        estado = self.request.query_params.get("estado", "").strip().upper()
+        if estado in {"ACTIVO", "INACTIVO"}:
+            queryset = queryset.filter(activo=estado == "ACTIVO")
+        elif estado:
+            queryset = queryset.none()
         rol_principal = self.request.query_params.get("rol_principal")
         if rol_principal:
             queryset = queryset.filter(rol_principal=rol_principal)
@@ -543,6 +559,62 @@ class AdultoRetrieveUpdateView(_FileWriteThrottleMixin, GenericAPIView):
             raise ValidationError(details) from exc
         payload = _detail(AdultoDetailSerializer, instance, request)
         return success_response(data=payload, message="Adulto actualizado")
+
+
+class AdultoBajaView(GenericAPIView):
+    """Dedicated lifecycle command; generic profile edits cannot change it."""
+
+    permission_classes = [IsAuthenticated, CanDeactivateAdulto]
+
+    def post(self, request, pk):
+        adulto = get_object_or_404(
+            get_accessible_adultos_qs(request.user).select_related("persona"), pk=pk
+        )
+        self.check_object_permissions(request, adulto)
+        serializer = AdultoBajaSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            adulto = deactivate_adulto(
+                user=request.user,
+                adulto_id=adulto.pk,
+                motivo_baja=serializer.validated_data["motivo_baja"],
+            )
+        except DjangoPermissionDenied as exc:
+            raise PermissionDenied(str(exc)) from exc
+        except DjangoValidationError as exc:
+            details = exc.message_dict if hasattr(exc, "message_dict") else {"non_field_errors": exc.messages}
+            raise ValidationError(details) from exc
+        return success_response(
+            data=_detail(AdultoDetailSerializer, adulto, request),
+            message="Adulto dado de baja; su asignación a la unidad se conserva",
+        )
+
+
+class AdultoReactivacionView(GenericAPIView):
+    permission_classes = [IsAuthenticated, CanReactivateAdulto]
+
+    def post(self, request, pk):
+        adulto = get_object_or_404(
+            get_accessible_adultos_qs(request.user).select_related("persona"), pk=pk
+        )
+        self.check_object_permissions(request, adulto)
+        serializer = AdultoReactivacionSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            adulto = reactivate_adulto(
+                user=request.user,
+                adulto_id=adulto.pk,
+                motivo_reactivacion=serializer.validated_data["motivo_reactivacion"],
+            )
+        except DjangoPermissionDenied as exc:
+            raise PermissionDenied(str(exc)) from exc
+        except DjangoValidationError as exc:
+            details = exc.message_dict if hasattr(exc, "message_dict") else {"non_field_errors": exc.messages}
+            raise ValidationError(details) from exc
+        return success_response(
+            data=_detail(AdultoDetailSerializer, adulto, request),
+            message="Adulto reactivado; su asignación y cargo se conservan",
+        )
 
 
 class AdultoEdicionView(_FileWriteThrottleMixin, GenericAPIView):
@@ -699,7 +771,7 @@ class BeneficiarioListCreateView(_ListResponseMixin, GenericAPIView):
     def get_queryset(self):
         estado = self.request.query_params.get("estado", "").strip().upper()
         return get_accessible_beneficiarios_qs(
-            self.request.user, include_inactive=estado == "INACTIVO"
+            self.request.user, include_inactive=estado in {"", "INACTIVO"}
         ).select_related("persona", "rama_actual", "unidad__grupo").order_by(
             "persona__apellidos",
             "persona__nombres",
@@ -727,8 +799,6 @@ class BeneficiarioListCreateView(_ListResponseMixin, GenericAPIView):
                 queryset = queryset.filter(activo=estado == "ACTIVO")
             else:
                 queryset = queryset.none()
-        else:
-            queryset = queryset.filter(activo=True)
 
         queryset = _filter_person_search(queryset, request.query_params.get("search"))
 
@@ -949,6 +1019,27 @@ class BeneficiarioBajaView(GenericAPIView):
         )
 
 
+class BeneficiarioReactivacionView(GenericAPIView):
+    permission_classes = [IsAuthenticated, CanReactivateBeneficiario]
+
+    def post(self, request, pk):
+        beneficiary = get_object_or_404(
+            get_accessible_beneficiarios_qs(request.user, include_inactive=True), pk=pk
+        )
+        self.check_object_permissions(request, beneficiary)
+        try:
+            beneficiary = reactivate_beneficiario(user=request.user, beneficiario_id=pk)
+        except DjangoPermissionDenied as exc:
+            raise PermissionDenied(str(exc)) from exc
+        except DjangoValidationError as exc:
+            details = exc.message_dict if hasattr(exc, "message_dict") else {"non_field_errors": exc.messages}
+            raise ValidationError(details) from exc
+        return success_response(
+            data=BeneficiarioDetailSerializer(beneficiary, context={"request": request}).data,
+            message="Beneficiario reactivado",
+        )
+
+
 class BeneficiarioEdicionView(GenericAPIView):
     """Single atomic endpoint for the editable beneficiary profile fields."""
 
@@ -1085,7 +1176,11 @@ class RegistroProgresionScoutListCreateView(_ListResponseMixin, GenericAPIView):
         beneficiario = serializer.validated_data["beneficiario"]
         if not can_edit_beneficiario(request.user, beneficiario):
             raise PermissionDenied("No tiene permisos para crear progresiones para este beneficiario")
-        instance = serializer.save()
+        try:
+            instance = create_registro_progresion(user=request.user, data=serializer.validated_data)
+        except DjangoValidationError as exc:
+            details = exc.message_dict if hasattr(exc, "message_dict") else {"non_field_errors": exc.messages}
+            raise ValidationError(details) from exc
         payload = RegistroProgresionScoutListSerializer(instance, context={"request": request}).data
         return success_response(data=payload, message="Registro de progresion creado", status_code=status.HTTP_201_CREATED)
 
@@ -1214,14 +1309,14 @@ class ApoderadoListCreateView(_ListResponseMixin, GenericAPIView):
     queryset = Apoderado.objects.select_related("persona").order_by("persona__apellidos", "persona__nombres")
 
     def get_queryset(self):
-        queryset = get_accessible_apoderados_qs(self.request.user).select_related("persona").order_by(
+        estado = self.request.query_params.get("estado", "").strip().upper()
+        queryset = get_accessible_apoderados_qs(
+            self.request.user, include_inactive=estado in {"", "INACTIVO"}
+        ).select_related("persona").order_by(
             "persona__apellidos", "persona__nombres"
         )
 
         queryset = _filter_person_search(queryset, self.request.query_params.get("search"))
-        estado = self.request.query_params.get("estado")
-        if estado:
-            queryset = queryset.filter(persona__estado=estado)
         es_miembro_comite = _boolean_query_param(self.request, "es_miembro_comite")
         if es_miembro_comite is not None:
             queryset = queryset.filter(es_miembro_comite=es_miembro_comite)
@@ -1230,15 +1325,33 @@ class ApoderadoListCreateView(_ListResponseMixin, GenericAPIView):
             queryset = queryset.filter(relaciones_beneficiarios__beneficiario_id=beneficiario_id, relaciones_beneficiarios__activo=True)
         unidad_id = _integer_query_param(self.request, "unidad_id")
         if unidad_id:
-            queryset = queryset.filter(relaciones_beneficiarios__beneficiario__unidad_id=unidad_id, relaciones_beneficiarios__activo=True)
+            queryset = queryset.filter(relaciones_beneficiarios__beneficiario__unidad_id=unidad_id)
         grupo_id = _integer_query_param(self.request, "grupo_id")
         if grupo_id:
-            queryset = queryset.filter(relaciones_beneficiarios__beneficiario__unidad__grupo_id=grupo_id, relaciones_beneficiarios__activo=True)
+            queryset = queryset.filter(relaciones_beneficiarios__beneficiario__unidad__grupo_id=grupo_id)
+        if estado not in {"", "ACTIVO", "INACTIVO"}:
+            queryset = queryset.none()
+        elif unidad_id:
+            active_in_unit = Q(
+                relaciones_beneficiarios__beneficiario__unidad_id=unidad_id,
+                relaciones_beneficiarios__activo=True,
+                relaciones_beneficiarios__beneficiario__activo=True,
+                relaciones_beneficiarios__beneficiario__persona__estado=EstadoPersona.ACTIVO,
+            )
+            if estado == "ACTIVO":
+                queryset = queryset.filter(active_in_unit)
+            elif estado == "INACTIVO":
+                queryset = queryset.exclude(active_in_unit)
+        elif estado:
+            queryset = queryset.filter(activo=estado == "ACTIVO")
         return queryset.distinct()
 
     def get(self, request):
         response = self._list_response(
-            self.get_queryset(), ApoderadoListSerializer, include_card_meta=self._include_card_meta()
+            self.get_queryset(),
+            ApoderadoListSerializer,
+            include_card_meta=self._include_card_meta(),
+            context={"unidad_id": _integer_query_param(request, "unidad_id")},
         )
         meta = response.data.setdefault("meta", {})
         meta["permissions"] = {
@@ -1259,7 +1372,14 @@ class ApoderadoRetrieveUpdateView(GenericAPIView):
     def get(self, request, pk):
         instance = get_object_or_404(self.get_queryset(), pk=pk)
         serializer = ApoderadoDetailSerializer(instance, context={"request": request})
-        return success_response(data=serializer.data, meta={"permissions": get_apoderado_detail_permissions(request.user, instance)})
+        units = get_apoderado_deactivation_units(request.user, instance)
+        return success_response(
+            data=serializer.data,
+            meta={
+                "permissions": get_apoderado_detail_permissions(request.user, instance),
+                "deactivation": {"unidades": [{"id": unit.pk, "nombre": unit.nombre} for unit in units]},
+            },
+        )
 
     def patch(self, request, pk):
         instance = get_object_or_404(self.get_queryset(), pk=pk)
@@ -1275,6 +1395,39 @@ class ApoderadoRetrieveUpdateView(GenericAPIView):
         instance = serializer.save()
         payload = _detail(ApoderadoDetailSerializer, instance, request)
         return success_response(data=payload, message="Apoderado actualizado")
+
+
+class ApoderadoBajaUnidadView(GenericAPIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, pk):
+        # This scoped lookup prevents an actor from probing guardians outside
+        # their readable historical scope; the service is final authority for
+        # the selected unit after locks are acquired.
+        get_object_or_404(get_accessible_apoderados_qs(request.user, include_inactive=True), pk=pk)
+        serializer = ApoderadoBajaUnidadSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            guardian, affected_ids, deactivated_ids = deactivate_apoderado_in_unit(
+                user=request.user,
+                apoderado_id=pk,
+                unidad_id=serializer.validated_data["unidad_id"],
+                motivo_baja=serializer.validated_data["motivo_baja"],
+            )
+        except DjangoPermissionDenied as exc:
+            raise PermissionDenied(str(exc)) from exc
+        except DjangoValidationError as exc:
+            details = exc.message_dict if hasattr(exc, "message_dict") else {"non_field_errors": exc.messages}
+            raise ValidationError(details) from exc
+        return success_response(
+            data=ApoderadoDetailSerializer(guardian, context={"request": request}).data,
+            meta={
+                "unidad_id": serializer.validated_data["unidad_id"],
+                "beneficiarios_afectados": affected_ids,
+                "beneficiarios_desactivados": deactivated_ids,
+            },
+            message="Apoderado dado de baja en la unidad seleccionada",
+        )
 
 
 class ApoderadoBeneficiarioListCreateView(_ListResponseMixin, GenericAPIView):

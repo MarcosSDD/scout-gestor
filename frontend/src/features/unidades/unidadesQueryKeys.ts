@@ -9,6 +9,8 @@ export const unidadesQueryKeys = {
   miembro: (id: number) => ["unidades", "miembro", id] as const,
   adultos: (params: object) => ["unidades", "adultos", params] as const,
   adulto: (id: number) => ["unidades", "adulto", id] as const,
+  ciclos: (params: object) => ["unidades", "ciclos", params] as const,
+  ciclo: (id: number) => ["unidades", "ciclo", id] as const,
   options: (kind: string, params: object) =>
     ["unidades", "options", kind, params] as const,
 };

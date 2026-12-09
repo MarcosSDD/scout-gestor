@@ -3,7 +3,7 @@ import copy
 from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
 
-from unidades.models import AdultoUnidadRol, RolAdultoUnidad, Subgrupo, SubgrupoMiembro, Unidad
+from unidades.models import AdultoUnidadRol, CicloTrabajo, RolAdultoUnidad, Subgrupo, SubgrupoMiembro, Unidad
 
 
 class ModelValidationMixin:
@@ -43,6 +43,10 @@ class UnidadDetailSerializer(serializers.ModelSerializer):
     rama_nombre = serializers.CharField(source="rama.nombre", read_only=True)
     logo_disponible = serializers.BooleanField(source="logo", read_only=True)
     portada_disponible = serializers.BooleanField(source="portada", read_only=True)
+    baja_por_nombre = serializers.SerializerMethodField()
+
+    def get_baja_por_nombre(self, obj):
+        return obj.baja_por.get_full_name() or obj.baja_por.get_username() if obj.baja_por_id else None
 
     class Meta:
         model = Unidad
@@ -58,6 +62,9 @@ class UnidadDetailSerializer(serializers.ModelSerializer):
             "cupo_maximo",
             "created_at",
             "updated_at",
+            "fecha_baja",
+            "motivo_baja",
+            "baja_por_nombre",
             "logo_disponible",
             "portada_disponible",
         )
@@ -92,7 +99,7 @@ class UnidadComposedWriteSerializer(ModelValidationMixin, serializers.ModelSeria
     class Meta:
         model = Unidad
         fields = (
-            "nombre", "tipo_composicion", "estado", "cupo_maximo",
+            "nombre", "tipo_composicion", "cupo_maximo",
             "logo", "portada", "restaurar_logo", "restaurar_portada",
         )
 
@@ -108,7 +115,7 @@ class UnidadComposedWriteSerializer(ModelValidationMixin, serializers.ModelSeria
             raise serializers.ValidationError("El PATCH debe incluir al menos un campo.")
 
         candidate = copy.copy(self.instance)
-        for field in ("nombre", "tipo_composicion", "estado", "cupo_maximo"):
+        for field in ("nombre", "tipo_composicion", "cupo_maximo"):
             if field in attrs:
                 setattr(candidate, field, attrs[field])
         self._run_model_validation(candidate)
@@ -128,6 +135,8 @@ class UnidadWriteSerializer(ModelValidationMixin, serializers.ModelSerializer):
         )
 
     def validate(self, attrs):
+        if self.instance is None and attrs.get("estado") == "INACTIVA":
+            raise serializers.ValidationError({"estado": "Las unidades nuevas deben crearse activas."})
         if self.instance is None:
             candidate = Unidad(**attrs)
             self._run_model_validation(candidate)
@@ -145,6 +154,66 @@ class UnidadWriteSerializer(ModelValidationMixin, serializers.ModelSerializer):
         self._run_model_validation(instance)
         instance.save()
         return instance
+
+
+class UnidadBajaSerializer(serializers.Serializer):
+    motivo_baja = serializers.CharField(max_length=255, allow_blank=False)
+
+    def validate_motivo_baja(self, value):
+        value = value.strip()
+        if not value:
+            raise serializers.ValidationError("El motivo de baja no puede estar vacío")
+        return value
+
+    def to_internal_value(self, data):
+        unexpected = set(data) - {"motivo_baja"}
+        if unexpected:
+            raise serializers.ValidationError({
+                field: "Este campo no está permitido en la baja de la unidad"
+                for field in sorted(unexpected)
+            })
+        return super().to_internal_value(data)
+
+
+class UnidadReactivacionSerializer(serializers.Serializer):
+    motivo = serializers.CharField(max_length=255, allow_blank=False)
+
+    def validate_motivo(self, value):
+        value = value.strip()
+        if not value:
+            raise serializers.ValidationError("El motivo de reactivación no puede estar vacío")
+        return value
+
+    def to_internal_value(self, data):
+        unexpected = set(data) - {"motivo"}
+        if unexpected:
+            raise serializers.ValidationError({
+                field: "Este campo no está permitido en la reactivación de la unidad"
+                for field in sorted(unexpected)
+            })
+        return super().to_internal_value(data)
+
+
+class CicloTrabajoSerializer(serializers.ModelSerializer):
+    unidad_nombre = serializers.CharField(source="unidad.nombre", read_only=True)
+
+    class Meta:
+        model = CicloTrabajo
+        fields = ("id", "unidad", "unidad_nombre", "activo", "fecha_inicio", "fecha_termino", "enfasis",
+                  "observaciones_inicio", "observaciones_salida", "creado_por", "cerrado_por", "cerrado_at",
+                  "created_at", "updated_at")
+        read_only_fields = ("activo", "creado_por", "cerrado_por", "cerrado_at", "created_at", "updated_at")
+
+
+class CicloTrabajoWriteSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = CicloTrabajo
+        fields = ("unidad", "fecha_inicio", "fecha_termino", "enfasis", "observaciones_inicio", "observaciones_salida")
+
+    def validate(self, attrs):
+        if self.instance is None and attrs.get("observaciones_salida"):
+            raise serializers.ValidationError({"observaciones_salida": "La observación de salida se registra al cerrar el ciclo."})
+        return attrs
 
 
 class AdultoUnidadRolListSerializer(serializers.ModelSerializer):

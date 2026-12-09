@@ -3,7 +3,7 @@ from django.utils import timezone
 
 from organizacion.models import GrupoScout
 from personas.models import Adulto, Apoderado, ApoderadoBeneficiario, Beneficiario, EstadoPersona, Persona, RegistroProgresionScout, RolAdulto
-from unidades.models import AdultoUnidadRol, EstadoUnidad, RolAdultoUnidad, Subgrupo, SubgrupoMiembro, Unidad
+from unidades.models import AdultoUnidadRol, CicloTrabajo, EstadoUnidad, RolAdultoUnidad, Subgrupo, SubgrupoMiembro, Unidad
 
 
 def is_full_access(user) -> bool:
@@ -26,7 +26,7 @@ def get_responsable_grupo_ids(user):
     if not persona or not hasattr(persona, "adulto"):
         return []
     adulto = persona.adulto
-    if persona.estado != EstadoPersona.ACTIVO or not adulto.certificado_vigente:
+    if persona.estado != EstadoPersona.ACTIVO or not adulto.activo or not adulto.certificado_vigente:
         return []
     return list(adulto.consejos_de_grupo.values_list("grupo_id", flat=True))
 
@@ -37,6 +37,7 @@ def get_unidad_roles(user):
         return AdultoUnidadRol.objects.none()
     return AdultoUnidadRol.objects.filter(
         adulto=persona.adulto,
+        adulto__activo=True,
         adulto__persona__estado=EstadoPersona.ACTIVO,
         adulto__certificado_inhabilidades__isnull=False,
         adulto__certificado_vigencia_hasta__gte=timezone.localdate(),
@@ -310,6 +311,22 @@ def can_view_full_group_structure(user, group_id: int) -> bool:
     ).exists()
 
 
+def get_inactive_beneficiarios_qs(user):
+    """Inactive beneficiaries visible to actors who can currently reactivate them."""
+    if is_full_access(user):
+        return Beneficiario.objects.filter(activo=False)
+    unit_ids = get_unidad_roles(user).filter(
+        unidad__estado=EstadoUnidad.ACTIVA,
+        rol__in=(RolAdultoUnidad.RESPONSABLE, RolAdultoUnidad.ASISTENTE),
+    ).values("unidad_id")
+    return Beneficiario.objects.filter(
+        activo=False,
+        unidad__estado=EstadoUnidad.ACTIVA,
+    ).filter(
+        Q(unidad_id__in=unit_ids) | Q(unidad__grupo_id__in=get_responsable_grupo_ids(user))
+    ).distinct()
+
+
 def get_accessible_beneficiarios_qs(user, *, include_inactive=False):
     if is_full_access(user):
         return Beneficiario.objects.all() if include_inactive else Beneficiario.objects.filter(activo=True)
@@ -326,7 +343,8 @@ def get_accessible_beneficiarios_qs(user, *, include_inactive=False):
     if unidad_ids:
         filters |= Q(unidad_id__in=unidad_ids)
     queryset = Beneficiario.objects.filter(filters).distinct()
-    return queryset if include_inactive else queryset.filter(activo=True)
+    active = queryset.filter(activo=True)
+    return (active | get_inactive_beneficiarios_qs(user)).distinct() if include_inactive else active
 
 
 def get_accessible_adultos_qs(user):
@@ -362,6 +380,7 @@ def get_readable_adultos_qs(user):
 
     group_ids = AdultoUnidadRol.objects.filter(
         adulto=persona.adulto,
+        adulto__activo=True,
         adulto__persona__estado=EstadoPersona.ACTIVO,
         adulto__certificado_inhabilidades__isnull=False,
         adulto__certificado_vigencia_hasta__gte=timezone.localdate(),
@@ -394,11 +413,65 @@ def get_accessible_apoderados_qs(user, *, include_inactive=False):
         filters |= Q(persona=persona)
 
     if hasattr(persona, "adulto"):
-        beneficiario_ids = list(get_accessible_beneficiarios_qs(user).values_list("id", flat=True))
+        beneficiario_ids = list(
+            get_accessible_beneficiarios_qs(user, include_inactive=include_inactive).values_list("id", flat=True)
+        )
         if beneficiario_ids:
-            filters |= Q(relaciones_beneficiarios__beneficiario_id__in=beneficiario_ids, relaciones_beneficiarios__activo=True)
+            relation_filter = Q(relaciones_beneficiarios__beneficiario_id__in=beneficiario_ids)
+            if not include_inactive:
+                relation_filter &= Q(relaciones_beneficiarios__activo=True)
+            filters |= relation_filter
     queryset = Apoderado.objects.filter(filters).distinct()
     return queryset if include_inactive else queryset.filter(activo=True)
+
+
+def can_deactivate_apoderado_in_unit(user, apoderado: Apoderado, unidad: Unidad) -> bool:
+    """Whether the actor may retire one guardian from one current unit only."""
+    if not apoderado or not unidad or unidad.estado != EstadoUnidad.ACTIVA:
+        return False
+    if is_full_access(user):
+        return True
+    persona = get_user_persona(user)
+    adulto = getattr(persona, "adulto", None) if persona else None
+    if (
+        not persona
+        or persona.estado != EstadoPersona.ACTIVO
+        or not adulto
+        or not adulto.certificado_vigente
+    ):
+        return False
+    if not ApoderadoBeneficiario.objects.filter(
+        apoderado=apoderado,
+        activo=True,
+        beneficiario__unidad=unidad,
+        beneficiario__activo=True,
+        beneficiario__persona__estado=EstadoPersona.ACTIVO,
+    ).exists():
+        return False
+    return (
+        get_unidad_roles(user).filter(
+            unidad=unidad,
+            rol__in=(RolAdultoUnidad.RESPONSABLE, RolAdultoUnidad.ASISTENTE),
+        ).exists()
+        or unidad.grupo_id in set(get_responsable_grupo_ids(user))
+    )
+
+
+def get_apoderado_deactivation_units(user, apoderado: Apoderado):
+    """Minimal unit contexts in which the guardian can be retired."""
+    unit_ids = (
+        ApoderadoBeneficiario.objects.filter(
+            apoderado=apoderado,
+            activo=True,
+            beneficiario__activo=True,
+            beneficiario__persona__estado=EstadoPersona.ACTIVO,
+            beneficiario__unidad__estado=EstadoUnidad.ACTIVA,
+        ).values_list("beneficiario__unidad_id", flat=True).distinct()
+    )
+    return [
+        unit for unit in Unidad.objects.filter(pk__in=unit_ids).order_by("nombre")
+        if can_deactivate_apoderado_in_unit(user, apoderado, unit)
+    ]
 
 
 def get_accessible_personas_qs(user):
@@ -509,6 +582,58 @@ def get_editable_apoderado_relations(user, apoderado: Apoderado):
     ]
 
 
+def get_shared_apoderado_editable_group_ids(user) -> set[int]:
+    """Return groups in which a unit manager may edit a shared guardian.
+
+    This scope is intentionally exclusive to the composed guardian editor.  It
+    lets a RESPONSABLE/ASISTENTE of one unit maintain the shared guardian data
+    and links for that guardian's other active beneficiaries in the *same*
+    group.  It must never be reused for beneficiary profile access.
+    """
+    if is_full_access(user):
+        return set(GrupoScout.objects.values_list("pk", flat=True))
+
+    group_ids = set(get_responsable_grupo_ids(user))
+    editable_unit_ids = get_editable_unidad_ids(user)
+    if editable_unit_ids:
+        group_ids.update(
+            Unidad.objects.filter(
+                pk__in=editable_unit_ids,
+                estado=EstadoUnidad.ACTIVA,
+            ).values_list("grupo_id", flat=True)
+        )
+    return group_ids
+
+
+def get_shared_editable_apoderado_relations(user, apoderado: Apoderado):
+    """Active guardian links editable through the shared-guardian editor.
+
+    Unlike ``get_editable_apoderado_relations``, this is group-scoped: an
+    operational adult in unit A can edit this guardian's links in unit B only
+    when both units belong to a group the adult currently operates.  It does
+    not grant visibility or write access to beneficiary resources themselves.
+    """
+    relations = list(
+        apoderado.relaciones_beneficiarios.filter(
+            activo=True,
+            beneficiario__activo=True,
+            beneficiario__persona__estado=EstadoPersona.ACTIVO,
+            beneficiario__unidad__estado=EstadoUnidad.ACTIVA,
+        )
+        .select_related("beneficiario__persona", "beneficiario__unidad__rama")
+        .order_by("pk")
+    )
+    if is_full_access(user):
+        return relations
+    group_ids = get_shared_apoderado_editable_group_ids(user)
+    return [
+        relation
+        for relation in relations
+        if relation.beneficiario.unidad_id
+        and relation.beneficiario.unidad.grupo_id in group_ids
+    ]
+
+
 def get_accessible_progresiones_qs(user):
     if is_full_access(user):
         return RegistroProgresionScout.objects.filter(beneficiario__activo=True)
@@ -559,7 +684,7 @@ def can_edit_beneficiario(user, beneficiario: Beneficiario) -> bool:
 
 
 def can_deactivate_beneficiario(user, beneficiario: Beneficiario) -> bool:
-    """Deactivation authority: group representative or unit RESPONSABLE."""
+    """Deactivation authority: group representative or unit manager."""
     if is_full_access(user):
         return True
     if not beneficiario.activo or beneficiario.persona.estado != EstadoPersona.ACTIVO:
@@ -569,7 +694,26 @@ def can_deactivate_beneficiario(user, beneficiario: Beneficiario) -> bool:
         return False
     return (
         get_unidad_roles(user).filter(
-            unidad_id=unit.pk, rol=RolAdultoUnidad.RESPONSABLE
+            unidad_id=unit.pk,
+            rol__in=(RolAdultoUnidad.RESPONSABLE, RolAdultoUnidad.ASISTENTE),
+        ).exists()
+        or unit.grupo_id in set(get_responsable_grupo_ids(user))
+    )
+
+
+def can_reactivate_beneficiario(user, beneficiario: Beneficiario) -> bool:
+    """Reactivation is restricted to the current unit/group operational authority."""
+    if beneficiario.activo or beneficiario.persona.estado != EstadoPersona.ACTIVO:
+        return False
+    if is_full_access(user):
+        return True
+    unit = getattr(beneficiario, "unidad", None)
+    if not unit or unit.estado != EstadoUnidad.ACTIVA:
+        return False
+    return (
+        get_unidad_roles(user).filter(
+            unidad_id=unit.pk,
+            rol__in=(RolAdultoUnidad.RESPONSABLE, RolAdultoUnidad.ASISTENTE),
         ).exists()
         or unit.grupo_id in set(get_responsable_grupo_ids(user))
     )
@@ -581,6 +725,29 @@ def can_manage_beneficiario_progression(user, beneficiario: Beneficiario) -> boo
 
 def can_edit_progresion(user, progresion: RegistroProgresionScout) -> bool:
     return can_manage_beneficiario_progression(user, progresion.beneficiario)
+
+
+def get_accessible_ciclos_qs(user):
+    if is_full_access(user):
+        return CicloTrabajo.objects.all()
+    unit_ids = get_unidad_roles(user).filter(
+        rol__in=(RolAdultoUnidad.RESPONSABLE, RolAdultoUnidad.ASISTENTE),
+        unidad__estado=EstadoUnidad.ACTIVA,
+    ).values("unidad_id")
+    return CicloTrabajo.objects.filter(
+        Q(unidad_id__in=unit_ids) | Q(unidad__grupo_id__in=get_responsable_grupo_ids(user))
+    ).distinct()
+
+
+def can_manage_ciclo(user, ciclo_or_unidad) -> bool:
+    unidad = getattr(ciclo_or_unidad, "unidad", ciclo_or_unidad)
+    if is_full_access(user) or unidad.grupo_id in set(get_responsable_grupo_ids(user)):
+        return True
+    return get_unidad_roles(user).filter(
+        unidad_id=unidad.pk,
+        rol__in=(RolAdultoUnidad.RESPONSABLE, RolAdultoUnidad.ASISTENTE),
+        unidad__estado=EstadoUnidad.ACTIVA,
+    ).exists()
 
 
 def can_edit_persona(user, persona: Persona) -> bool:
@@ -743,18 +910,33 @@ def can_edit_apoderado_persona_identity(user, apoderado: Apoderado) -> bool:
     persona = apoderado.persona
     if can_edit_persona_identity(user, persona):
         return True
-    return _covers_persona_scopes(
-        user,
-        get_persona_write_scopes(persona),
-        identity=False,
+    # The exception applies only to a guardian-only Persona.  A hybrid profile
+    # keeps the stricter, all-profile policy above so this surface cannot
+    # become a bypass for beneficiary/adult data shared with the same identity.
+    if hasattr(persona, "beneficiario") or hasattr(persona, "adulto"):
+        return False
+    relations = list(
+        apoderado.relaciones_beneficiarios.filter(
+            activo=True,
+            beneficiario__activo=True,
+            beneficiario__persona__estado=EstadoPersona.ACTIVO,
+            beneficiario__unidad__estado=EstadoUnidad.ACTIVA,
+        ).select_related("beneficiario__unidad")
     )
+    if not relations:
+        return False
+    group_ids = {relation.beneficiario.unidad.grupo_id for relation in relations}
+    # Shared editing deliberately stops at the group boundary.  An actor may
+    # operate several groups, but that must not merge a guardian's identities
+    # across them into one write scope.
+    return len(group_ids) == 1 and group_ids.issubset(get_shared_apoderado_editable_group_ids(user))
 
 
 def can_edit_apoderado_persona_contact(user, apoderado: Apoderado) -> bool:
     """Authorize contact edits on the composed guardian surface."""
     if not apoderado:
         return False
-    return can_edit_persona_contact(user, apoderado.persona)
+    return can_edit_persona_contact(user, apoderado.persona) or can_edit_apoderado_persona_identity(user, apoderado)
 
 
 def can_edit_beneficiario_persona_contact(user, beneficiario: Beneficiario) -> bool:
@@ -921,6 +1103,8 @@ def can_edit_adulto(user, adulto: Adulto) -> bool:
 
 def can_manage_adulto_team(user, adulto: Adulto) -> bool:
     """Authority to edit an adult record from the team-management flow."""
+    if not adulto.activo:
+        return False
     if is_full_access(user):
         return True
     group_ids = set(
@@ -1025,6 +1209,22 @@ def can_edit_unidad(user, unidad: Unidad, *, responsible_group_ids=None) -> bool
     ).exists()
 
 
+def can_reactivate_unidad(user, unidad: Unidad, *, responsible_group_ids=None) -> bool:
+    """Whether the actor may explicitly reactivate an inactive unit.
+
+    Reactivation is a group-governance operation.  In particular, an adult
+    assignment left on an inactive unit is historical data and must not grant
+    its former holder authority to reopen that unit.
+    """
+    if not unidad or unidad.estado != EstadoUnidad.INACTIVA:
+        return False
+    return can_manage_group_data(
+        user,
+        unidad.grupo_id,
+        responsible_group_ids=responsible_group_ids,
+    )
+
+
 def can_manage_unidad_memberships(user, unidad: Unidad, *, editable_unit_ids=None) -> bool:
     """Whether the actor may manage memberships and subgroup structure in a unit."""
     if can_manage_group_data(user, unidad.grupo_id):
@@ -1121,7 +1321,29 @@ def get_adulto_detail_permissions(user, adulto: Adulto) -> dict[str, bool]:
         "can_download_certificate": can_download_adulto_certificate(user, adulto),
         "can_renew_certificate": can_renew_adulto_certificate(user, adulto),
         "can_send_invitation": can_send_invitation(user, adulto),
+        "can_deactivate": can_deactivate_adulto(user, adulto),
+        "can_reactivate": can_reactivate_adulto(user, adulto),
     }
+
+
+def can_deactivate_adulto(user, adulto: Adulto) -> bool:
+    """Whether an adult profile can be logically retired by the actor."""
+    if not adulto or not adulto.activo:
+        return False
+    return can_manage_adulto_team(user, adulto)
+
+
+def can_reactivate_adulto(user, adulto: Adulto) -> bool:
+    """Whether an inactive adult can safely recover its preserved assignment."""
+    if not adulto or adulto.activo or adulto.persona.estado != EstadoPersona.ACTIVO:
+        return False
+    assignments = adulto.asignaciones_unidad.filter(unidad__estado=EstadoUnidad.ACTIVA)
+    group_ids = set(assignments.values_list("unidad__grupo_id", flat=True))
+    if not group_ids:
+        return False
+    if is_full_access(user):
+        return True
+    return group_ids.issubset(set(get_responsable_grupo_ids(user)))
 
 
 def get_beneficiario_detail_permissions(user, beneficiario: Beneficiario) -> dict[str, bool]:
@@ -1143,6 +1365,7 @@ def get_beneficiario_detail_permissions(user, beneficiario: Beneficiario) -> dic
         ).exists(),
         "can_add_apoderado": can_add_apoderado(user, beneficiario),
         "can_deactivate": can_deactivate_beneficiario(user, beneficiario),
+        "can_reactivate": can_reactivate_beneficiario(user, beneficiario),
     }
 
 
@@ -1179,13 +1402,13 @@ def get_apoderado_detail_permissions(user, apoderado: Apoderado) -> dict[str, bo
     can_edit_composed = bool(
         can_edit_persona_identity(user, apoderado.persona)
         or can_edit_persona_contact(user, apoderado.persona)
-        or get_editable_apoderado_relations(user, apoderado)
+        or get_shared_editable_apoderado_relations(user, apoderado)
     )
     return {
         "can_edit": bool(can_edit_apoderado(user, apoderado) or can_edit_composed),
         "can_download_photo": can_view_persona_photo(user, apoderado.persona),
         "can_edit_committee": can_edit_apoderado_committee(user, apoderado),
-        "can_edit_relationships": bool(get_editable_apoderado_relations(user, apoderado)),
+        "can_edit_relationships": bool(get_shared_editable_apoderado_relations(user, apoderado)),
         "can_manage_beneficiaries": can_manage_beneficiarios(user, apoderado),
     }
 

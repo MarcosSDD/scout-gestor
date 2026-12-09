@@ -16,6 +16,9 @@ export const LazyAdultoRolForm = lazy(async () => ({
   default: (await import("../../features/unidades/pages/AdultoRolFormPage"))
     .AdultoRolFormPage,
 }));
+export const LazyCicloForm = lazy(async () => ({
+  default: (await import("../../features/unidades/pages/CicloFormPage")).CicloFormPage,
+}));
 
 export function StructuralFormSuspense({ children }: { children: ReactNode }) {
   return (

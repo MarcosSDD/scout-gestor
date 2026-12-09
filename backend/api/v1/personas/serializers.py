@@ -311,6 +311,7 @@ class AdultoListSerializer(serializers.ModelSerializer):
             "rol_principal_display",
             "certificado_vigencia_hasta",
             "certificado_vigente",
+            "activo",
         )
 
     def get_persona_nombre(self, obj):
@@ -330,6 +331,11 @@ class AdultoDetailSerializer(serializers.ModelSerializer):
             "certificado_vigencia_hasta",
             "certificado_vigente",
             "certificado_disponible",
+            "activo",
+            "fecha_baja",
+            "motivo_baja",
+            "fecha_reactivacion",
+            "motivo_reactivacion",
             "created_at",
             "updated_at",
         )
@@ -338,6 +344,42 @@ class AdultoDetailSerializer(serializers.ModelSerializer):
         request = self.context.get("request")
         user = request.user if request else None
         return bool(obj.certificado_inhabilidades and can_download_adulto_certificate(user, obj))
+
+
+class AdultoBajaSerializer(serializers.Serializer):
+    motivo_baja = serializers.CharField(max_length=255, allow_blank=False)
+
+    def validate_motivo_baja(self, value):
+        if not value.strip():
+            raise serializers.ValidationError("El motivo de baja no puede estar vacío")
+        return value.strip()
+
+    def to_internal_value(self, data):
+        unexpected = set(data) - {"motivo_baja"}
+        if unexpected:
+            raise serializers.ValidationError({
+                field: "Este campo no está permitido en la baja del adulto"
+                for field in sorted(unexpected)
+            })
+        return super().to_internal_value(data)
+
+
+class AdultoReactivacionSerializer(serializers.Serializer):
+    motivo_reactivacion = serializers.CharField(max_length=255, allow_blank=False)
+
+    def validate_motivo_reactivacion(self, value):
+        if not value.strip():
+            raise serializers.ValidationError("El motivo de reactivación no puede estar vacío")
+        return value.strip()
+
+    def to_internal_value(self, data):
+        unexpected = set(data) - {"motivo_reactivacion"}
+        if unexpected:
+            raise serializers.ValidationError({
+                field: "Este campo no está permitido en la reactivación del adulto"
+                for field in sorted(unexpected)
+            })
+        return super().to_internal_value(data)
 
 class AdultoWriteSerializer(ModelValidationMixin, serializers.ModelSerializer):
     certificado_inhabilidades = serializers.FileField(required=False, allow_null=True)
@@ -509,6 +551,19 @@ class BeneficiarioBajaSerializer(serializers.Serializer):
                 for field in sorted(unexpected)
             })
         return super().to_internal_value(data)
+
+
+class ApoderadoBajaUnidadSerializer(BeneficiarioBajaSerializer):
+    unidad_id = serializers.IntegerField(min_value=1)
+
+    def to_internal_value(self, data):
+        unexpected = set(data) - {"unidad_id", "motivo_baja"}
+        if unexpected:
+            raise serializers.ValidationError({
+                field: "Este campo no está permitido en la baja del apoderado"
+                for field in sorted(unexpected)
+            })
+        return serializers.Serializer.to_internal_value(self, data)
 
 
 class BeneficiarioEdicionSerializer(serializers.Serializer):
@@ -856,6 +911,7 @@ class RegistroProgresionScoutListSerializer(serializers.ModelSerializer):
         fields = (
             "id",
             "beneficiario",
+            "ciclo",
             "beneficiario_persona_nombre",
             "fecha",
             "tipo",
@@ -871,6 +927,7 @@ class RegistroProgresionScoutListSerializer(serializers.ModelSerializer):
 
 class RegistroProgresionScoutWriteSerializer(ModelValidationMixin, serializers.ModelSerializer):
     areas = serializers.PrimaryKeyRelatedField(queryset=AreaDesarrollo.objects.all(), many=True)
+    confirmar_sin_ciclo = serializers.BooleanField(required=False, default=False, write_only=True)
 
     class Meta:
         model = RegistroProgresionScout
@@ -880,6 +937,7 @@ class RegistroProgresionScoutWriteSerializer(ModelValidationMixin, serializers.M
             "tipo",
             "texto",
             "areas",
+            "confirmar_sin_ciclo",
         )
 
     def validate(self, attrs):
@@ -895,6 +953,7 @@ class RegistroProgresionScoutWriteSerializer(ModelValidationMixin, serializers.M
 
         candidate_data = attrs.copy()
         candidate_data.pop("areas", None)
+        candidate_data.pop("confirmar_sin_ciclo", None)
         if self.instance is None:
             candidate = RegistroProgresionScout(**candidate_data)
         else:
@@ -925,6 +984,7 @@ class RegistroProgresionScoutWriteSerializer(ModelValidationMixin, serializers.M
 class ApoderadoListSerializer(serializers.ModelSerializer):
     persona_nombre = serializers.SerializerMethodField()
     persona_estado = serializers.CharField(source="persona.estado", read_only=True)
+    activo_contextual = serializers.SerializerMethodField()
 
     class Meta:
         model = Apoderado
@@ -936,10 +996,23 @@ class ApoderadoListSerializer(serializers.ModelSerializer):
             "es_miembro_comite",
             "rol_comite",
             "activo",
+            "activo_contextual",
         )
 
     def get_persona_nombre(self, obj):
         return _persona_nombre_visible(obj.persona)
+
+    def get_activo_contextual(self, obj):
+        unidad_id = self.context.get("unidad_id")
+        if not unidad_id:
+            return obj.activo
+        return ApoderadoBeneficiario.objects.filter(
+            apoderado=obj,
+            beneficiario__unidad_id=unidad_id,
+            activo=True,
+            beneficiario__activo=True,
+            beneficiario__persona__estado=EstadoPersona.ACTIVO,
+        ).exists()
 
 
 class ApoderadoDetailSerializer(serializers.ModelSerializer):
@@ -994,6 +1067,7 @@ class ApoderadoBeneficiarioListSerializer(serializers.ModelSerializer):
     beneficiario_persona_nombre = serializers.SerializerMethodField()
     beneficiario_persona_estado = serializers.SerializerMethodField()
     beneficiario_unidad_nombre = serializers.SerializerMethodField()
+    beneficiario_unidad = serializers.IntegerField(source="beneficiario.unidad_id", read_only=True)
     beneficiario_rama_nombre = serializers.SerializerMethodField()
     can_manage = serializers.SerializerMethodField()
     can_unlink = serializers.SerializerMethodField()
@@ -1008,6 +1082,7 @@ class ApoderadoBeneficiarioListSerializer(serializers.ModelSerializer):
             "beneficiario_persona_nombre",
             "beneficiario_persona_estado",
             "beneficiario_unidad_nombre",
+            "beneficiario_unidad",
             "beneficiario_rama_nombre",
             "parentesco",
             "autoriza_salidas_terreno",

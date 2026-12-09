@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import {
   bajaApoderadoBeneficiario,
+  deactivateApoderadoInUnit,
   createApoderadoAlta,
   createApoderadoBeneficiario,
   patchApoderadoEdicion,
@@ -16,6 +17,10 @@ import {
   invalidateApoderadoEdicion,
   invalidateBeneficiarioApoderados,
 } from "../../personasInvalidations";
+import { personasQueryKeys } from "../../personasQueryKeys";
+import { unidadesQueryKeys } from "../../../unidades/unidadesQueryKeys";
+import { gruposQueryKeys } from "../../../grupos/gruposQueryKeys";
+import { dashboardQueryKeys } from "../../../dashboard/dashboardQueryKeys";
 
 export function useApoderadoAltaMutation() {
   const queryClient = useQueryClient();
@@ -67,5 +72,19 @@ export function useApoderadoEdicionMutation(id: number) {
     mutationFn: (values: ApoderadoEdicionPatch) =>
       personaRequest(() => patchApoderadoEdicion(id, values)),
     onSuccess: () => invalidateApoderadoEdicion(queryClient, id),
+  });
+}
+
+export function useApoderadoDeactivationMutation(id: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (values: { unidad_id: number; motivo_baja: string }) =>
+      personaRequest(() => deactivateApoderadoInUnit(id, values)),
+    onSuccess: () => Promise.all([
+      queryClient.invalidateQueries({ queryKey: personasQueryKeys.all }),
+      queryClient.invalidateQueries({ queryKey: unidadesQueryKeys.all }),
+      queryClient.invalidateQueries({ queryKey: gruposQueryKeys.all }),
+      queryClient.invalidateQueries({ queryKey: dashboardQueryKeys.all }),
+    ]),
   });
 }

@@ -13,6 +13,7 @@ export type PersonCardProps = {
   fallbackAlt?: string;
   headingAs?: "h2" | "h3" | "h4";
   className?: string;
+  inactive?: boolean;
 } & (
   | { to: string; href?: never }
   | { href: string; to?: never }
@@ -40,7 +41,7 @@ function PersonAvatar({ src, alt, fallbackSrc, fallbackAlt, name }: {
 /** Presentation only: callers supply authorized images and navigation destinations. */
 export function PersonCard({
   name, role, avatarSrc, avatarAlt, avatarFallbackSrc, fallbackAlt,
-  headingAs: Heading = "h4", className, to, href,
+  headingAs: Heading = "h4", className, inactive = false, to, href,
 }: PersonCardProps) {
   const titleId = useId();
   const actionProps = {
@@ -52,6 +53,7 @@ export function PersonCard({
   return (
     <article className={[styles.card, className].filter(Boolean).join(" ")}
       aria-labelledby={titleId}>
+      {inactive ? <span className={styles.inactive} role="img" aria-label="Inactivo" title="Inactivo">🚫</span> : null}
       <div className={styles.avatar}>
         <PersonAvatar key={JSON.stringify([avatarSrc, avatarFallbackSrc])}
           src={avatarSrc} alt={avatarAlt ?? name} fallbackSrc={avatarFallbackSrc}

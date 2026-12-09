@@ -31,6 +31,11 @@ describe("PersonCard", () => {
     expect(link.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
   });
 
+  it("marks an inactive card with the compact accessible indicator", () => {
+    render(<PersonCard {...content} inactive />);
+    expect(screen.getByRole("img", { name: "Inactivo" })).toHaveTextContent("🚫");
+  });
+
   it("uses initials for missing photos and allows heading customization", () => {
     render(<PersonCard {...content} headingAs="h2" />);
     expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent(content.name);

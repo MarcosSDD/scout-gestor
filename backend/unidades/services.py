@@ -2,11 +2,12 @@
 
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import IntegrityError, transaction
+from django.utils import timezone
 
 from catalogos.models import ComposicionPermitida
 from common.locking import lock_beneficiary_lifecycle, lock_beneficiary_lifecycle_graph
 from personas.models import Adulto, Beneficiario, EstadoPersona, SexoPersona
-from unidades.models import AdultoUnidadRol, RolAdultoUnidad, Subgrupo, SubgrupoMiembro, Unidad
+from unidades.models import AdultoUnidadRol, CicloTrabajo, RolAdultoUnidad, Subgrupo, SubgrupoMiembro, Unidad
 
 
 class ResponsableRelevoConflict(ValidationError):
@@ -45,6 +46,107 @@ def create_unidad(*, user, data):
 
 
 @transaction.atomic
+def create_ciclo_trabajo(*, user, data):
+    from api.v1.access import can_manage_ciclo
+    unidad = Unidad.objects.select_for_update().get(pk=data["unidad"].pk)
+    if not can_manage_ciclo(user, unidad):
+        raise PermissionDenied("No tiene permisos para gestionar ciclos en esta unidad")
+    ciclo = CicloTrabajo(unidad=unidad, creado_por=user, **{k: v for k, v in data.items() if k != "unidad"})
+    ciclo.full_clean()
+    ciclo._history_user = user
+    ciclo.save()
+    return ciclo
+
+
+@transaction.atomic
+def update_ciclo_trabajo(*, user, ciclo, data):
+    from api.v1.access import can_manage_ciclo
+    ciclo = CicloTrabajo.objects.select_for_update().select_related("unidad").get(pk=ciclo.pk)
+    if not can_manage_ciclo(user, ciclo):
+        raise PermissionDenied("No tiene permisos para gestionar este ciclo")
+    for key, value in data.items():
+        setattr(ciclo, key, value)
+    ciclo.full_clean()
+    ciclo._history_user = user
+    ciclo.save()
+    return ciclo
+
+
+@transaction.atomic
+def close_ciclo_trabajo(*, user, ciclo_id, observaciones_salida=""):
+    from api.v1.access import can_manage_ciclo
+    ciclo = CicloTrabajo.objects.select_for_update().select_related("unidad").get(pk=ciclo_id)
+    if not can_manage_ciclo(user, ciclo):
+        raise PermissionDenied("No tiene permisos para cerrar este ciclo")
+    if not ciclo.activo:
+        raise ValidationError({"activo": "El ciclo ya está cerrado."})
+    ciclo.activo = False
+    ciclo.observaciones_salida = observaciones_salida
+    ciclo.cerrado_por = user
+    ciclo.cerrado_at = timezone.now()
+    ciclo.full_clean()
+    ciclo._history_user = user
+    ciclo.save()
+    return ciclo
+
+
+@transaction.atomic
+def deactivate_unidad(*, user, unidad_id, motivo_baja):
+    """Da de baja una unidad conservando su estructura y trazabilidad."""
+    from api.v1.access import can_edit_unidad
+
+    unidad = Unidad.objects.select_for_update().select_related("grupo", "rama").get(pk=unidad_id)
+    if not can_edit_unidad(user, unidad):
+        raise PermissionDenied("No tiene permisos para dar de baja esta unidad")
+    if unidad.estado == "INACTIVA":
+        raise ValidationError({"estado": "La unidad ya está dada de baja."})
+    list(Beneficiario.objects.select_for_update().filter(unidad_id=unidad.pk).values_list("pk", flat=True))
+    list(AdultoUnidadRol.objects.select_for_update().filter(unidad_id=unidad.pk).values_list("pk", flat=True))
+    if Beneficiario.objects.filter(unidad_id=unidad.pk).exists() or AdultoUnidadRol.objects.filter(unidad_id=unidad.pk).exists():
+        raise ValidationError({"estado": "No se puede dar de baja la unidad: existen dirigentes y/o beneficiarios vinculados. Retire explícitamente todas las vinculaciones antes de continuar."})
+    unidad.estado = "INACTIVA"
+    unidad.fecha_baja = timezone.now()
+    unidad.motivo_baja = motivo_baja
+    unidad.baja_por = user
+    return _save(unidad, user)
+
+
+@transaction.atomic
+def reactivate_unidad(*, user, unidad_id, motivo):
+    """Reactivate only the unit, retaining the prior baja in simple-history.
+
+    The unit row is the serialization point.  No old assignment, membership,
+    account, or other relation is restored by this command.
+    """
+    from api.v1.access import can_reactivate_unidad
+
+    unidad = Unidad.objects.select_for_update().select_related("grupo", "rama").get(pk=unidad_id)
+    locked_user = user.__class__.objects.select_for_update().get(pk=user.pk)
+    if unidad.estado != "INACTIVA":
+        raise ValidationError({"estado": "La unidad no está dada de baja."})
+    if not can_reactivate_unidad(locked_user, unidad):
+        raise PermissionDenied("Solo el responsable actual del grupo o el personal autorizado puede reactivar esta unidad")
+
+    # These locks make the command safe with concurrent structural writes and
+    # document that this operation does not resurrect any of these relations.
+    list(Beneficiario.objects.select_for_update().filter(unidad_id=unidad.pk).values_list("pk", flat=True))
+    list(AdultoUnidadRol.objects.select_for_update().filter(unidad_id=unidad.pk).values_list("pk", flat=True))
+    list(Subgrupo.objects.select_for_update().filter(unidad_id=unidad.pk).values_list("pk", flat=True))
+
+    unidad.estado = "ACTIVA"
+    # Baja metadata is historical, not current state.  The previous history
+    # row still contains all three values after this save.
+    unidad.fecha_baja = None
+    unidad.motivo_baja = ""
+    unidad.baja_por = None
+    unidad._history_user = locked_user
+    unidad._change_reason = motivo[:100]
+    unidad.full_clean()
+    unidad.save()
+    return unidad
+
+
+@transaction.atomic
 def update_unidad(*, user, unidad, data):
     return update_unidad_composed(user=user, unidad=unidad, data=data, branding_data={})
 
@@ -55,6 +157,8 @@ def _validate_locked_unit_update(*, unidad, data, locked_user):
     if not can_edit_unidad(locked_user, unidad):
         raise PermissionDenied("No tiene permisos para editar esta unidad")
 
+    if "estado" in data and data["estado"] != unidad.estado:
+        raise ValidationError({"estado": "Use la operación específica de baja o reactivación de unidad."})
     was_active = unidad.estado == "ACTIVA"
     for field, value in data.items():
         setattr(unidad, field, value)
@@ -250,6 +354,8 @@ def create_adulto_unidad_rol(*, user, data):
 
     unidad = Unidad.objects.select_for_update().get(pk=data["unidad"].pk)
     adulto = Adulto.objects.select_for_update().select_related("persona").get(pk=data["adulto"].pk)
+    if not adulto.activo or adulto.persona.estado != EstadoPersona.ACTIVO:
+        raise ValidationError({"adulto": "El adulto no está disponible para asignación."})
     existing_adult_assignments = list(
         AdultoUnidadRol.objects.select_for_update().filter(adulto_id=adulto.pk)
     )
@@ -287,6 +393,9 @@ def update_adulto_unidad_rol(*, user, asignacion, data):
     unidad = Unidad.objects.select_for_update().get(pk=unidad_id)
     asignaciones = list(AdultoUnidadRol.objects.select_for_update().filter(unidad=unidad))
     asignacion = next(item for item in asignaciones if item.pk == asignacion.pk)
+    adulto = Adulto.objects.select_for_update().select_related("persona").get(pk=asignacion.adulto_id)
+    if not adulto.activo or adulto.persona.estado != EstadoPersona.ACTIVO:
+        raise ValidationError({"adulto": "El adulto no está disponible para asignación."})
     if not can_manage_group_data(user, unidad.grupo_id):
         raise PermissionDenied("No tiene permisos para editar esta asignacion")
     nuevo_rol = data.get("rol", asignacion.rol)
@@ -344,6 +453,8 @@ def relevar_responsable_unidad(
         raise ResponsableRelevoConflict("El relevo requiere confirmacion explicita.")
     if locked_unit.estado != "ACTIVA":
         raise ValidationError({"unidad": "Solo se puede relevar una unidad activa."})
+    if not locked_incoming_adult.activo or locked_incoming_adult.persona.estado != EstadoPersona.ACTIVO:
+        raise ValidationError({"adulto": "El adulto entrante no está disponible para asumir la responsabilidad."})
     current.rol = RolAdultoUnidad.ASISTENTE
     current.full_clean()
     current._history_user = locked_user

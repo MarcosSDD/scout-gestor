@@ -2,6 +2,8 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import {
   createAdultoAlta,
+  deactivateAdulto,
+  reactivateAdulto,
   patchAdulto,
   patchAdultoEdicion,
   patchCertificado,
@@ -12,6 +14,9 @@ import {
   type CertificadoPatch,
 } from "../../../../api/personasApi";
 import { personaRequest } from "../../common/personaRequest";
+import { unidadesQueryKeys } from "../../../unidades/unidadesQueryKeys";
+import { gruposQueryKeys } from "../../../grupos/gruposQueryKeys";
+import { dashboardQueryKeys } from "../../../dashboard/dashboardQueryKeys";
 import {
   invalidateAdultoAlta,
   invalidateAdultoEdicion,
@@ -34,6 +39,29 @@ export function useAdultoMutation(id: number) {
     mutationFn: (values: AdultoPatch) =>
       personaRequest(() => patchAdulto(id, values)),
     onSuccess: () => invalidatePersonaScopes(queryClient, { adultoId: id }),
+  });
+}
+
+export function useAdultoDeactivationMutation(id: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (motivoBaja: string) =>
+      personaRequest(() => deactivateAdulto(id, motivoBaja)),
+    onSuccess: () => invalidatePersonaScopes(queryClient, { adultoId: id }),
+  });
+}
+
+export function useAdultoReactivationMutation(id: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (motivoReactivacion: string) =>
+      personaRequest(() => reactivateAdulto(id, motivoReactivacion)),
+    onSuccess: () => Promise.all([
+      invalidatePersonaScopes(queryClient, { adultoId: id }),
+      queryClient.invalidateQueries({ queryKey: unidadesQueryKeys.all }),
+      queryClient.invalidateQueries({ queryKey: gruposQueryKeys.all }),
+      queryClient.invalidateQueries({ queryKey: dashboardQueryKeys.all }),
+    ]),
   });
 }
 

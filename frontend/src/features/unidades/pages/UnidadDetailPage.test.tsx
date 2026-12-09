@@ -1,4 +1,5 @@
 import { fireEvent, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 
 import {
@@ -9,6 +10,8 @@ import {
   getSubgrupoMiembros,
   getSubgrupos,
   getUnidad,
+  deactivateUnidad,
+  reactivateUnidad,
 } from "../../../api/unidadesApi";
 import { renderWithQueryClient } from "../../../test/renderWithQueryClient";
 import { UnidadDetailPage } from "./UnidadDetailPage";
@@ -16,7 +19,7 @@ import { UnidadDetailPage } from "./UnidadDetailPage";
 vi.mock("../../../api/unidadesApi", () => ({
   getUnidad: vi.fn(), getSubgrupos: vi.fn(), getAdultoUnidadRoles: vi.fn(),
   getSubgrupo: vi.fn(), getSubgrupoMiembros: vi.fn(), getSubgrupoMiembro: vi.fn(),
-  getAdultoUnidadRol: vi.fn(),
+  getAdultoUnidadRol: vi.fn(), deactivateUnidad: vi.fn(), reactivateUnidad: vi.fn(),
 }));
 
 const emptyMeta = { count: 0, next: null, previous: null };
@@ -28,6 +31,15 @@ function renderUnit(hash: string) {
 }
 
 describe("UnidadDetailPage", () => {
+  beforeAll(() => {
+    HTMLDialogElement.prototype.showModal = function showModal() {
+      this.open = true;
+    };
+    HTMLDialogElement.prototype.close = function close() {
+      this.open = false;
+    };
+  });
+
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(getUnidad).mockResolvedValue({
@@ -108,6 +120,61 @@ describe("UnidadDetailPage", () => {
     expect(await screen.findByText("No hay adultos asignados.")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Equipo adulto" })).toHaveAttribute("aria-current", "location");
     expect(document.getElementById("equipo-adulto")).toHaveFocus();
+  });
+
+  it("confirms a reason before requesting the unit deactivation", async () => {
+    const user = userEvent.setup();
+    vi.mocked(getUnidad).mockResolvedValue({
+      success: true, message: "OK", data: {
+        id: 7, grupo: 1, grupo_nombre: "Grupo Mapu", rama: 2, rama_nombre: "Lobatos",
+        nombre: "Manada Amanecer", tipo_composicion: "MIXTA", estado: "ACTIVA", cupo_maximo: 30,
+      }, meta: {
+        summary: { beneficiarios_activos: 0, subgrupos: 0, adultos_asignados: 0 },
+        permissions: { can_edit: true },
+      },
+    });
+    vi.mocked(deactivateUnidad).mockResolvedValue({ success: true, message: "OK", data: {} as never });
+    renderUnit("informacion");
+
+    await user.click(await screen.findByRole("button", { name: "Desactivar unidad" }));
+    await user.click(screen.getAllByRole("button", { name: "Desactivar unidad" })[1]);
+    expect(await screen.findByText("Indica el motivo de la desactivación.")).toBeInTheDocument();
+    await user.type(screen.getByLabelText("Motivo de la desactivación"), "Cierre administrativo");
+    await user.click(screen.getAllByRole("button", { name: "Desactivar unidad" })[1]);
+    expect(deactivateUnidad).toHaveBeenCalledWith(7, "Cierre administrativo");
+  });
+
+  it("blocks the confirmation UI when the summary reports linked people", async () => {
+    const user = userEvent.setup();
+    renderUnit("informacion");
+
+    await user.click(await screen.findByRole("button", { name: "Desactivar unidad" }));
+
+    expect(await screen.findByText(/porque tiene beneficiarios o adultos asociados/)).toBeInTheDocument();
+    expect(screen.queryByLabelText("Motivo de la desactivación")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Entendido" })).toBeInTheDocument();
+  });
+
+  it("reactivates an inactive unit only after a reason is entered", async () => {
+    const user = userEvent.setup();
+    vi.mocked(getUnidad).mockResolvedValue({
+      success: true, message: "OK", data: {
+        id: 7, grupo: 1, grupo_nombre: "Grupo Mapu", rama: 2, rama_nombre: "Lobatos",
+        nombre: "Manada Amanecer", tipo_composicion: "MIXTA", estado: "INACTIVA", cupo_maximo: 30,
+      }, meta: {
+        summary: { beneficiarios_activos: 0, subgrupos: 0, adultos_asignados: 0 },
+        permissions: { can_reactivate: true },
+      },
+    });
+    vi.mocked(reactivateUnidad).mockResolvedValue({ success: true, message: "OK", data: {} as never });
+    renderUnit("informacion");
+
+    await user.click(await screen.findByRole("button", { name: "Reactivar unidad" }));
+    await user.click(screen.getAllByRole("button", { name: "Reactivar unidad" })[1]);
+    expect(await screen.findByText("Indica el motivo de la reactivación.")).toBeInTheDocument();
+    await user.type(screen.getByLabelText("Motivo de la reactivación"), "Se regularizó la operación");
+    await user.click(screen.getAllByRole("button", { name: "Reactivar unidad" })[1]);
+    expect(reactivateUnidad).toHaveBeenCalledWith(7, "Se regularizó la operación");
   });
 
   it("shows the new subgroup action when the backend grants creation", async () => {

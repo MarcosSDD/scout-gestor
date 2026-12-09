@@ -21,11 +21,30 @@ from personas.models import (
     Persona,
     RolAdulto,
     SexoPersona,
+    RegistroProgresionScout,
 )
-from unidades.models import AdultoUnidadRol, RolAdultoUnidad, Subgrupo, SubgrupoMiembro, Unidad
-from unidades.models import EstadoUnidad
+from unidades.models import AdultoUnidadRol, CicloTrabajo, EstadoUnidad, RolAdultoUnidad, Subgrupo, SubgrupoMiembro, Unidad
 
 logger = logging.getLogger(__name__)
+
+
+@transaction.atomic
+def create_registro_progresion(*, user, data: dict):
+    beneficiario = Beneficiario.objects.select_for_update().select_related("persona", "unidad").get(
+        pk=data["beneficiario"].pk
+    )
+    unidad = Unidad.objects.select_for_update().get(pk=beneficiario.unidad_id)
+    active_cycle = CicloTrabajo.objects.select_for_update().filter(unidad=unidad, activo=True).first()
+    confirmed = data.pop("confirmar_sin_ciclo", False)
+    if active_cycle is None and not confirmed:
+        raise ValidationError({"confirmar_sin_ciclo": "No existe un ciclo activo para la unidad; confirme explícitamente registrar sin ciclo."})
+    areas = data.pop("areas")
+    instance = RegistroProgresionScout(**data, ciclo=active_cycle)
+    instance.full_clean()
+    instance._history_user = user
+    instance.save()
+    instance.areas.set(areas)
+    return instance
 
 
 class DuplicatePersonaRutError(Exception):
@@ -304,14 +323,14 @@ def get_apoderado_edicion(*, user, apoderado_id):
     from api.v1.access import (
         can_edit_apoderado_persona_contact,
         can_edit_apoderado_persona_identity,
-        get_editable_apoderado_relations,
+        get_shared_editable_apoderado_relations,
         is_full_access,
     )
 
     guardian = Apoderado.objects.select_related("persona").filter(pk=apoderado_id).first()
     if guardian is None:
         return None
-    visible = get_editable_apoderado_relations(user, guardian)
+    visible = get_shared_editable_apoderado_relations(user, guardian)
     actor_persona = getattr(user, "persona", None) if user and user.is_authenticated else None
     own = bool(actor_persona and actor_persona.pk == guardian.persona_id)
     if not (is_full_access(user) or own or visible):
@@ -334,26 +353,20 @@ def edit_apoderado_compuesto(*, user, apoderado_id, data: dict):
     from api.v1.access import (
         can_edit_apoderado_persona_contact,
         can_edit_apoderado_persona_identity,
-        can_edit_persona_identity,
-        can_manage_apoderado_relation,
+        get_shared_editable_apoderado_relations,
         is_full_access,
     )
     from organizacion.models import ConsejoGrupo
-    from unidades.models import AdultoUnidadRol, RolAdultoUnidad
+    from unidades.models import AdultoUnidadRol
 
     locked_user = user.__class__.objects.select_for_update().get(pk=user.pk)
     actor_persona = Persona.objects.select_for_update().filter(usuario_id=locked_user.pk).first()
     actor_adulto = Adulto.objects.select_for_update().filter(persona_id=getattr(actor_persona, "pk", None)).first()
-    responsible_group_ids = set()
-    editable_unit_ids = set()
     if actor_adulto:
-        councils = list(ConsejoGrupo.objects.select_for_update().filter(responsable_grupo_id=actor_adulto.pk))
-        assignments = list(AdultoUnidadRol.objects.select_for_update().filter(adulto_id=actor_adulto.pk))
-        responsible_group_ids = {row.grupo_id for row in councils}
-        editable_unit_ids = {
-            row.unidad_id for row in assignments
-            if row.rol in {RolAdultoUnidad.RESPONSABLE, RolAdultoUnidad.ASISTENTE}
-        }
+        # Lock the source of the actor's group/unit authority before the
+        # permission helper recalculates it below.
+        list(ConsejoGrupo.objects.select_for_update().filter(responsable_grupo_id=actor_adulto.pk))
+        list(AdultoUnidadRol.objects.select_for_update().filter(adulto_id=actor_adulto.pk))
 
     guardian = Apoderado.objects.select_for_update().filter(pk=apoderado_id).first()
     if guardian is None:
@@ -430,15 +443,7 @@ def edit_apoderado_compuesto(*, user, apoderado_id, data: dict):
     if not actor_currently_authorized and not is_full_access(locked_user):
         raise PermissionDenied("No tiene permisos para editar este apoderado")
     # Avoid using the request user's cached reverse relation after the locks.
-    visible = [
-        row for row in all_relations
-        if can_manage_apoderado_relation(
-            locked_user,
-            row,
-            responsible_group_ids=responsible_group_ids,
-            editable_unit_ids=editable_unit_ids,
-        )
-    ]
+    visible = get_shared_editable_apoderado_relations(locked_user, guardian)
     relation_data = data.get("relaciones", [])
     relation_by_id = {row.pk: row for row in all_relations}
     requested_ids = {item["id"] for item in relation_data}
@@ -451,10 +456,7 @@ def edit_apoderado_compuesto(*, user, apoderado_id, data: dict):
         raise ValidationError({"portada": "Los apoderados no pueden personalizar su portada"})
     identity_fields = {"rut", "nombres", "apellidos", "fecha_nacimiento", "sexo"}
     contact_fields = {"direccion", "telefono", "email", "foto"}
-    # Unit operators receive the composed identity exception, but RUT remains
-    # governed by the generic legal-identity policy and cannot be changed by a
-    # unit RESPONSABLE/ASISTENTE.
-    if "rut" in persona_data and not can_edit_persona_identity(locked_user, guardian_person):
+    if "rut" in persona_data and not can_edit_apoderado_persona_identity(locked_user, guardian):
         raise PermissionDenied("No tiene permisos para editar el RUT de este apoderado")
     if persona_data.keys() & identity_fields and not can_edit_apoderado_persona_identity(locked_user, guardian):
         raise PermissionDenied("No tiene permisos para editar la identidad de este apoderado")
@@ -1568,6 +1570,134 @@ def deactivate_apoderado_beneficiario(*, user, relation_id: int, motivo_baja: st
 
 
 @transaction.atomic
+def deactivate_adulto(*, user, adulto_id: int, motivo_baja: str) -> Adulto:
+    """Retire only the adult operational profile, retaining its assignment.
+
+    The unit role is historical/structural data and is intentionally left in
+    place.  It no longer grants authority because access helpers require an
+    active Adulto.  Responsibility hand-offs are explicit commands, never an
+    implicit side effect of retirement.
+    """
+    from api.v1.access import can_deactivate_adulto
+    from organizacion.models import ConsejoGrupo, GrupoScout
+
+    reason = (motivo_baja or "").strip()
+    if not reason:
+        raise ValidationError({"motivo_baja": "El motivo de baja no puede estar vacío"})
+
+    locked_user = user.__class__.objects.select_for_update().get(pk=user.pk)
+    target = Adulto.objects.select_for_update().get(pk=adulto_id)
+    Persona.objects.select_for_update().get(pk=target.persona_id)
+    assignments = list(
+        AdultoUnidadRol.objects.select_for_update().filter(adulto_id=target.pk)
+        .select_related("unidad").order_by("pk")
+    )
+    unit_ids = sorted({assignment.unidad_id for assignment in assignments})
+    units = {
+        unit.pk: unit for unit in Unidad.objects.select_for_update().filter(pk__in=unit_ids).order_by("pk")
+    }
+    group_ids = sorted({unit.grupo_id for unit in units.values()})
+    groups = {
+        group.pk: group for group in GrupoScout.objects.select_for_update().filter(pk__in=group_ids).order_by("pk")
+    }
+    councils = list(
+        ConsejoGrupo.objects.select_for_update().filter(responsable_grupo_id=target.pk).order_by("pk")
+    )
+
+    actor_persona = Persona.objects.select_for_update().filter(usuario_id=locked_user.pk).first()
+    actor_adulto = Adulto.objects.select_for_update().filter(persona_id=getattr(actor_persona, "pk", None)).first()
+    if actor_adulto:
+        list(AdultoUnidadRol.objects.select_for_update().filter(adulto_id=actor_adulto.pk).order_by("pk"))
+        list(ConsejoGrupo.objects.select_for_update().filter(responsable_grupo_id=actor_adulto.pk).order_by("pk"))
+
+    if not target.activo:
+        raise ValidationError({"adulto": "El adulto ya se encuentra inactivo"})
+    if not can_deactivate_adulto(locked_user, target):
+        raise PermissionDenied("No tiene permisos para dar de baja este adulto")
+    responsible_units = [assignment.unidad.nombre for assignment in assignments if assignment.rol == RolAdultoUnidad.RESPONSABLE]
+    if responsible_units:
+        raise ValidationError({
+            "adulto": "Debe realizar el relevo de responsable antes de dar de baja al adulto",
+        })
+    if councils:
+        raise ValidationError({
+            "adulto": "Debe resolver el cargo de responsable de grupo antes de dar de baja al adulto",
+        })
+
+    target.activo = False
+    target.fecha_baja = timezone.now()
+    target.motivo_baja = reason
+    target.baja_por = locked_user
+    target.full_clean()
+    target._history_user = locked_user
+    target.save()
+    for group in groups.values():
+        group._history_user = locked_user
+        group.recalcular_minimo_miembros()
+    return target
+
+
+@transaction.atomic
+def reactivate_adulto(*, user, adulto_id: int, motivo_reactivacion: str) -> Adulto:
+    """Reactivate only an adult lifecycle, retaining its unit assignment and role."""
+    from api.v1.access import can_reactivate_adulto
+    from organizacion.models import ConsejoGrupo, GrupoScout
+
+    reason = (motivo_reactivacion or "").strip()
+    if not reason:
+        raise ValidationError({"motivo_reactivacion": "El motivo de reactivación no puede estar vacío"})
+
+    locked_user = user.__class__.objects.select_for_update().get(pk=user.pk)
+    target = Adulto.objects.select_for_update().get(pk=adulto_id)
+    target.persona = Persona.objects.select_for_update().get(pk=target.persona_id)
+    assignments = list(
+        AdultoUnidadRol.objects.select_for_update().filter(adulto_id=target.pk)
+        .select_related("unidad").order_by("pk")
+    )
+    unit_ids = sorted({assignment.unidad_id for assignment in assignments})
+    units = {
+        unit.pk: unit for unit in Unidad.objects.select_for_update().filter(pk__in=unit_ids).order_by("pk")
+    }
+    group_ids = sorted({unit.grupo_id for unit in units.values()})
+    groups = {
+        group.pk: group for group in GrupoScout.objects.select_for_update().filter(pk__in=group_ids).order_by("pk")
+    }
+    actor_persona = Persona.objects.select_for_update().filter(usuario_id=locked_user.pk).first()
+    actor_adulto = Adulto.objects.select_for_update().filter(persona_id=getattr(actor_persona, "pk", None)).first()
+    if actor_adulto:
+        list(AdultoUnidadRol.objects.select_for_update().filter(adulto_id=actor_adulto.pk).order_by("pk"))
+        list(ConsejoGrupo.objects.select_for_update().filter(responsable_grupo_id=actor_adulto.pk).order_by("pk"))
+
+    if target.activo:
+        raise ValidationError({"adulto": "El adulto ya se encuentra activo"})
+    if not assignments:
+        raise ValidationError({"adulto": "El adulto no tiene una asignación recuperable"})
+    if any(unit.estado != EstadoUnidad.ACTIVA for unit in units.values()):
+        raise ValidationError({"unidad": "La unidad asignada debe estar activa para reactivar al adulto"})
+    if not target.certificado_vigente:
+        raise ValidationError({"certificado_inhabilidades": "El adulto requiere un certificado vigente para reactivarse"})
+    if not can_reactivate_adulto(locked_user, target):
+        raise PermissionDenied("No tiene permisos para reactivar este adulto")
+
+    # ``full_clean`` restores the standard adult invariants, including a valid
+    # certificate when present, before operational authority is recovered.
+    target.activo = True
+    target.fecha_baja = None
+    target.motivo_baja = ""
+    target.baja_por = None
+    target.fecha_reactivacion = timezone.now()
+    target.motivo_reactivacion = reason
+    target.reactivado_por = locked_user
+    target.full_clean()
+    target._history_user = locked_user
+    target.save()
+    for group in groups.values():
+        group._history_user = locked_user
+        group.recalcular_minimo_miembros()
+    return target
+
+
+@transaction.atomic
 def deactivate_beneficiario(*, user, beneficiario_id: int, motivo_baja: str) -> Beneficiario:
     """Deactivate a beneficiary and its guardian consequences as one command."""
     from api.v1.access import can_deactivate_beneficiario
@@ -1705,6 +1835,7 @@ def deactivate_beneficiario(*, user, beneficiario_id: int, motivo_baja: str) -> 
             relation.fecha_baja = now
             relation.motivo_baja = reason
             relation.baja_por = locked_user
+            relation.baja_beneficiario = beneficiary
             relation.full_clean()
             relation._history_user = locked_user
             relation.save()
@@ -1721,6 +1852,7 @@ def deactivate_beneficiario(*, user, beneficiario_id: int, motivo_baja: str) -> 
             guardian.fecha_baja = now
             guardian.motivo_baja = reason
             guardian.baja_por = locked_user
+            guardian.baja_beneficiario = beneficiary
             guardian.full_clean()
             guardian._history_user = locked_user
             guardian.save()
@@ -1738,4 +1870,232 @@ def deactivate_beneficiario(*, user, beneficiario_id: int, motivo_baja: str) -> 
 
     if beneficiary.unidad_id:
         GrupoScout.objects.get(pk=beneficiary.unidad.grupo_id).recalcular_minimo_miembros()
+    return Beneficiario.objects.select_related("persona", "rama_actual", "unidad").get(pk=beneficiary.pk)
+
+
+@transaction.atomic
+def deactivate_apoderado_in_unit(*, user, apoderado_id: int, unidad_id: int, motivo_baja: str):
+    """Retire a guardian from every active beneficiary relationship in one unit.
+
+    This is intentionally not the generic relation-unlink command: a target
+    beneficiary without another guardian is retired with the same audited
+    lifecycle operation used by the beneficiary command.  Relations in other
+    units are never changed.
+    """
+    from api.v1.access import can_deactivate_apoderado_in_unit
+    from organizacion.models import ConsejoGrupo
+
+    reason = (motivo_baja or "").strip()
+    if not reason:
+        raise ValidationError({"motivo_baja": "El motivo de baja no puede estar vacío"})
+    locked_user = user.__class__.objects.select_for_update().get(pk=user.pk)
+    lock_beneficiary_lifecycle_graph()
+    guardian = Apoderado.objects.select_for_update(of=("self",)).get(pk=apoderado_id)
+    guardian.persona = Persona.objects.select_for_update().get(pk=guardian.persona_id)
+    unit = Unidad.objects.select_for_update().get(pk=unidad_id)
+    target_ids = sorted(set(
+        ApoderadoBeneficiario.objects.filter(
+            apoderado_id=guardian.pk,
+            activo=True,
+            beneficiario__unidad_id=unit.pk,
+            beneficiario__activo=True,
+            beneficiario__persona__estado=EstadoPersona.ACTIVO,
+        ).values_list("beneficiario_id", flat=True)
+    ))
+    for beneficiary_id in target_ids:
+        lock_beneficiary_lifecycle(beneficiary_id)
+    targets = {
+        item.pk: item
+        for item in Beneficiario.objects.select_for_update(of=("self",)).filter(pk__in=target_ids)
+    }
+    target_personas = {
+        item.pk: item
+        for item in Persona.objects.select_for_update().filter(
+            pk__in=[target.persona_id for target in targets.values()]
+        )
+    }
+    relations = list(
+        ApoderadoBeneficiario.objects.select_for_update().filter(
+            Q(apoderado_id=guardian.pk) | Q(beneficiario_id__in=target_ids)
+        ).order_by("pk")
+    )
+    actor_persona = Persona.objects.select_for_update().filter(usuario_id=locked_user.pk).first()
+    actor_adulto = Adulto.objects.select_for_update().filter(persona_id=getattr(actor_persona, "pk", None)).first()
+    if actor_adulto:
+        list(AdultoUnidadRol.objects.select_for_update().filter(adulto_id=actor_adulto.pk))
+        list(ConsejoGrupo.objects.select_for_update().filter(responsable_grupo_id=actor_adulto.pk))
+    if not can_deactivate_apoderado_in_unit(locked_user, guardian, unit):
+        raise PermissionDenied("No tiene permisos para dar de baja este apoderado en la unidad")
+    if not target_ids:
+        raise ValidationError({"unidad_id": "El apoderado no tiene vínculos activos en esta unidad"})
+
+    deactivated_beneficiary_ids = []
+    for beneficiary_id in target_ids:
+        beneficiary = targets[beneficiary_id]
+        beneficiary.persona = target_personas[beneficiary.persona_id]
+        active_other_relations = [
+            relation for relation in relations
+            if relation.beneficiario_id == beneficiary_id
+            and relation.apoderado_id != guardian.pk
+            and relation.activo
+        ]
+        if not active_other_relations:
+            # This command holds the same advisory lifecycle locks as the
+            # beneficiary service; nested atomic execution retains all locks.
+            deactivate_beneficiario(
+                user=locked_user,
+                beneficiario_id=beneficiary_id,
+                motivo_baja=reason,
+            )
+            deactivated_beneficiary_ids.append(beneficiary_id)
+            continue
+        relation = next(
+            relation for relation in relations
+            if relation.beneficiario_id == beneficiary_id
+            and relation.apoderado_id == guardian.pk
+            and relation.activo
+        )
+        relation.activo = False
+        relation.fecha_baja = timezone.now()
+        relation.motivo_baja = reason
+        relation.baja_por = locked_user
+        relation.baja_beneficiario = None
+        relation.full_clean()
+        relation._history_user = locked_user
+        relation.save()
+
+    # A profile becomes globally inactive only after its last active guardian
+    # relation disappeared.  Clear provenance so a later beneficiary
+    # reactivation cannot undo this explicit guardian action.
+    if not ApoderadoBeneficiario.objects.filter(
+        apoderado_id=guardian.pk,
+        activo=True,
+        beneficiario__activo=True,
+        beneficiario__persona__estado=EstadoPersona.ACTIVO,
+    ).exists():
+        guardian.activo = False
+        guardian.fecha_baja = timezone.now()
+        guardian.motivo_baja = reason
+        guardian.baja_por = locked_user
+        guardian.baja_beneficiario = None
+        guardian.full_clean()
+        guardian._history_user = locked_user
+        guardian.save()
+    return guardian, target_ids, deactivated_beneficiary_ids
+
+
+@transaction.atomic
+def reactivate_beneficiario(*, user, beneficiario_id: int) -> Beneficiario:
+    """Restore one beneficiary and only guardian links suspended by its baja.
+
+    Membership and youth leadership are deliberately historical and are never
+    recreated here.  The provenance FK is the authority for restoring links;
+    matching a reason, actor, or timestamp would risk reviving an unrelated
+    unlink operation.
+    """
+    from api.v1.access import can_reactivate_beneficiario
+    from organizacion.models import GrupoScout
+
+    locked_user = user.__class__.objects.select_for_update().get(pk=user.pk)
+    lock_beneficiary_lifecycle_graph()
+    target = Beneficiario.objects.get(pk=beneficiario_id)
+    lock_beneficiary_lifecycle(target.pk)
+    relation_rows = list(
+        ApoderadoBeneficiario.objects.filter(beneficiario_id=target.pk).values("apoderado_id")
+    )
+    guardian_ids = sorted({row["apoderado_id"] for row in relation_rows})
+    graph_beneficiary_ids = set(
+        ApoderadoBeneficiario.objects.filter(apoderado_id__in=guardian_ids)
+        .values_list("beneficiario_id", flat=True)
+    ) | {target.pk}
+    for graph_id in sorted(graph_beneficiary_ids):
+        lock_beneficiary_lifecycle(graph_id)
+
+    guardians = {
+        item.pk: item
+        for item in Apoderado.objects.select_for_update(of=("self",)).filter(pk__in=guardian_ids).order_by("pk")
+    }
+    guardian_personas = {
+        item.pk: item
+        for item in Persona.objects.select_for_update().filter(
+            pk__in=[guardian.persona_id for guardian in guardians.values()]
+        ).order_by("pk")
+    }
+    relations = list(
+        ApoderadoBeneficiario.objects.select_for_update().filter(
+            beneficiario_id=target.pk
+        ).order_by("pk")
+    )
+    # ``unidad`` and ``rama_actual`` are nullable FKs.  PostgreSQL rejects a
+    # ``FOR UPDATE`` over the nullable side of the OUTER JOIN generated by
+    # select_related(), so lock the beneficiary row only and lock/load each
+    # related row explicitly below.
+    beneficiary = Beneficiario.objects.select_for_update(of=("self",)).get(pk=beneficiario_id)
+    beneficiary.persona = Persona.objects.select_for_update().get(pk=beneficiary.persona_id)
+    if beneficiary.unidad_id:
+        beneficiary.unidad = Unidad.objects.select_for_update().get(pk=beneficiary.unidad_id)
+
+    actor_persona = Persona.objects.select_for_update().filter(usuario_id=locked_user.pk).first()
+    actor_adulto = Adulto.objects.select_for_update().filter(persona_id=getattr(actor_persona, "pk", None)).first()
+    if actor_adulto:
+        from organizacion.models import ConsejoGrupo
+        list(AdultoUnidadRol.objects.select_for_update().filter(adulto_id=actor_adulto.pk))
+        list(ConsejoGrupo.objects.select_for_update().filter(responsable_grupo_id=actor_adulto.pk))
+    if not can_reactivate_beneficiario(locked_user, beneficiary):
+        raise PermissionDenied("No tiene permisos para reactivar este beneficiario")
+    if beneficiary.activo:
+        raise ValidationError("El beneficiario ya está activo")
+
+    # Model validation rechecks capacity and composition while the unit is
+    # locked.  A reactivated beneficiary must recover an explicitly suspended
+    # valid guardian link in the same transaction.
+    restorable_relations = [
+        relation for relation in relations
+        if not relation.activo and relation.baja_beneficiario_id == beneficiary.pk
+    ]
+    if not restorable_relations:
+        raise ValidationError({"apoderado": "El beneficiario no tiene apoderados recuperables"})
+    beneficiary.activo = True
+    beneficiary.fecha_baja = None
+    beneficiary.motivo_baja = ""
+    beneficiary.baja_por = None
+    beneficiary.full_clean()
+    beneficiary._history_user = locked_user
+    beneficiary.save()
+
+    for relation in restorable_relations:
+        guardian = guardians[relation.apoderado_id]
+        guardian.persona = guardian_personas[guardian.persona_id]
+        if guardian.persona.estado != EstadoPersona.ACTIVO:
+            raise ValidationError({"apoderado": "Uno o más apoderados no están disponibles"})
+        relation.activo = True
+        relation.fecha_baja = None
+        relation.motivo_baja = ""
+        relation.baja_por = None
+        relation.baja_beneficiario = None
+        relation.full_clean()
+        relation._history_user = locked_user
+        relation.save()
+
+    for guardian in guardians.values():
+        # Only a profile disabled by a beneficiary-lifecycle cascade may be
+        # restored here.  An independent/global guardian baja remains intact.
+        if not guardian.activo and guardian.baja_beneficiario_id:
+            has_active_relation = ApoderadoBeneficiario.objects.filter(
+                apoderado_id=guardian.pk,
+                activo=True,
+                beneficiario__activo=True,
+                beneficiario__persona__estado=EstadoPersona.ACTIVO,
+            ).exists()
+            if has_active_relation:
+                guardian.activo = True
+                guardian.fecha_baja = None
+                guardian.motivo_baja = ""
+                guardian.baja_por = None
+                guardian.baja_beneficiario = None
+                guardian.full_clean()
+                guardian._history_user = locked_user
+                guardian.save()
+
+    GrupoScout.objects.select_for_update().get(pk=beneficiary.unidad.grupo_id).recalcular_minimo_miembros()
     return Beneficiario.objects.select_related("persona", "rama_actual", "unidad").get(pk=beneficiary.pk)

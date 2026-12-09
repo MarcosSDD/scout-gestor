@@ -1,7 +1,9 @@
 import { useState, type ReactNode } from "react";
 import {
   FiAlertCircle,
+  FiArchive,
   FiCheckCircle,
+  FiClock,
   FiEdit2,
   FiFlag,
   FiGitBranch,
@@ -28,6 +30,9 @@ import {
   type ProfileHeaderNavigationItem,
 } from "../../../shared/ui/ProfileHeaderCard";
 import { BackLink } from "../../../shared/ui/BackLink";
+import { ConfirmationDialog } from "../../../shared/ui/ConfirmationDialog";
+import { toApiError } from "../../../api/errors";
+import { toast } from "react-toastify";
 import { branchAppearances, getBranchAppearance } from "../branchAppearance";
 import {
   formatComposicion,
@@ -39,16 +44,22 @@ import {
 import { useUnidadDetailQuery } from "../hooks/useUnidadesQuery";
 import { useAuthorizedUnidadImage } from "../hooks/useAuthorizedUnidadImage";
 import {
+  useUnidadBajaCommand,
+  useCicloCierreCommand,
+  useUnidadReactivacionCommand,
+} from "../hooks/useStructuralMutations";
+import {
   useAdultoRolQuery,
   useAdultoRolesQuery,
   useMiembroQuery,
   useMiembrosQuery,
   useSubgrupoQuery,
   useSubgruposQuery,
+  useCiclosQuery,
 } from "../hooks/useStructuralQueries";
 import styles from "./UnidadDetailPage.module.css";
 
-const sectionIds = ["informacion", "subgrupos", "equipo-adulto"] as const;
+const sectionIds = ["informacion", "subgrupos", "ciclos", "equipo-adulto"] as const;
 
 export function UnidadDetailPage() {
   const id = Number(useParams().unidadId);
@@ -70,6 +81,14 @@ export function UnidadDetailPage() {
     available: data?.portada_disponible,
     version: data?.updated_at,
   });
+  const baja = useUnidadBajaCommand();
+  const reactivacion = useUnidadReactivacionCommand();
+  const [bajaOpen, setBajaOpen] = useState(false);
+  const [motivoBaja, setMotivoBaja] = useState("");
+  const [bajaError, setBajaError] = useState<string | null>(null);
+  const [reactivacionOpen, setReactivacionOpen] = useState(false);
+  const [motivoReactivacion, setMotivoReactivacion] = useState("");
+  const [reactivacionError, setReactivacionError] = useState<string | null>(null);
 
   if (query.isLoading || query.error || !data) {
     return <DetailView title="Unidad" eyebrow="Ficha de unidad" backTo="/app/unidades"
@@ -78,6 +97,10 @@ export function UnidadDetailPage() {
   }
   const appearance = getBranchAppearance(data.rama_nombre);
   const estadoTone = getEstadoTone(data.estado);
+  const hasLinkedPeople = Boolean(
+    (summary?.beneficiarios_activos ?? 0) > 0 ||
+    (summary?.adultos_asignados ?? 0) > 0,
+  );
   const statusClass =
     estadoTone === "inactiva"
       ? styles.statusInactiva
@@ -85,13 +108,32 @@ export function UnidadDetailPage() {
         ? styles.statusNeutral
         : styles.statusActiva;
   const actions: ProfileHeaderAction[] = [
-    ...(permissions?.can_edit === true || permissions?.can_manage_branding === true ? [{ label: permissions?.can_edit ? "Editar unidad" : "Editar imágenes", to: `/app/unidades/${data.id}/editar`, icon: <FiEdit2 /> }] : []),
     ...(permissions?.can_create_subgroup === true ? [{ label: "Nuevo subgrupo", to: `/app/unidades/${data.id}/subgrupos/nuevo`, icon: <FiPlus />, variant: "secondary" as const }] : []),
     ...(permissions?.can_manage_adult_assignments === true ? [{ label: "Asignar adulto", to: `/app/unidades/${data.id}/adultos/nuevo`, icon: <FiUserPlus />, variant: "secondary" as const }] : []),
+    ...(permissions?.can_edit === true || permissions?.can_manage_branding === true ? [{ label: permissions?.can_edit ? "Editar unidad" : "Editar imágenes", to: `/app/unidades/${data.id}/editar`, icon: <FiEdit2 /> }] : []),
+    ...(data.estado === "ACTIVA" && permissions?.can_edit === true ? [{
+       label: "Desactivar unidad",
+      icon: <FiArchive />,
+      variant: "danger" as const,
+      onClick: () => {
+        setBajaError(null);
+        setBajaOpen(true);
+      },
+    }] : []),
+    ...(data.estado === "INACTIVA" && permissions?.can_reactivate === true ? [{
+       label: "Reactivar unidad",
+      icon: <FiRepeat />,
+      variant: "primary" as const,
+      onClick: () => {
+        setReactivacionError(null);
+        setReactivacionOpen(true);
+      },
+    }] : []),
   ];
   const navigation: ProfileHeaderNavigationItem[] = [
     { id: "informacion", label: "Información", ...section.link("informacion") },
     { id: "subgrupos", label: "Subgrupos", ...section.link("subgrupos") },
+    ...(permissions?.can_manage_ciclos ? [{ id: "ciclos", label: "Ciclos", ...section.link("ciclos") }] : []),
     { id: "equipo-adulto", label: "Equipo adulto", ...section.link("equipo-adulto") },
   ];
   return (
@@ -118,6 +160,20 @@ export function UnidadDetailPage() {
               </dt>
               <dd className={styles.infoValue}>{data.grupo_nombre}</dd>
             </div>
+            {data.estado === "INACTIVA" ? <>
+              <div className={styles.infoRow}>
+                <dt className={styles.infoLabel}>Motivo de baja</dt>
+                <dd className={styles.infoValue}>{data.motivo_baja || "No registrado"}</dd>
+              </div>
+              <div className={styles.infoRow}>
+                <dt className={styles.infoLabel}>Desactivada por</dt>
+                <dd className={styles.infoValue}>{data.baja_por_nombre || "No registrado"}</dd>
+              </div>
+              <div className={styles.infoRow}>
+                <dt className={styles.infoLabel}>Fecha de baja</dt>
+                <dd className={styles.infoValue}>{formatBajaDate(data.fecha_baja)}</dd>
+              </div>
+            </> : null}
             <div className={styles.infoRow}>
               <dt className={styles.infoLabel}>
                 <span className={styles.infoIcon} aria-hidden="true"><FiGitBranch /></span>
@@ -154,12 +210,84 @@ export function UnidadDetailPage() {
           </dl>
         </section> : null}
         {currentSection === "subgrupos" ? <SubgroupsSection unidadId={data.id} canManageMemberships={Boolean(permissions?.can_manage_memberships)} /> : null}
+        {currentSection === "ciclos" && permissions?.can_manage_ciclos ? <CyclesSection unidadId={data.id} /> : null}
         {currentSection === "equipo-adulto" ? <AdultTeamSection unidadId={data.id} /> : null}
 
         <BackLink to="/app/unidades" label="Volver a unidades" />
       </section>
+      <ConfirmationDialog
+        open={bajaOpen}
+        title={hasLinkedPeople ? "No se puede desactivar la unidad" : "Desactivar unidad"}
+        confirmLabel={hasLinkedPeople ? "Entendido" : "Desactivar unidad"}
+        pendingLabel="Desactivando…"
+        isPending={baja.isPending}
+        onCancel={() => !baja.isPending && setBajaOpen(false)}
+        onConfirm={() => {
+          if (hasLinkedPeople) {
+            setBajaOpen(false);
+            return;
+          }
+          const motivo = motivoBaja.trim();
+          if (!motivo) {
+            setBajaError("Indica el motivo de la desactivación.");
+            return;
+          }
+          void baja.mutateAsync({ id: data.id, motivoBaja: motivo }).then(() => {
+            toast.success("Unidad desactivada.");
+            setBajaOpen(false);
+            setMotivoBaja("");
+            setBajaError(null);
+          }).catch((error: unknown) => setBajaError(toApiError(error).error.message));
+        }}
+      >
+        {hasLinkedPeople ? (
+          <p role="alert">No se puede desactivar la unidad porque tiene beneficiarios o adultos asociados. Primero debes resolver sus vínculos.</p>
+        ) : <>
+          <p>Esta acción conserva el historial de la unidad.</p>
+          <label className="form-field">
+            <span>Motivo de la desactivación</span>
+            <textarea value={motivoBaja} maxLength={255} required disabled={baja.isPending}
+              onChange={(event) => { setMotivoBaja(event.target.value); setBajaError(null); }} />
+          </label>
+          {bajaError ? <p role="alert">{bajaError}</p> : null}
+        </>}
+      </ConfirmationDialog>
+      <ConfirmationDialog
+        open={reactivacionOpen}
+        title="Reactivar unidad"
+        confirmLabel="Reactivar unidad"
+        pendingLabel="Reactivando…"
+        isPending={reactivacion.isPending}
+        onCancel={() => !reactivacion.isPending && setReactivacionOpen(false)}
+        onConfirm={() => {
+          const motivo = motivoReactivacion.trim();
+          if (!motivo) {
+            setReactivacionError("Indica el motivo de la reactivación.");
+            return;
+          }
+          void reactivacion.mutateAsync({ id: data.id, motivo }).then(() => {
+            toast.success("Unidad reactivada.");
+            setReactivacionOpen(false);
+            setMotivoReactivacion("");
+            setReactivacionError(null);
+          }).catch((error: unknown) => setReactivacionError(toApiError(error).error.message));
+        }}
+      >
+        <p>La reactivación no recupera beneficiarios, cargos, membresías ni permisos anteriores.</p>
+        <label className="form-field">
+          <span>Motivo de la reactivación</span>
+          <textarea value={motivoReactivacion} maxLength={255} required disabled={reactivacion.isPending}
+            onChange={(event) => { setMotivoReactivacion(event.target.value); setReactivacionError(null); }} />
+        </label>
+        {reactivacionError ? <p role="alert">{reactivacionError}</p> : null}
+      </ConfirmationDialog>
     </>
   );
+}
+
+function formatBajaDate(value?: string | null) {
+  if (!value) return "No registrada";
+  return new Intl.DateTimeFormat("es-CL", { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
 }
 
 function SectionHeader({
@@ -252,6 +380,61 @@ function SubgroupsSection({
     </section>
   );
 }
+
+function CyclesSection({ unidadId }: { unidadId: number }) {
+  const active = useCiclosQuery({ unidad_id: unidadId, activo: true });
+  const inactive = useCiclosQuery({ unidad_id: unidadId, activo: false });
+  const close = useCicloCierreCommand();
+  const [showOld, setShowOld] = useState(false);
+  const [closing, setClosing] = useState<number | null>(null);
+  const [observaciones, setObservaciones] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const current = active.data?.data[0];
+  const old = inactive.data?.data ?? [];
+  const closeCurrent = () => {
+    const text = observaciones.trim();
+    if (!closing || !text) { setError("Indica la observación de salida."); return; }
+    void close.mutateAsync({ id: closing, observacionesSalida: text }).then(() => {
+      toast.success("Ciclo cerrado."); setClosing(null); setObservaciones(""); setError(null);
+    }).catch((reason: unknown) => setError(toApiError(reason).error.message));
+  };
+  return <>
+    <section id="ciclos" className={`home-card ${styles.section}`} tabIndex={-1} aria-labelledby="unit-cycles-title">
+      <header className={styles.sectionHeader}>
+        <span className={styles.sectionHeaderIcon} aria-hidden="true"><FiClock /></span><h2 id="unit-cycles-title">Ciclos</h2>
+        <div className={styles.operationActions}>
+          <button type="button" className={`${styles.rowAction} ${styles.rowActionTertiary}`} onClick={() => setShowOld((value) => !value)}>{showOld ? "Ocultar antiguos" : "Mostrar antiguos"}</button>
+          {!current ? <Link className={`${styles.rowAction} ${styles.circleAdd}`} to={`/app/unidades/${unidadId}/ciclos/nuevo`} aria-label="Crear ciclo"><FiPlus /></Link> : null}
+        </div>
+      </header>
+      {active.isLoading ? <SectionLoading>Cargando ciclos…</SectionLoading> : null}
+      {active.isError ? <SectionError onRetry={() => void active.refetch()}>No fue posible cargar los ciclos.</SectionError> : null}
+      {!active.isLoading && !active.isError && !current ? <SectionEmpty>No hay un ciclo activo.</SectionEmpty> : null}
+      {current ? <CycleCard ciclo={current} unidadId={unidadId} onClose={() => { setClosing(current.id); setError(null); }} /> : null}
+      {showOld ? <div className={styles.oldCycles}>
+        <h3>Ciclos antiguos</h3>
+        {inactive.isLoading ? <SectionLoading>Cargando ciclos antiguos…</SectionLoading> : null}
+        {!inactive.isLoading && !old.length ? <SectionEmpty>No hay ciclos antiguos.</SectionEmpty> : null}
+        <ul className={styles.operationList}>{old.map((ciclo) => <li key={ciclo.id}><CycleCard ciclo={ciclo} unidadId={unidadId} /></li>)}</ul>
+      </div> : null}
+    </section>
+    <ConfirmationDialog open={closing !== null} title="Desactivar ciclo" confirmLabel="Cerrar ciclo" pendingLabel="Cerrando…" isPending={close.isPending}
+      onCancel={() => !close.isPending && setClosing(null)} onConfirm={closeCurrent}>
+      <p>El ciclo quedará en el historial y no podrá reabrirse.</p>
+      <label className="form-field"><span>Observación de salida</span><textarea value={observaciones} required maxLength={4000} disabled={close.isPending} onChange={(event) => { setObservaciones(event.target.value); setError(null); }} /></label>
+      {error ? <p role="alert">{error}</p> : null}
+    </ConfirmationDialog>
+  </>;
+}
+
+function CycleCard({ ciclo, unidadId, onClose }: { ciclo: import("../../../api/unidadesApi").CicloTrabajo; unidadId: number; onClose?: () => void }) {
+  return <article className={styles.operationCard}><header className={styles.operationHeader}>
+    <div className={styles.operationIdentity}><h3 className={styles.operationTitle}>{ciclo.enfasis}</h3><p className={styles.operationMeta}>{formatCycleDate(ciclo.fecha_inicio)} — {formatCycleDate(ciclo.fecha_termino)} · {ciclo.activo ? "Activo" : "Cerrado"}</p></div>
+    <div className={styles.operationActions}><Link className={`${styles.rowAction} ${styles.rowActionSecondary}`} to={`/app/unidades/${unidadId}/ciclos/${ciclo.id}/editar`}><FiEdit2 />Editar</Link>{onClose ? <button type="button" className={`${styles.rowAction} ${styles.rowActionTertiary}`} onClick={onClose}><FiArchive />Desactivar</button> : null}</div>
+  </header>{ciclo.observaciones_inicio ? <p className={styles.cycleNotes}><strong>Inicio:</strong> {ciclo.observaciones_inicio}</p> : null}{!ciclo.activo && ciclo.observaciones_salida ? <p className={styles.cycleNotes}><strong>Salida:</strong> {ciclo.observaciones_salida}</p> : null}</article>;
+}
+
+function formatCycleDate(value: string) { return new Intl.DateTimeFormat("es-CL", { dateStyle: "medium" }).format(new Date(`${value}T00:00:00`)); }
 
 function AdultTeamSection({ unidadId }: { unidadId: number }) {
   const [page, setPage] = useState(1);

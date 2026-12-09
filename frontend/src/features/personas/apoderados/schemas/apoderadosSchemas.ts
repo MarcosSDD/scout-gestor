@@ -26,14 +26,20 @@ const apoderadoEdicionRelacionSchema = apoderadoEdicionRelacionFieldsSchema
 
 export const apoderadoEdicionSchema = z
   .object({
-    persona: personaEdicionFieldsSchema.omit({ nombre_social: true }),
+    persona: personaEdicionFieldsSchema
+      .omit({ nombre_social: true })
+      .extend({ rut: z.string().trim().min(1, "Ingresa el RUT.").max(12).optional() }),
     relaciones: z.array(apoderadoEdicionRelacionSchema),
   })
   .strict();
 
 export const apoderadoEdicionPayloadSchema = z
   .object({
-    persona: personaEdicionFieldsSchema.partial().optional(),
+    persona: personaEdicionFieldsSchema
+      .omit({ nombre_social: true })
+      .partial()
+      .extend({ rut: z.string().trim().min(1, "Ingresa el RUT.").max(12).optional() })
+      .optional(),
     relaciones: z
       .array(
         apoderadoEdicionRelacionFieldsSchema

@@ -11,6 +11,8 @@ from api.v1.unidades.views import (
     SubgrupoRetrieveUpdateView,
     UnidadListCreateView,
     UnidadRetrieveUpdateView,
+    UnidadBajaView,
+    UnidadReactivacionView,
     UnidadBrandingView,
     UnidadBrandingDownloadView,
     OpcionesGruposView,
@@ -21,11 +23,19 @@ from api.v1.unidades.views import (
     OpcionesAdultosView,
     OpcionesAsignacionAdultoView,
     OpcionesDestinosMembresiaView,
+    CicloTrabajoListCreateView,
+    CicloTrabajoRetrieveUpdateView,
+    CicloTrabajoCierreView,
 )
 
 urlpatterns = [
+    path("ciclos/", CicloTrabajoListCreateView.as_view(), name="ciclos-trabajo-list"),
+    path("ciclos/<int:pk>/", CicloTrabajoRetrieveUpdateView.as_view(), name="ciclos-trabajo-detail"),
+    path("ciclos/<int:pk>/cierre/", CicloTrabajoCierreView.as_view(), name="ciclos-trabajo-cierre"),
     path("", UnidadListCreateView.as_view(), name="unidades-list"),
     path("<int:pk>/", UnidadRetrieveUpdateView.as_view(), name="unidades-detail"),
+    path("<int:pk>/baja/", UnidadBajaView.as_view(), name="unidades-baja"),
+    path("<int:pk>/reactivacion/", UnidadReactivacionView.as_view(), name="unidades-reactivacion"),
     path("<int:pk>/branding/", UnidadBrandingView.as_view(), name="unidades-branding"),
     path("<int:pk>/<str:field>/", UnidadBrandingDownloadView.as_view(), name="unidades-branding-download"),
     path("adultos-roles/", AdultoUnidadRolListCreateView.as_view(), name="unidades-adultos-roles-list"),

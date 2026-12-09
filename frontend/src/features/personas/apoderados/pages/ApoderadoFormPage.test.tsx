@@ -104,6 +104,7 @@ describe("ApoderadoFormPage", () => {
         message: "OK",
         data: {
           persona: {
+            rut: "12.345.678-5",
             nombres: "Patricia",
             apellidos: "Apoderada",
             fecha_nacimiento: "1980-01-01",
@@ -124,6 +125,19 @@ describe("ApoderadoFormPage", () => {
               autoriza_salidas_terreno: false,
               fecha_autorizacion: null,
             },
+            {
+              id: 14,
+              beneficiario: {
+                id: 9,
+                nombres: "Ana",
+                apellidos: "Dos",
+                unidad_nombre: "Lobatos",
+                rama_nombre: "Manada",
+              },
+              parentesco: "PADRE",
+              autoriza_salidas_terreno: false,
+              fecha_autorizacion: null,
+            },
           ],
         },
         meta: {
@@ -141,19 +155,25 @@ describe("ApoderadoFormPage", () => {
     const user = userEvent.setup();
     renderPage();
 
+    expect(await screen.findByText(/Puedes actualizar estas relaciones dentro del mismo grupo/i)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Ana Dos" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Ana Dos" })).not.toBeInTheDocument();
+    await user.clear(screen.getByLabelText("RUT"));
+    await user.type(screen.getByLabelText("RUT"), "76.543.210-3");
     await user.clear(await screen.findByLabelText("Nombres"));
     await user.type(screen.getByLabelText("Nombres"), "Patricia Actualizada");
     await user.clear(screen.getByLabelText("Correo"));
     await user.type(screen.getByLabelText("Correo"), "actualizada@example.test");
-    await user.selectOptions(screen.getByLabelText("Parentesco"), "TUTOR");
+    await user.selectOptions(screen.getAllByLabelText("Parentesco")[1], "TUTOR");
     await user.click(screen.getByRole("button", { name: "Guardar cambios" }));
 
     expect(mutation.mutateAsync).toHaveBeenCalledWith({
       persona: {
+        rut: "76.543.210-3",
         nombres: "Patricia Actualizada",
         email: "actualizada@example.test",
       },
-      relaciones: [{ id: 13, parentesco: "TUTOR" }],
+      relaciones: [{ id: 14, parentesco: "TUTOR" }],
     });
   });
 });

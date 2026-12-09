@@ -4,6 +4,7 @@ from unittest import skipUnless
 
 from django.core.exceptions import ValidationError
 from django.db import connection
+from django.utils import timezone
 from django.test import TestCase
 from django.test import TransactionTestCase
 from rest_framework.test import APIClient
@@ -21,8 +22,12 @@ from personas.models import (
     SexoPersona,
 )
 from unidades.models import AdultoUnidadRol, RolAdultoUnidad, Subgrupo, SubgrupoMiembro, Unidad
-from api.v1.access import can_deactivate_beneficiario, get_beneficiario_deactivation_meta
-from api.v1.personas.services import deactivate_beneficiario, reassign_beneficiario
+from api.v1.access import (
+    can_deactivate_beneficiario,
+    can_reactivate_beneficiario,
+    get_beneficiario_deactivation_meta,
+)
+from api.v1.personas.services import deactivate_beneficiario, reactivate_beneficiario, reassign_beneficiario
 
 
 class BeneficiarioBajaTests(TestCase):
@@ -42,6 +47,24 @@ class BeneficiarioBajaTests(TestCase):
             tipo_grupo=TipoGrupo.PLURICONFESIONAL, direccion="D", comuna="C",
         )
         self.unidad = Unidad.objects.create(grupo=self.grupo, rama=rama, nombre="Unidad baja")
+        self.other_unit_same_group = Unidad.objects.create(
+            grupo=self.grupo,
+            rama=rama,
+            nombre="Otra unidad baja",
+        )
+        other_group = GrupoScout.objects.create(
+            nombre_oficial="Grupo baja ajeno",
+            zona=zona,
+            distrito=distrito,
+            tipo_grupo=TipoGrupo.PLURICONFESIONAL,
+            direccion="D",
+            comuna="C",
+        )
+        self.other_group_unit = Unidad.objects.create(
+            grupo=other_group,
+            rama=rama,
+            nombre="Unidad baja ajena",
+        )
         self.rama = rama
 
         self.child = self._child("11111111-1", "Objetivo")
@@ -66,13 +89,13 @@ class BeneficiarioBajaTests(TestCase):
         subgroup.save()
         self.subgroup = subgroup
 
-    def _child(self, rut, name):
+    def _child(self, rut, name, *, unidad=None):
         person = Persona.objects.create(
             rut=rut, nombres=name, apellidos="Beneficiario", fecha_nacimiento="2012-01-01",
             sexo=SexoPersona.FEMENINO, direccion="D", telefono="1",
         )
         return Beneficiario.objects.create(
-            persona=person, unidad=self.unidad, rama_actual=self.rama, fecha_ingreso="2024-01-01"
+            persona=person, unidad=unidad or self.unidad, rama_actual=self.rama, fecha_ingreso="2024-01-01"
         )
 
     def _guardian(self, rut, name):
@@ -105,9 +128,29 @@ class BeneficiarioBajaTests(TestCase):
 
         self.assertTrue(can_deactivate_beneficiario(responsible, self.child))
         self.assertTrue(can_deactivate_beneficiario(group_user, self.child))
-        self.assertFalse(can_deactivate_beneficiario(assistant, self.child))
+        self.assertTrue(can_deactivate_beneficiario(assistant, self.child))
         self.assertFalse(can_deactivate_beneficiario(collaborator, self.child))
         self.assertFalse(can_deactivate_beneficiario(get_user_model().objects.create_user("plain"), self.child))
+
+    def test_assistant_can_deactivate_a_beneficiary_in_its_assigned_unit(self):
+        assistant, _ = self._actor("assistant-baja", RolAdultoUnidad.ASISTENTE)
+
+        result = deactivate_beneficiario(
+            user=assistant,
+            beneficiario_id=self.child.pk,
+            motivo_baja="Traslado",
+        )
+
+        self.assertFalse(result.activo)
+        self.assertEqual(result.baja_por_id, assistant.pk)
+
+    def test_assistant_cannot_deactivate_beneficiaries_of_another_unit_or_group(self):
+        assistant, _ = self._actor("assistant-scope", RolAdultoUnidad.ASISTENTE)
+        same_group_child = self._child("55555555-5", "Otra unidad", unidad=self.other_unit_same_group)
+        other_group_child = self._child("66666666-6", "Otro grupo", unidad=self.other_group_unit)
+
+        self.assertFalse(can_deactivate_beneficiario(assistant, same_group_child))
+        self.assertFalse(can_deactivate_beneficiario(assistant, other_group_child))
 
     def test_cascade_preserves_identity_and_history_and_shared_guardian(self):
         result = deactivate_beneficiario(user=self.staff, beneficiario_id=self.child.pk, motivo_baja="Cambio")
@@ -138,6 +181,63 @@ class BeneficiarioBajaTests(TestCase):
         self.child.refresh_from_db()
         self.assertEqual(self.child.motivo_baja, "Original")
         self.assertEqual(self.child.fecha_baja, timestamp)
+
+    def test_reactivation_restores_only_cascade_relations_and_guardian(self):
+        deactivate_beneficiario(user=self.staff, beneficiario_id=self.child.pk, motivo_baja="Cambio")
+
+        restored = reactivate_beneficiario(user=self.staff, beneficiario_id=self.child.pk)
+
+        self.assertTrue(restored.activo)
+        self.assertIsNone(restored.fecha_baja)
+        self.assertEqual(restored.motivo_baja, "")
+        self.target_relation.refresh_from_db()
+        self.assertTrue(self.target_relation.activo)
+        self.assertIsNone(self.target_relation.baja_beneficiario_id)
+        self.guardian_single.refresh_from_db()
+        self.assertTrue(self.guardian_single.activo)
+        self.assertIsNone(self.guardian_single.baja_beneficiario_id)
+        self.assertFalse(SubgrupoMiembro.objects.filter(pk=self.membership.pk).exists())
+        self.subgroup.refresh_from_db()
+        self.assertIsNone(self.subgroup.lider_juvenil_id)
+
+    def test_reactivation_does_not_restore_previously_unlinked_guardian(self):
+        self.target_relation.activo = False
+        self.target_relation.fecha_baja = timezone.now()
+        self.target_relation.motivo_baja = "Vínculo anterior"
+        self.target_relation.baja_por = self.staff
+        self.target_relation.full_clean()
+        self.target_relation.save()
+        deactivate_beneficiario(user=self.staff, beneficiario_id=self.child.pk, motivo_baja="Cambio")
+
+        reactivate_beneficiario(user=self.staff, beneficiario_id=self.child.pk)
+
+        self.target_relation.refresh_from_db()
+        self.assertFalse(self.target_relation.activo)
+        self.guardian_shared.refresh_from_db()
+        self.assertTrue(self.guardian_shared.activo)
+        self.guardian_single.refresh_from_db()
+        self.assertTrue(self.guardian_single.activo)
+
+    def test_reactivation_role_matrix_and_endpoint(self):
+        responsable, _ = self._actor("responsable-reactiva", RolAdultoUnidad.RESPONSABLE)
+        assistant, _ = self._actor("assistant-reactiva", RolAdultoUnidad.ASISTENTE)
+        collaborator, _ = self._actor("collaborator-reactiva", RolAdultoUnidad.COLABORADOR)
+        deactivate_beneficiario(user=self.staff, beneficiario_id=self.child.pk, motivo_baja="Cambio")
+
+        self.child.refresh_from_db()
+        self.assertTrue(can_reactivate_beneficiario(responsable, self.child))
+        self.assertTrue(can_reactivate_beneficiario(assistant, self.child))
+        self.assertFalse(can_reactivate_beneficiario(collaborator, self.child))
+        self.client.force_authenticate(collaborator)
+        self.assertEqual(
+            self.client.post(f"/api/v1/personas/beneficiarios/{self.child.pk}/reactivacion/").status_code,
+            404,
+        )
+        self.client.force_authenticate(assistant)
+        self.assertEqual(
+            self.client.post(f"/api/v1/personas/beneficiarios/{self.child.pk}/reactivacion/").status_code,
+            200,
+        )
 
     def test_consequence_metadata_matches_persona_activity(self):
         self.other_child.persona.estado = "INACTIVO"

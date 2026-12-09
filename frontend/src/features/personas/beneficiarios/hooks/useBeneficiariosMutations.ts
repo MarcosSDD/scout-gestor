@@ -4,6 +4,7 @@ import {
   createBeneficiarioAlta,
   createBeneficiarioConApoderadoExistente,
   deactivateBeneficiario,
+  reactivateBeneficiario,
   patchBeneficiarioAsignacion,
   patchBeneficiarioEdicion,
   type BeneficiarioAltaPayload,
@@ -68,6 +69,14 @@ export function useBeneficiarioDeactivationMutation(id: number) {
   return useMutation({
     mutationFn: (values: BeneficiarioDeactivationPayload) =>
       personaRequest(() => deactivateBeneficiario(id, values)),
+    onSuccess: () => invalidateBeneficiarioDeactivation(queryClient, id),
+  });
+}
+
+export function useBeneficiarioReactivationMutation(id: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => personaRequest(() => reactivateBeneficiario(id)),
     onSuccess: () => invalidateBeneficiarioDeactivation(queryClient, id),
   });
 }

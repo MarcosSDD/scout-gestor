@@ -71,7 +71,7 @@ describe("ApoderadoDetailPage", () => {
 
       renderPage();
 
-      expect(await screen.findByRole("link", { name: "Editar apoderado" })).toHaveAttribute(
+      expect(await screen.findByRole("link", { name: "Editar" })).toHaveAttribute(
         "href",
         "/app/personas/apoderados/9/editar",
       );
@@ -92,7 +92,7 @@ describe("ApoderadoDetailPage", () => {
 
     renderPage();
 
-    expect(screen.queryByRole("link", { name: "Editar apoderado" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Editar" })).not.toBeInTheDocument();
   });
 
   it("uses the apoderado image as the default cover", () => {

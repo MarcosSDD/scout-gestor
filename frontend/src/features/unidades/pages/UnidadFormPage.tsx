@@ -1,5 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import {
   FiClipboard,
@@ -23,8 +23,6 @@ import { SectionLabel } from "../components/SectionLabel";
 import { StructuralFormPage } from "../components/StructuralFormPage";
 import { StructuralState } from "../components/StructuralState";
 import styles from "../components/StructuralForm.module.css";
-import { toApiError } from "../../../api/errors";
-import { ConfirmationDialog } from "../../../shared/ui/ConfirmationDialog";
 import {
   useUnidadCommand,
 } from "../hooks/useStructuralMutations";
@@ -47,8 +45,6 @@ export function UnidadFormPage() {
   const navigate = useNavigate();
   const initialGroupId = asId(searchParams.get("grupo_id") ?? undefined);
   const initialGroupName = searchParams.get("grupo_nombre");
-  const [showInactiveBlockedDialog, setShowInactiveBlockedDialog] =
-    useState(false);
   const form = useForm<UnidadFormValues>({
     resolver: zodResolver(unidadSchema),
     defaultValues: {
@@ -153,15 +149,6 @@ export function UnidadFormPage() {
             allowDirtyNavigation();
             navigate(`/app/unidades/${savedId}`);
           } catch (error) {
-            const apiError = toApiError(error);
-            if (
-              editing &&
-              canEditStructure &&
-              values.estado === "INACTIVA" &&
-              isValidationError(apiError)
-            ) {
-              setShowInactiveBlockedDialog(true);
-            }
             server.handle(error);
           }
         })}
@@ -245,15 +232,12 @@ export function UnidadFormPage() {
                 {...form.register("nombre")}
                 error={form.formState.errors.nombre?.message}
               />
-              <FormSelect
+              {!editing ? <FormSelect
                 label="Estado"
-                options={[
-                  { value: "ACTIVA", label: "Activa" },
-                  { value: "INACTIVA", label: "Inactiva" },
-                ]}
+                options={[{ value: "ACTIVA", label: "Activa" }]}
                 {...form.register("estado")}
                 error={form.formState.errors.estado?.message}
-              />
+              /> : null}
               <FormSelect
                 label="Composición"
                 hint="Aplica solo a beneficiarios y lideres juveniles; el equipo adulto puede ser de cualquier sexo."
@@ -357,19 +341,6 @@ export function UnidadFormPage() {
           submitLabel="Guardar"
         />
       </form>
-      <ConfirmationDialog
-        open={showInactiveBlockedDialog}
-        title="No se puede inactivar la unidad"
-        confirmLabel="Entendido"
-        onCancel={() => setShowInactiveBlockedDialog(false)}
-        onConfirm={() => setShowInactiveBlockedDialog(false)}
-      >
-        No se puede inactivar la unidad. Existen dirigentes y/o beneficiarios vinculados a esta unidad. Primero debes resolver sus vínculos.
-      </ConfirmationDialog>
     </StructuralFormPage>
   );
-}
-
-function isValidationError(error: ReturnType<typeof toApiError>) {
-  return error.error.status === 400 || error.error.code === "validation_error";
 }

@@ -52,6 +52,7 @@ export type DetailPermissions = {
   can_add_apoderado?: boolean;
   can_send_invitation?: boolean;
   can_deactivate?: boolean;
+  can_reactivate?: boolean;
 };
 
 /** Consequences calculated by the API before a beneficiary deactivation. */
@@ -60,6 +61,7 @@ export type BeneficiarioDeactivationPreview = {
   beneficiario_activo?: boolean;
   apoderados_activos?: number;
   apoderados_que_se_deshabilitaran?: number;
+  unidades?: Array<{ id: number; nombre: string }>;
 };
 
 export type DetailMeta = {

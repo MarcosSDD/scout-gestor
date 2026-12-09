@@ -1,4 +1,6 @@
 import type { ApoderadosQueryParams } from "../../../../api/personasApi";
+import { getUnidades } from "../../../../api/unidadesApi";
+import { useQuery } from "@tanstack/react-query";
 import {
   DataListPage,
   type ListFilter,
@@ -14,7 +16,11 @@ import styles from "../../common/styles/PersonasPages.module.css";
 import { useApoderadosQuery } from "../hooks/useApoderadosQueries";
 
 export function ApoderadosPage() {
-  const list = useListSearchParams(["search", "estado", "es_miembro_comite"]);
+  const list = useListSearchParams(["search", "estado", "es_miembro_comite", "unidad_id"]);
+  const unidades = useQuery({
+    queryKey: ["unidades", "apoderados-filter"],
+    queryFn: () => getUnidades({ estado: "ACTIVA" }),
+  });
   const query = useApoderadosQuery({
     ...list.params,
     include_card_meta: true,
@@ -30,6 +36,18 @@ export function ApoderadosPage() {
         { value: "true", label: "Miembro" },
         { value: "false", label: "No miembro" },
       ],
+    },
+    {
+      name: "unidad_id",
+      label: "Unidad",
+      type: "select",
+      options: unidades.data?.data.map((unidad) => ({
+        value: String(unidad.id),
+        label: `${unidad.nombre} · ${unidad.grupo_nombre}`,
+      })) ?? [],
+      loading: unidades.isLoading,
+      disabled: unidades.isError,
+      emptyOption: unidades.isError ? "No fue posible cargar unidades." : "Todas",
     },
   ];
   return (
@@ -49,6 +67,7 @@ export function ApoderadosPage() {
           role={(item.es_miembro_comite && item.rol_comite.trim()) || "Apoderado"}
           to={`/app/personas/apoderados/${item.id}`}
           cardMeta={query.data?.meta?.cards?.[item.id]}
+          inactive={(item.activo_contextual ?? item.activo) === false}
         />
       )}
       isLoading={query.isLoading}

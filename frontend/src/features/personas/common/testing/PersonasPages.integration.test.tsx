@@ -456,7 +456,7 @@ describe("PersonasPage", () => {
     expect(
       await screen.findByRole("heading", { name: "Ana María Rojas Soto" }),
     ).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Editar persona" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Editar" })).toHaveAttribute(
       "href",
       "/app/personas/adultos/7/editar",
     );
@@ -581,7 +581,7 @@ describe("PersonasPage", () => {
     expect(
       await screen.findByRole("heading", { name: "Ana María Rojas Soto" }),
     ).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "Editar persona" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Editar" })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Editar adulto" })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Asignar a unidad" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Descargar certificado" })).not.toBeInTheDocument();
@@ -626,7 +626,7 @@ describe("PersonasPage", () => {
     ).toBeInTheDocument();
     expect(screen.getByText("Calle Scout 10")).toBeInTheDocument();
     expect(screen.getByText("Tropa")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Editar beneficiario" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Editar" })).toHaveAttribute(
       "href", "/app/personas/beneficiarios/8/editar",
     );
     expect(screen.queryByRole("link", { name: "Asignar unidad" })).not.toBeInTheDocument();
@@ -657,7 +657,7 @@ describe("PersonasPage", () => {
     );
 
     expect(await screen.findByRole("heading", { name: "Ana María Rojas Soto" })).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "Editar beneficiario" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Editar" })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Asignar unidad" })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Progresiones" })).not.toBeInTheDocument();
     expect(downloadPrivatePhoto).not.toHaveBeenCalled();
@@ -783,10 +783,18 @@ describe("PersonasPage", () => {
 
     const information = await screen.findByRole("link", { name: "Información del apoderado" });
     expect(information).toHaveAttribute("aria-current", "location");
-    expect(screen.getByRole("link", { name: "Editar beneficiarios" })).toHaveAttribute(
+    const manageBeneficiaries = screen.getAllByRole("link", { name: "Beneficiarios" }).find(
+      (link) => link.getAttribute("href") === "/app/personas/apoderados/9/beneficiarios",
+    );
+    if (!manageBeneficiaries) throw new Error("No se encontró la acción de gestionar beneficiarios");
+    expect(manageBeneficiaries).toHaveAttribute(
       "href", "/app/personas/apoderados/9/beneficiarios",
     );
-    fireEvent.click(screen.getByRole("link", { name: "Beneficiarios" }));
+    const beneficiarySection = screen.getAllByRole("link", { name: "Beneficiarios" }).find(
+      (link) => link.getAttribute("href") === "#beneficiarios",
+    );
+    if (!beneficiarySection) throw new Error("No se encontró la navegación a beneficiarios");
+    fireEvent.click(beneficiarySection);
 
     expect(
       await screen.findByRole("heading", { name: /Beneficiarios asociados/ }),

@@ -1,4 +1,5 @@
-import { FiBriefcase, FiCheckSquare, FiEdit2, FiInfo, FiUsers } from "react-icons/fi";
+import { FiBriefcase, FiCheckSquare, FiEdit2, FiInfo, FiSlash, FiUsers } from "react-icons/fi";
+import { useState } from "react";
 import { useParams } from "react-router-dom";
 
 import type { ApoderadoDetail } from "../../../../api/personasApi";
@@ -18,6 +19,8 @@ import {
   useApoderadoDetailQuery,
   useApoderadoEdicionQuery,
 } from "../hooks/useApoderadosQueries";
+import { useApoderadoDeactivationMutation } from "../hooks/useApoderadosMutations";
+import { ApoderadoDeactivationDialog } from "./ApoderadoDeactivationDialog";
 
 const apoderadoSections = ["informacion", "beneficiarios"] as const;
 
@@ -42,6 +45,7 @@ export function ApoderadoDetailPage() {
       data={data}
       permissions={permissions}
       canEdit={Boolean(editQuery.data?.meta?.permissions?.can_edit)}
+      deactivationUnits={query.data?.meta?.deactivation?.unidades ?? []}
     />
   );
 }
@@ -50,11 +54,15 @@ function ApoderadoDetailLayout({
   data,
   permissions,
   canEdit,
+  deactivationUnits,
 }: {
   data: ApoderadoDetail;
   permissions?: DetailPermissions;
   canEdit: boolean;
+  deactivationUnits: Array<{ id: number; nombre: string }>;
 }) {
+  const [isDeactivationOpen, setIsDeactivationOpen] = useState(false);
+  const deactivation = useApoderadoDeactivationMutation(data.id);
   const section = useDetailSection(apoderadoSections, "informacion", { ready: true });
   const name = personName(data.persona) || "Apoderado";
   const photoSrc = useAuthorizedPersonaPhoto({
@@ -81,6 +89,9 @@ function ApoderadoDetailLayout({
           },
         ]
       : []),
+    ...(data.activo !== false && deactivationUnits.length
+      ? [{ label: "Desactivar", onClick: () => setIsDeactivationOpen(true), icon: <FiSlash />, variant: "danger" as const }]
+      : []),
   ];
   return (
     <section className={`home-feed ${styles.page}`} aria-label={`Ficha de ${name}`}>
@@ -95,6 +106,13 @@ function ApoderadoDetailLayout({
         avatarFallbackAlt="Avatar predeterminado"
         actions={actions}
         navigation={navigation}
+      />
+      <ApoderadoDeactivationDialog
+        open={isDeactivationOpen}
+        units={deactivationUnits}
+        isPending={deactivation.isPending}
+        onCancel={() => setIsDeactivationOpen(false)}
+        onConfirm={(values) => deactivation.mutateAsync(values)}
       />
       {section.current === "informacion" ? (
         <section id="informacion" className={`home-card ${styles.section}`} tabIndex={-1} aria-labelledby="guardian-information-title">

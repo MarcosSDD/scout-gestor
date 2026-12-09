@@ -1,6 +1,7 @@
 from pathlib import Path
 from uuid import uuid4
 
+from django.conf import settings
 from django.db import models
 
 from catalogos.models import ComposicionPermitida
@@ -38,6 +39,12 @@ class Unidad(TimeStampedModel):
         blank=True,
     )
     estado = models.CharField(max_length=10, choices=EstadoUnidad.choices, default=EstadoUnidad.ACTIVA)
+    fecha_baja = models.DateTimeField(null=True, blank=True)
+    motivo_baja = models.CharField(max_length=255, blank=True, null=True, default="")
+    baja_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="unidades_dadas_de_baja",
+    )
     cupo_maximo = models.PositiveIntegerField(null=True, blank=True)
     logo = models.ImageField(upload_to=private_unidad_logo_upload_to, blank=True, null=True, validators=[validar_imagen_unidad])
     portada = models.ImageField(upload_to=private_unidad_portada_upload_to, blank=True, null=True, validators=[validar_imagen_unidad])
@@ -61,6 +68,8 @@ class Unidad(TimeStampedModel):
         from django.core.exceptions import ValidationError
         from personas.models import EstadoPersona
 
+        if self.estado == EstadoUnidad.ACTIVA and (self.fecha_baja or self.motivo_baja or self.baja_por_id):
+            raise ValidationError({"estado": "Una unidad activa no puede tener datos de baja."})
         if self.pk and self.cupo_maximo is not None:
             activos = self.beneficiarios.filter(activo=True, persona__estado=EstadoPersona.ACTIVO).count()
             if activos > self.cupo_maximo:
@@ -169,5 +178,46 @@ class AdultoUnidadRol(TimeStampedModel):
             raise ValidationError("No se puede asignar un adulto con certificado vencido")
         if self.adulto_id and AdultoUnidadRol.objects.filter(adulto_id=self.adulto_id).exclude(pk=self.pk).exists():
             raise ValidationError({"adulto": "El adulto ya tiene una asignación en otra unidad."})
+
+
+class CicloTrabajo(TimeStampedModel):
+    """Work cycle for one unit; at most one may be active at a time."""
+
+    unidad = models.ForeignKey(Unidad, on_delete=models.PROTECT, related_name="ciclos_trabajo")
+    activo = models.BooleanField(default=True)
+    fecha_inicio = models.DateField()
+    fecha_termino = models.DateField()
+    enfasis = models.CharField(max_length=255, blank=True, default="")
+    observaciones_inicio = models.TextField(blank=True, default="")
+    observaciones_salida = models.TextField(blank=True, default="")
+    creado_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="ciclos_trabajo_creados"
+    )
+    cerrado_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="ciclos_trabajo_cerrados",
+    )
+    cerrado_at = models.DateTimeField(null=True, blank=True)
+    history = HistoricalRecords()
+
+    class Meta:
+        ordering = ["-fecha_inicio", "-created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["unidad"], condition=models.Q(activo=True), name="uq_ciclo_activo_por_unidad"
+            ),
+        ]
+
+    def clean(self):
+        from django.core.exceptions import ValidationError
+
+        if self.activo and self.unidad.estado != EstadoUnidad.ACTIVA:
+            raise ValidationError({"unidad": "Solo se puede abrir un ciclo en una unidad activa."})
+        if self.fecha_inicio and self.fecha_termino and self.fecha_termino < self.fecha_inicio:
+            raise ValidationError({"fecha_termino": "La fecha de término no puede ser anterior al inicio."})
+        if self.activo and (self.cerrado_por_id or self.cerrado_at):
+            raise ValidationError({"activo": "Un ciclo activo no puede tener datos de cierre."})
+        if not self.activo and not self.observaciones_salida.strip():
+            raise ValidationError({"observaciones_salida": "La observación de salida es obligatoria para cerrar el ciclo."})
 
 # Create your models here.

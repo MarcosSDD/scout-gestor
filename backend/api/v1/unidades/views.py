@@ -1,5 +1,7 @@
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db.models import Q
+from django.utils import timezone
+import datetime
 from django.http import FileResponse
 from django.shortcuts import get_object_or_404
 from rest_framework import status
@@ -22,6 +24,8 @@ from api.v1.access import (
     get_unidad_roles,
     get_editable_unidad_ids,
     get_manageable_grupos_qs, get_responsable_grupo_ids, is_full_access, can_relevar_responsable_unidad,
+    can_reactivate_unidad,
+    can_manage_ciclo, get_accessible_ciclos_qs,
 )
 from api.v1.responses import success_response
 from api.v1.unidades.permissions import CanManageAdultAssignment
@@ -31,16 +35,18 @@ from api.v1.unidades.serializers import (
     OpcionDestinoMembresiaSerializer, OpcionPersonaSerializer, SubgrupoListSerializer, SubgrupoMiembroListSerializer,
     SubgrupoMiembroReasignacionSerializer, SubgrupoMiembroWriteSerializer,
     SubgrupoWriteSerializer, UnidadBrandingSerializer, UnidadComposedWriteSerializer, UnidadDetailSerializer,
-    UnidadListSerializer, UnidadWriteSerializer,
-    ResponsableRelevoSerializer,
+    UnidadListSerializer, UnidadWriteSerializer, UnidadBajaSerializer,
+    ResponsableRelevoSerializer, UnidadReactivacionSerializer,
+    CicloTrabajoSerializer, CicloTrabajoWriteSerializer,
 )
 from personas.models import Beneficiario, EstadoPersona
 from unidades.models import AdultoUnidadRol, EstadoUnidad, RolAdultoUnidad, Subgrupo, SubgrupoMiembro, Unidad
 from unidades.services import (
     create_adulto_unidad_rol, create_subgrupo, create_subgrupo_miembro, create_unidad,
     reassign_subgrupo_miembro, update_adulto_unidad_rol, update_subgrupo, update_unidad_branding,
-    update_unidad_composed,
+    update_unidad_composed, deactivate_unidad, reactivate_unidad,
     ResponsableRelevoConflict, relevar_responsable_unidad,
+    create_ciclo_trabajo, update_ciclo_trabajo, close_ciclo_trabajo,
 )
 from unidades.selectors import unidad_detail_summary
 
@@ -91,6 +97,7 @@ def _meta(user, unidad, kind):
             "can_manage_memberships": membership_manager,
             "can_manage_adult_assignments": group_manager,
             "can_manage_branding": can_manage_unidad_branding(user, unidad),
+            "can_manage_ciclos": can_manage_ciclo(user, unidad),
         }
     elif kind == "subgrupo":
         permissions = {
@@ -151,6 +158,57 @@ class UnidadListCreateView(_ListResponseMixin, GenericAPIView):
         return success_response(data=UnidadDetailSerializer(instance).data, message="Unidad creada", status_code=status.HTTP_201_CREATED)
 
 
+class CicloTrabajoListCreateView(_ListResponseMixin, GenericAPIView):
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        return get_accessible_ciclos_qs(self.request.user).select_related("unidad", "creado_por", "cerrado_por")
+
+    def get(self, request):
+        queryset = self.get_queryset()
+        if request.query_params.get("unidad_id"):
+            queryset = queryset.filter(unidad_id=request.query_params["unidad_id"])
+        if request.query_params.get("activo") in ("true", "false"):
+            queryset = queryset.filter(activo=request.query_params["activo"] == "true")
+        return self._list_response(queryset, CicloTrabajoSerializer)
+
+    def post(self, request):
+        serializer = CicloTrabajoWriteSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        instance = _service(create_ciclo_trabajo, user=request.user, data=serializer.validated_data)
+        return success_response(data=CicloTrabajoSerializer(instance).data, message="Ciclo de trabajo creado", status_code=status.HTTP_201_CREATED)
+
+
+class CicloTrabajoRetrieveUpdateView(GenericAPIView):
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        return get_accessible_ciclos_qs(self.request.user).select_related("unidad", "creado_por", "cerrado_por")
+
+    def get(self, request, pk):
+        instance = get_object_or_404(self.get_queryset(), pk=pk)
+        return success_response(data=CicloTrabajoSerializer(instance).data, meta={"permissions": {"can_edit": can_manage_ciclo(request.user, instance)}})
+
+    def patch(self, request, pk):
+        instance = get_object_or_404(self.get_queryset(), pk=pk)
+        if "unidad" in request.data:
+            raise ValidationError({"unidad": "La unidad del ciclo no puede modificarse."})
+        serializer = CicloTrabajoWriteSerializer(instance, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        instance = _service(update_ciclo_trabajo, user=request.user, ciclo=instance, data=serializer.validated_data)
+        return success_response(data=CicloTrabajoSerializer(instance).data, message="Ciclo de trabajo actualizado")
+
+
+class CicloTrabajoCierreView(GenericAPIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, pk):
+        ciclo = get_object_or_404(get_accessible_ciclos_qs(request.user).select_related("unidad"), pk=pk)
+        instance = _service(close_ciclo_trabajo, user=request.user, ciclo_id=ciclo.pk,
+                            observaciones_salida=request.data.get("observaciones_salida", ""))
+        return success_response(data=CicloTrabajoSerializer(instance).data, message="Ciclo de trabajo cerrado")
+
+
 class UnidadRetrieveUpdateView(GenericAPIView):
     permission_classes = [IsAuthenticated]
     parser_classes = [JSONParser, MultiPartParser, FormParser]
@@ -170,7 +228,7 @@ class UnidadRetrieveUpdateView(GenericAPIView):
         serializer.is_valid(raise_exception=True)
         structural = {
             key: value for key, value in serializer.validated_data.items()
-            if key in {"nombre", "tipo_composicion", "estado", "cupo_maximo"}
+            if key in {"nombre", "tipo_composicion", "cupo_maximo"}
         }
         branding = {
             key: value for key, value in serializer.validated_data.items()
@@ -184,6 +242,46 @@ class UnidadRetrieveUpdateView(GenericAPIView):
             branding_data=branding,
         )
         return success_response(data=UnidadDetailSerializer(instance).data, message="Unidad actualizada")
+
+
+class UnidadBajaView(GenericAPIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, pk):
+        unidad = get_object_or_404(
+            get_accessible_unidades_qs(request.user).select_related("grupo", "rama"), pk=pk
+        )
+        serializer = UnidadBajaSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        instance = _service(
+            deactivate_unidad,
+            user=request.user,
+            unidad_id=unidad.pk,
+            motivo_baja=serializer.validated_data["motivo_baja"],
+        )
+        return success_response(data=UnidadDetailSerializer(instance).data, message="Unidad dada de baja")
+
+
+class UnidadReactivacionView(GenericAPIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, pk):
+        # Do not use the former unit assignment as a queryset permission: the
+        # service checks current group authority under the unit lock.
+        unidad = get_object_or_404(Unidad.objects.select_related("grupo", "rama"), pk=pk)
+        serializer = UnidadReactivacionSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        instance = _service(
+            reactivate_unidad,
+            user=request.user,
+            unidad_id=unidad.pk,
+            motivo=serializer.validated_data["motivo"],
+        )
+        return success_response(
+            data=UnidadDetailSerializer(instance).data,
+            meta=_meta(request.user, instance, "unidad"),
+            message="Unidad reactivada",
+        )
 
 
 class UnidadBrandingView(GenericAPIView):

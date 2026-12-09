@@ -13,6 +13,7 @@ export const progresionSchema = z.object({
   areas: z
     .array(z.number().int().positive())
     .min(1, "Selecciona al menos un área."),
+  confirmar_sin_ciclo: z.boolean().optional(),
 });
 
 export type ProgresionFormValues = z.output<typeof progresionSchema>;

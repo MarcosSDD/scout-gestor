@@ -1,4 +1,5 @@
-import { FiBriefcase, FiCheckSquare, FiEdit2, FiInfo, FiMapPin, FiUserCheck, FiUsers } from "react-icons/fi";
+import { FiBriefcase, FiCheckSquare, FiEdit2, FiInfo, FiMapPin, FiRotateCcw, FiSlash, FiUserCheck, FiUsers } from "react-icons/fi";
+import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { toast } from "react-toastify";
 
@@ -17,7 +18,9 @@ import { useAuthorizedPersonaCover, useAuthorizedPersonaPhoto } from "../../comm
 import { idFromParam, personItems, personName } from "../../common/personaDetailPresentation";
 import styles from "../../common/styles/PersonaDetailPage.module.css";
 import { useAdultoDetailQuery, useAdultoEdicionQuery } from "../hooks/useAdultosQueries";
-import { useSendAdultoInvitationMutation } from "../hooks/useAdultosMutations";
+import { useAdultoDeactivationMutation, useAdultoReactivationMutation, useSendAdultoInvitationMutation } from "../hooks/useAdultosMutations";
+import { AdultoDeactivationDialog } from "./AdultoDeactivationDialog";
+import { AdultoReactivationDialog } from "./AdultoReactivationDialog";
 
 const adultSections = ["informacion", "asignaciones"] as const;
 
@@ -59,6 +62,10 @@ function AdultDetailLayout({
   });
   const name = personName(data.persona) || "Adulto";
   const invitation = useSendAdultoInvitationMutation(data.id);
+  const deactivation = useAdultoDeactivationMutation(data.id);
+  const reactivation = useAdultoReactivationMutation(data.id);
+  const [isDeactivationOpen, setIsDeactivationOpen] = useState(false);
+  const [isReactivationOpen, setIsReactivationOpen] = useState(false);
   const photoSrc = useAuthorizedPersonaPhoto({
     personaId: data.persona.id,
     available: data.persona.foto_disponible,
@@ -95,6 +102,12 @@ function AdultDetailLayout({
             variant: "secondary" as const,
           },
         ]
+      : []),
+    ...(permissions?.can_deactivate && data.activo
+      ? [{ label: "Dar de baja", onClick: () => setIsDeactivationOpen(true), icon: <FiSlash />, variant: "danger" as const }]
+      : []),
+    ...(permissions?.can_reactivate && data.activo === false
+      ? [{ label: "Reactivar", onClick: () => setIsReactivationOpen(true), icon: <FiRotateCcw />, variant: "secondary" as const }]
       : []),
   ];
   const navigation: ProfileHeaderNavigationItem[] = [
@@ -139,6 +152,18 @@ function AdultDetailLayout({
             }
           },
         } : undefined}
+      />
+      <AdultoDeactivationDialog
+        open={isDeactivationOpen}
+        isPending={deactivation.isPending}
+        onCancel={() => setIsDeactivationOpen(false)}
+        onConfirm={(reason) => deactivation.mutateAsync(reason)}
+      />
+      <AdultoReactivationDialog
+        open={isReactivationOpen}
+        isPending={reactivation.isPending}
+        onCancel={() => setIsReactivationOpen(false)}
+        onConfirm={(reason) => reactivation.mutateAsync(reason)}
       />
       {section.current === "informacion" ? (
         <section

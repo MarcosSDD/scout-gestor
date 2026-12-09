@@ -29,6 +29,7 @@ export type AdultoListItem = {
   rol_principal_display?: string;
   certificado_vigencia_hasta: string | null;
   certificado_vigente: boolean;
+  activo?: boolean;
 };
 export type BeneficiarioListItem = {
   id: number;
@@ -42,6 +43,8 @@ export type BeneficiarioListItem = {
   grupo: number | null;
   grupo_nombre: string | null;
   fecha_ingreso: string;
+  /** Optional while API deployments transition to lifecycle list metadata. */
+  activo?: boolean;
 };
 export type ApoderadoListItem = {
   id: number;
@@ -50,6 +53,8 @@ export type ApoderadoListItem = {
   persona_estado: string;
   es_miembro_comite: boolean;
   rol_comite: string;
+  activo?: boolean;
+  activo_contextual?: boolean;
 };
 export type ApoderadoBeneficiarioListItem = {
   id: number;
@@ -105,6 +110,11 @@ export type AdultoDetail = {
   certificado_vigencia_hasta?: string | null;
   certificado_vigente?: boolean;
   certificado_disponible?: boolean;
+  activo?: boolean;
+  fecha_baja?: string | null;
+  motivo_baja?: string;
+  fecha_reactivacion?: string | null;
+  motivo_reactivacion?: string;
 };
 /** The adult profile endpoint intentionally accepts only profile-owned data. */
 export type AdultoPatch = Partial<
@@ -158,6 +168,7 @@ export type BeneficiarioDetail = {
   unidad_nombre?: string | null;
   grupo_nombre?: string | null;
   fecha_ingreso?: string;
+  activo?: boolean;
   registros_progresion_recientes?: RegistroProgresion[];
 };
 export type AreaDesarrollo = {
@@ -237,12 +248,14 @@ export type ProgresionPayload = {
   tipo: RegistroProgresion["tipo"];
   texto: string;
   areas: number[];
+  confirmar_sin_ciclo?: boolean;
 };
 export type ApoderadoDetail = {
   id: number;
   persona: PersonaDetail;
   es_miembro_comite?: boolean;
   rol_comite?: string;
+  activo?: boolean;
 };
 export type ApoderadoEdicionRelacion = {
   /** Existing relation identifier, used solely to target a permitted update. */
@@ -272,6 +285,7 @@ export type ApoderadoEdicion = {
   persona: Partial<
     Pick<
       PersonaDetail,
+      | "rut"
       | "nombres"
       | "apellidos"
       | "fecha_nacimiento"
@@ -453,6 +467,15 @@ export async function bajaApoderadoBeneficiario(id: number, motivo_baja: string)
   );
   return data;
 }
+export async function deactivateApoderadoInUnit(
+  id: number,
+  payload: { unidad_id: number; motivo_baja: string },
+) {
+  const { data } = await httpClient.post<ApiSuccess<ApoderadoDetail>>(
+    `/personas/apoderados/${id}/baja/`, payload,
+  );
+  return data;
+}
 
 async function getDetail<T>(path: string): Promise<ApiSuccess<T, DetailMeta>> {
   const { data } = await httpClient.get<ApiSuccess<T, DetailMeta>>(path);
@@ -463,6 +486,19 @@ export const getPersona = (id: number) =>
   getDetail<PersonaDetail>(`/personas/${id}/`);
 export const getAdulto = (id: number) =>
   getDetail<AdultoDetail>(`/personas/adultos/${id}/`);
+
+export async function deactivateAdulto(id: number, motivo_baja: string) {
+  const { data } = await httpClient.post<ApiSuccess<AdultoDetail>>(
+    `/personas/adultos/${id}/baja/`, { motivo_baja },
+  );
+  return data;
+}
+export async function reactivateAdulto(id: number, motivo_reactivacion: string) {
+  const { data } = await httpClient.post<ApiSuccess<AdultoDetail>>(
+    `/personas/adultos/${id}/reactivacion/`, { motivo_reactivacion },
+  );
+  return data;
+}
 export const getAdultoEdicion = (id: number) =>
   getDetail<AdultoEdicion>(`/personas/adultos/${id}/edicion/`);
 export const getBeneficiario = (id: number) =>
@@ -476,6 +512,12 @@ export async function deactivateBeneficiario(
   const { data } = await httpClient.post<ApiSuccess<BeneficiarioDetail>>(
     `/personas/beneficiarios/${id}/baja/`,
     payload,
+  );
+  return data;
+}
+export async function reactivateBeneficiario(id: number) {
+  const { data } = await httpClient.post<ApiSuccess<BeneficiarioDetail>>(
+    `/personas/beneficiarios/${id}/reactivacion/`,
   );
   return data;
 }

@@ -66,6 +66,7 @@ class GrupoScout(TimeStampedModel):
             unidad__grupo=self,
         ).count()
         total_adultos = Adulto.objects.filter(
+            activo=True,
             persona__estado=EstadoPersona.ACTIVO,
             asignaciones_unidad__unidad__grupo=self,
         ).distinct().count()

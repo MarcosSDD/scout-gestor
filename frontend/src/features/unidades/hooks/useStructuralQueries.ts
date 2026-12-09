@@ -9,6 +9,8 @@ import {
   getAdultoUnidadRol,
   getAdultoUnidadRoles,
   getBeneficiarioOptions,
+  getCiclo,
+  getCiclos,
   getGrupoOptions,
   getMembresiaDestinoOptions,
   getOpcionesAsignacionAdulto,
@@ -104,6 +106,19 @@ export const useAdultoRolQuery = (id: number) =>
     enabled: id > 0,
     retry,
     queryFn: safe(() => getAdultoUnidadRol(id)),
+  });
+
+export const useCiclosQuery = (params: { unidad_id: number; activo?: boolean }) =>
+  useQuery({
+    queryKey: unidadesQueryKeys.ciclos(params),
+    enabled: params.unidad_id > 0,
+    queryFn: safe(() => getCiclos(params)),
+  });
+
+export const useCicloQuery = (id: number) =>
+  useQuery({
+    queryKey: unidadesQueryKeys.ciclo(id), enabled: id > 0, retry,
+    queryFn: safe(() => getCiclo(id)),
   });
 
 export function useOptionQuery(

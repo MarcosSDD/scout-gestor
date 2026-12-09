@@ -236,8 +236,7 @@ describe("UnidadFormPage", () => {
     ).toBeInTheDocument();
   });
 
-  it("shows the inactivation dialog when the server rejects linked people", async () => {
-    const user = userEvent.setup();
+  it("does not expose state transitions in the generic edit form", async () => {
     vi.mocked(getRamas).mockResolvedValue({
       success: true,
       message: "OK",
@@ -262,16 +261,6 @@ describe("UnidadFormPage", () => {
         permissions: { can_edit: true, can_manage_branding: true },
       } as never,
     });
-    vi.mocked(patchUnidad).mockRejectedValue({
-      success: false,
-      error: {
-        code: "validation_error",
-        message: "Datos inválidos",
-        details: { estado: ["La unidad tiene vínculos activos."] },
-        status: 400,
-      },
-    });
-
     const router = createMemoryRouter(
       [{ path: "/app/unidades/:unidadId/editar", element: <UnidadFormPage /> }],
       { initialEntries: ["/app/unidades/7/editar"] },
@@ -279,17 +268,7 @@ describe("UnidadFormPage", () => {
     renderWithQueryClient(<RouterProvider router={router} />);
 
     await screen.findByRole("heading", { level: 1, name: "Editar unidad" });
-    await user.selectOptions(screen.getByLabelText("Estado"), "INACTIVA");
-    await user.click(screen.getByRole("button", { name: "Guardar" }));
-
-    expect(
-      await screen.findByText(
-        "No se puede inactivar la unidad. Existen dirigentes y/o beneficiarios vinculados a esta unidad. Primero debes resolver sus vínculos.",
-      ),
-    ).toBeInTheDocument();
-    expect(patchUnidad).toHaveBeenCalledWith(7, expect.objectContaining({
-      estado: "INACTIVA",
-    }));
+    expect(screen.queryByLabelText("Estado")).not.toBeInTheDocument();
   });
 
   it("does not split an existing branding edit into structural and branding requests", async () => {

@@ -8,6 +8,17 @@
   gap: 14px;
 }
 
+.relationshipsNotice {
+  margin: 0;
+  padding: 10px 12px;
+  border-left: 3px solid var(--color-primary, #2d6a4f);
+  border-radius: 8px;
+  background: var(--color-soft-bg, #f1f8e9);
+  color: #465248;
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
 .relationshipCard {
   display: grid;
   gap: 16px;

@@ -33,6 +33,9 @@ export type UnidadDetail = UnidadListItem & {
   tipo_composicion?: string;
   cupo_maximo?: number | null;
   updated_at?: string;
+  fecha_baja?: string | null;
+  motivo_baja?: string | null;
+  baja_por_nombre?: string | null;
 };
 
 export type UnidadSummary = {
@@ -43,6 +46,7 @@ export type UnidadSummary = {
 
 export type UnidadDetailMeta = DetailMeta & {
   summary?: UnidadSummary;
+  permissions?: StructuralPermissions & { can_manage_ciclos?: boolean };
 };
 
 export type UnidadPayload = {
@@ -119,8 +123,28 @@ export type StructuralPermissions = {
   can_assign_leader?: boolean;
   can_reassign?: boolean;
   can_edit_role?: boolean;
+  can_manage_ciclos?: boolean;
 };
 export type StructuralDetailMeta = { permissions?: StructuralPermissions };
+export type CicloTrabajo = {
+  id: number;
+  unidad: number;
+  unidad_nombre: string;
+  activo: boolean;
+  fecha_inicio: string;
+  fecha_termino: string;
+  enfasis: string;
+  observaciones_inicio: string;
+  observaciones_salida: string;
+  cerrado_at: string | null;
+};
+export type CicloTrabajoPayload = {
+  unidad: number;
+  fecha_inicio: string;
+  fecha_termino: string;
+  enfasis: string;
+  observaciones_inicio: string;
+};
 export type OptionParams = {
   page?: number;
   search?: string;
@@ -150,6 +174,31 @@ export async function getUnidad(
   return data;
 }
 
+export async function getCiclos(params: { unidad_id: number; activo?: boolean }) {
+  const { data } = await httpClient.get<ApiSuccess<CicloTrabajo[], PaginatedMeta>>(
+    "/unidades/ciclos/", { params },
+  );
+  return data;
+}
+export async function getCiclo(id: number) {
+  const { data } = await httpClient.get<ApiSuccess<CicloTrabajo>>(`/unidades/ciclos/${id}/`);
+  return data;
+}
+export async function createCiclo(payload: CicloTrabajoPayload) {
+  const { data } = await httpClient.post<ApiSuccess<CicloTrabajo>>("/unidades/ciclos/", payload);
+  return data;
+}
+export async function patchCiclo(id: number, payload: Partial<Omit<CicloTrabajoPayload, "unidad">>) {
+  const { data } = await httpClient.patch<ApiSuccess<CicloTrabajo>>(`/unidades/ciclos/${id}/`, payload);
+  return data;
+}
+export async function closeCiclo(id: number, observaciones_salida: string) {
+  const { data } = await httpClient.post<ApiSuccess<CicloTrabajo>>(
+    `/unidades/ciclos/${id}/cierre/`, { observaciones_salida },
+  );
+  return data;
+}
+
 export async function createUnidad(payload: UnidadPayload) {
   const { data } = await httpClient.post<ApiSuccess<UnidadDetail>>(
     "/unidades/",
@@ -166,6 +215,20 @@ export async function patchUnidad(
   const { data } = await httpClient.patch<ApiSuccess<UnidadDetail>>(
     `/unidades/${id}/`,
     body,
+  );
+  return data;
+}
+export async function deactivateUnidad(id: number, motivo_baja: string) {
+  const { data } = await httpClient.post<ApiSuccess<UnidadDetail>>(
+    `/unidades/${id}/baja/`,
+    { motivo_baja },
+  );
+  return data;
+}
+export async function reactivateUnidad(id: number, motivo: string) {
+  const { data } = await httpClient.post<ApiSuccess<UnidadDetail>>(
+    `/unidades/${id}/reactivacion/`,
+    { motivo },
   );
   return data;
 }
@@ -194,10 +257,9 @@ function hasBrandingChange(payload: UnidadEditPayload) {
 }
 
 function unidadEditJson(payload: UnidadEditPayload) {
-  const { nombre, estado, tipo_composicion, cupo_maximo } = payload;
+  const { nombre, tipo_composicion, cupo_maximo } = payload;
   return {
     ...(nombre !== undefined ? { nombre } : {}),
-    ...(estado !== undefined ? { estado } : {}),
     ...(tipo_composicion !== undefined ? { tipo_composicion } : {}),
     ...(cupo_maximo !== undefined ? { cupo_maximo } : {}),
   };
@@ -207,7 +269,6 @@ function unidadEditFormData(payload: UnidadEditPayload) {
   const form = new FormData();
   const json = unidadEditJson(payload);
   if (json.nombre !== undefined) form.append("nombre", json.nombre);
-  if (json.estado !== undefined) form.append("estado", json.estado);
   if (json.tipo_composicion !== undefined)
     form.append("tipo_composicion", json.tipo_composicion);
   if (json.cupo_maximo !== undefined)

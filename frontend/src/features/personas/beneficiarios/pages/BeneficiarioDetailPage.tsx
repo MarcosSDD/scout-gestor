@@ -17,7 +17,10 @@ import { idFromParam, personItems, personName } from "../../common/personaDetail
 import { useAuthorizedPersonaCover, useAuthorizedPersonaPhoto } from "../../common/hooks/useAuthorizedPersonaPhoto";
 import styles from "../../common/styles/PersonaDetailPage.module.css";
 import { BeneficiarioDeactivationDialog } from "./BeneficiarioDeactivationDialog";
-import { useBeneficiarioDeactivationMutation } from "../hooks/useBeneficiariosMutations";
+import {
+  useBeneficiarioDeactivationMutation,
+  useBeneficiarioReactivationMutation,
+} from "../hooks/useBeneficiariosMutations";
 import { useBeneficiarioDetailQuery } from "../hooks/useBeneficiariosQueries";
 
 const beneficiaryBaseSections = ["informacion", "apoderado", "ficha-medica"] as const;
@@ -78,6 +81,7 @@ function BeneficiarioDetailLayout({
   const navigate = useNavigate();
   const [isDeactivationOpen, setIsDeactivationOpen] = useState(false);
   const deactivation = useBeneficiarioDeactivationMutation(data.id);
+  const reactivation = useBeneficiarioReactivationMutation(data.id);
   const name = personName(data.persona) || "Beneficiario";
   const photoSrc = useAuthorizedPersonaPhoto({
     personaId: data.persona.id,
@@ -121,13 +125,23 @@ function BeneficiarioDetailLayout({
           },
         ]
       : []),
-    ...(permissions?.can_deactivate
+    ...(data.activo !== false && permissions?.can_deactivate
       ? [
           {
             label: "Desactivar",
             onClick: () => setIsDeactivationOpen(true),
             icon: <FiSlash />,
             variant: "danger" as const,
+          },
+        ]
+      : []),
+    ...(data.activo === false && permissions?.can_reactivate
+      ? [
+          {
+            label: reactivation.isPending ? "Activando…" : "Activar",
+            onClick: () => void reactivation.mutateAsync(),
+            icon: <FiCheckCircle />,
+            variant: "secondary" as const,
           },
         ]
       : []),

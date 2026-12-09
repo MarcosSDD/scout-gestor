@@ -9,9 +9,31 @@ from django.contrib.auth import get_user_model
 from catalogos.models import ComposicionPermitida, Distrito, Rama, Zona
 from organizacion.models import GrupoScout, TipoGrupo
 from personas.models import Adulto, Persona, RolAdulto, SexoPersona
-from unidades.models import AdultoUnidadRol, RolAdultoUnidad, Unidad
+from unidades.models import AdultoUnidadRol, CicloTrabajo, RolAdultoUnidad, Unidad
 from api.v1.personas.services import create_adulto_con_asignacion
-from unidades.services import ResponsableRelevoConflict, relevar_responsable_unidad, update_adulto_unidad_rol
+from unidades.services import ResponsableRelevoConflict, close_ciclo_trabajo, create_ciclo_trabajo, relevar_responsable_unidad, update_adulto_unidad_rol
+
+
+class CicloTrabajoTests(TestCase):
+    def setUp(self):
+        self.zona = Zona.objects.create(nombre="Zona ciclo")
+        self.distrito = Distrito.objects.create(nombre="Distrito ciclo", zona=self.zona)
+        self.rama = Rama.objects.create(nombre="Ciclo", edad_minima=11, edad_maxima=15,
+                                        composicion_permitida=ComposicionPermitida.MIXTA,
+                                        nomenclatura_subgrupos="Patrullas")
+        self.grupo = GrupoScout.objects.create(nombre_oficial="Grupo ciclo", distrito=self.distrito,
+                                               zona=self.zona, tipo_grupo=TipoGrupo.PLURICONFESIONAL,
+                                               direccion="Dir", comuna="Santiago")
+        self.unidad = Unidad.objects.create(grupo=self.grupo, rama=self.rama, nombre="Unidad ciclo")
+        self.user = get_user_model().objects.create_user(username="ciclo-staff", is_staff=True)
+
+    def test_unidad_solo_admite_un_ciclo_activo_y_cierre_es_atomico(self):
+        ciclo = create_ciclo_trabajo(user=self.user, data={"unidad": self.unidad, "fecha_inicio": timezone.localdate(), "fecha_termino": timezone.localdate(), "enfasis": "Prueba"})
+        with self.assertRaises(ValidationError):
+            create_ciclo_trabajo(user=self.user, data={"unidad": self.unidad, "fecha_inicio": timezone.localdate(), "fecha_termino": timezone.localdate(), "enfasis": "Prueba"})
+        cerrado = close_ciclo_trabajo(user=self.user, ciclo_id=ciclo.pk, observaciones_salida="Cierre")
+        self.assertFalse(cerrado.activo)
+        self.assertEqual(cerrado.cerrado_por_id, self.user.pk)
 
 
 class AdultoUnidadRolTests(TestCase):

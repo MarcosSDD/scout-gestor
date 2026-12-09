@@ -5,7 +5,10 @@ import { vi } from "vitest";
 
 import type { BeneficiarioDetail } from "../../../../api/personasApi";
 import { renderWithQueryClient } from "../../../../test/renderWithQueryClient";
-import { useBeneficiarioDeactivationMutation } from "../hooks/useBeneficiariosMutations";
+import {
+  useBeneficiarioDeactivationMutation,
+  useBeneficiarioReactivationMutation,
+} from "../hooks/useBeneficiariosMutations";
 import { useBeneficiarioDetailQuery } from "../hooks/useBeneficiariosQueries";
 import { BeneficiarioDetailPage } from "./BeneficiarioDetailPage";
 
@@ -14,6 +17,7 @@ vi.mock("../hooks/useBeneficiariosQueries", () => ({
 }));
 vi.mock("../hooks/useBeneficiariosMutations", () => ({
   useBeneficiarioDeactivationMutation: vi.fn(),
+  useBeneficiarioReactivationMutation: vi.fn(),
 }));
 vi.mock("../../common/hooks/useAuthorizedPersonaPhoto", () => ({
   useAuthorizedPersonaPhoto: () => null,
@@ -29,6 +33,7 @@ const detail: BeneficiarioDetail = {
   fecha_ingreso: "2025-01-01",
 };
 const mutateAsync = vi.fn();
+const reactivateMutateAsync = vi.fn();
 
 function renderPage() {
   const router = createMemoryRouter(
@@ -45,6 +50,7 @@ describe("BeneficiarioDetailPage deactivation", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mutateAsync.mockResolvedValue({});
+    reactivateMutateAsync.mockResolvedValue({});
     vi.mocked(useBeneficiarioDetailQuery).mockReturnValue({
       data: {
         success: true,
@@ -60,6 +66,10 @@ describe("BeneficiarioDetailPage deactivation", () => {
     } as never);
     vi.mocked(useBeneficiarioDeactivationMutation).mockReturnValue({
       mutateAsync,
+      isPending: false,
+    } as never);
+    vi.mocked(useBeneficiarioReactivationMutation).mockReturnValue({
+      mutateAsync: reactivateMutateAsync,
       isPending: false,
     } as never);
   });
@@ -80,6 +90,25 @@ describe("BeneficiarioDetailPage deactivation", () => {
     renderPage();
 
     expect(screen.queryByRole("button", { name: "Desactivar" })).not.toBeInTheDocument();
+  });
+
+  it("shows Activar only for an inactive beneficiary when the API authorizes it", async () => {
+    vi.mocked(useBeneficiarioDetailQuery).mockReturnValue({
+      data: {
+        success: true,
+        message: "OK",
+        data: { ...detail, activo: false },
+        meta: { permissions: { can_deactivate: true, can_reactivate: true } },
+      },
+      isLoading: false,
+      error: null,
+    } as never);
+    const user = userEvent.setup();
+    renderPage();
+
+    expect(screen.queryByRole("button", { name: "Desactivar" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Activar" }));
+    expect(reactivateMutateAsync).toHaveBeenCalledWith();
   });
 
   it("explains when associated guardians will also be deactivated", async () => {

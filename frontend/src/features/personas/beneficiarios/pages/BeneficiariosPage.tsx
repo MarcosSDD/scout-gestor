@@ -112,6 +112,7 @@ function BeneficiariosList({
           role="Beneficiario"
           to={`/app/personas/beneficiarios/${item.id}`}
           cardMeta={query.data?.meta?.cards?.[item.id]}
+          inactive={item.activo === false}
         />
       )}
       isLoading={query.isLoading}

@@ -245,6 +245,11 @@
   margin-left: auto;
 }
 
+.circleAdd { width: 38px; min-height: 38px; padding: 0; border-radius: 50%; }
+.oldCycles { display: grid; gap: 12px; margin-top: 22px; }
+.oldCycles h3 { margin: 0; font-size: .95rem; }
+.cycleNotes { margin: 0; color: #56615b; font-size: .875rem; line-height: 1.45; white-space: pre-wrap; }
+
 .rowAction {
   box-sizing: border-box;
   display: inline-flex;
