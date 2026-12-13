@@ -11,6 +11,7 @@ import { applyDrfErrors } from "../../../../shared/forms/applyDrfErrors";
 import { FormActions } from "../../../../shared/forms/FormActions";
 import { FormErrorSummary } from "../../../../shared/forms/FormErrorSummary";
 import { FormField } from "../../../../shared/forms/FormField";
+import { FormDatePickerField } from "../../../../shared/forms/FormDatePicker";
 import { DropzoneFileInput } from "../../../../shared/forms/DropzoneFileInput";
 import { FormSelect } from "../../../../shared/forms/FormSelect";
 import { FormCheckbox } from "../../../../shared/forms/FormCheckbox";
@@ -209,12 +210,7 @@ export function AdultoAltaPage() {
             <FormField label="Nombres" {...form.register("nombres")} error={errors.nombres?.message} />
             <FormField label="Nombre social (opcional)" {...form.register("nombre_social")} error={errors.nombre_social?.message} />
             <FormField label="Apellidos" {...form.register("apellidos")} error={errors.apellidos?.message} />
-            <FormField
-              label="Fecha de nacimiento"
-              type="date"
-              {...form.register("fecha_nacimiento")}
-              error={errors.fecha_nacimiento?.message}
-            />
+            <FormDatePickerField label="Fecha de nacimiento" control={form.control} name="fecha_nacimiento" error={errors.fecha_nacimiento?.message} />
             <FormSelect label="Sexo" options={sexOptions} {...form.register("sexo")} error={errors.sexo?.message} />
             <FormField label="Dirección" {...form.register("direccion")} error={errors.direccion?.message} />
             <FormField label="Teléfono" type="tel" {...form.register("telefono")} error={errors.telefono?.message} />
@@ -225,11 +221,10 @@ export function AdultoAltaPage() {
           <legend>Certificado de inhabilidades (opcional)</legend>
           <p>Puedes dejar ambos campos pendientes. Si informas uno, debes informar también el otro.</p>
           <div className="form-columns">
-            <FormField
+            <FormDatePickerField
               label="Vigente hasta (opcional)"
-              type="date"
-              min={new Date().toISOString().slice(0, 10)}
-              {...form.register("certificado_vigencia_hasta")}
+              control={form.control}
+              name="certificado_vigencia_hasta"
               error={errors.certificado_vigencia_hasta?.message}
             />
             <DropzoneFileInput

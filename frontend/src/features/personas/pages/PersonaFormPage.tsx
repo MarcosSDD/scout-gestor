@@ -10,6 +10,7 @@ import { DropzoneFileInput } from "../../../shared/forms/DropzoneFileInput";
 import { FormActions } from "../../../shared/forms/FormActions";
 import { FormErrorSummary } from "../../../shared/forms/FormErrorSummary";
 import { FormField } from "../../../shared/forms/FormField";
+import { FormDatePickerField } from "../../../shared/forms/FormDatePicker";
 import { FormSelect } from "../../../shared/forms/FormSelect";
 import { allowDirtyNavigation } from "../../../shared/forms/useDirtyNavigationGuard";
 import { useUnsavedChanges } from "../../../shared/forms/useUnsavedChanges";
@@ -206,12 +207,7 @@ export function PersonaFormPage() {
                 {...form.register("apellidos")}
                 error={errors.apellidos?.message}
               />
-              <FormField
-                label="Fecha de nacimiento"
-                type="date"
-                {...form.register("fecha_nacimiento")}
-                error={errors.fecha_nacimiento?.message}
-              />
+              <FormDatePickerField label="Fecha de nacimiento" control={form.control} name="fecha_nacimiento" error={errors.fecha_nacimiento?.message} />
               <FormSelect
                 label="Sexo"
                 options={[

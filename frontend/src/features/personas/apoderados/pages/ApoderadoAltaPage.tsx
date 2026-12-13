@@ -22,6 +22,7 @@ import {
 import { FormActions } from "../../../../shared/forms/FormActions";
 import { FormErrorSummary } from "../../../../shared/forms/FormErrorSummary";
 import { FormField } from "../../../../shared/forms/FormField";
+import { FormDatePickerField } from "../../../../shared/forms/FormDatePicker";
 import { FormSelect } from "../../../../shared/forms/FormSelect";
 import { useUnsavedChanges } from "../../../../shared/forms/useUnsavedChanges";
 import { allowDirtyNavigation } from "../../../../shared/forms/useDirtyNavigationGuard";
@@ -262,12 +263,7 @@ function ApoderadoAltaFormPage() {
               {...form.register("apoderado.apellidos")}
               error={errors.apoderado?.apellidos?.message}
             />
-            <FormField
-              label="Fecha de nacimiento"
-              type="date"
-              {...form.register("apoderado.fecha_nacimiento")}
-              error={errors.apoderado?.fecha_nacimiento?.message}
-            />
+            <FormDatePickerField label="Fecha de nacimiento" control={form.control} name="apoderado.fecha_nacimiento" error={errors.apoderado?.fecha_nacimiento?.message} />
             <FormSelect
               label="Sexo"
               options={sexOptions}
@@ -346,14 +342,9 @@ function ApoderadoAltaFormPage() {
                   {...form.register(`relaciones.${index}.parentesco`)}
                   error={errors.relaciones?.[index]?.parentesco?.message}
                 />
-                <FormField
-                  label="Fecha de autorización"
-                  type="date"
-                  {...form.register(`relaciones.${index}.fecha_autorizacion`)}
-                  error={
+                <FormDatePickerField label="Fecha de autorización" control={form.control} name={`relaciones.${index}.fecha_autorizacion`} error={
                     errors.relaciones?.[index]?.fecha_autorizacion?.message
-                  }
-                />
+                  } />
                 <label className="form-checkbox">
                   <input
                     type="checkbox"
@@ -550,11 +541,7 @@ function BeneficiarioApoderadosManager({
                 options={relationOptions}
                 {...form.register("relaciones.0.parentesco")}
               />
-              <FormField
-                label="Fecha de autorización"
-                type="date"
-                {...form.register("relaciones.0.fecha_autorizacion")}
-              />
+              <FormDatePickerField label="Fecha de autorización" control={form.control} name="relaciones.0.fecha_autorizacion" />
               <label className="form-checkbox">
                 <input
                   type="checkbox"
@@ -710,12 +697,7 @@ function ContextualGuardianCreate({
             {...form.register("apoderado.apellidos")}
             error={form.formState.errors.apoderado?.apellidos?.message}
           />
-          <FormField
-            label="Fecha de nacimiento"
-            type="date"
-            {...form.register("apoderado.fecha_nacimiento")}
-            error={form.formState.errors.apoderado?.fecha_nacimiento?.message}
-          />
+          <FormDatePickerField label="Fecha de nacimiento" control={form.control} name="apoderado.fecha_nacimiento" error={form.formState.errors.apoderado?.fecha_nacimiento?.message} />
           <FormSelect
             label="Sexo"
             options={sexOptions}
@@ -744,11 +726,7 @@ function ContextualGuardianCreate({
             options={relationOptions}
             {...form.register("relaciones.0.parentesco")}
           />
-          <FormField
-            label="Fecha de autorización"
-            type="date"
-            {...form.register("relaciones.0.fecha_autorizacion")}
-          />
+          <FormDatePickerField label="Fecha de autorización" control={form.control} name="relaciones.0.fecha_autorizacion" />
           <label className="form-checkbox">
             <input
               type="checkbox"

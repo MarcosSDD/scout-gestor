@@ -1,0 +1,40 @@
+.cycle {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 10px 0 0;
+  border: 1px solid #b9d8bd;
+  border-radius: 10px;
+  background: #eef8ef;
+  color: #215b2a;
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+
+.cycle svg {
+  flex: 0 0 auto;
+  margin-top: 2px;
+  font-size: 1rem;
+}
+
+.cycle strong {
+  font-weight: 750;
+}
+
+.compact {
+  padding: 6px 9px;
+}
+
+.notice {
+  display: flex;
+  width: 100%;
+  box-sizing: border-box;
+  margin: 0 0 18px;
+  padding: 12px 14px;
+}
+
+.notice small {
+  display: block;
+  margin-top: 3px;
+  color: #3b7044;
+}

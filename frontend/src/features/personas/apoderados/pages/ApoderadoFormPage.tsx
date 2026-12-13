@@ -8,6 +8,7 @@ import { toApiError } from "../../../../api/errors";
 import { FormActions } from "../../../../shared/forms/FormActions";
 import { FormErrorSummary } from "../../../../shared/forms/FormErrorSummary";
 import { FormField } from "../../../../shared/forms/FormField";
+import { FormDatePickerField } from "../../../../shared/forms/FormDatePicker";
 import { FormSelect } from "../../../../shared/forms/FormSelect";
 import { allowDirtyNavigation } from "../../../../shared/forms/useDirtyNavigationGuard";
 import { useUnsavedChanges } from "../../../../shared/forms/useUnsavedChanges";
@@ -194,12 +195,7 @@ export function ApoderadoFormPage() {
                   {...form.register("persona.apellidos")}
                   error={errors.persona?.apellidos?.message}
                 />
-                <FormField
-                  label="Fecha de nacimiento"
-                  type="date"
-                  {...form.register("persona.fecha_nacimiento")}
-                  error={errors.persona?.fecha_nacimiento?.message}
-                />
+                <FormDatePickerField label="Fecha de nacimiento" control={form.control} name="persona.fecha_nacimiento" error={errors.persona?.fecha_nacimiento?.message} />
                 <FormSelect
                   label="Sexo"
                   options={[
@@ -281,16 +277,11 @@ export function ApoderadoFormPage() {
                           {...form.register(`relaciones.${index}.parentesco`)}
                           error={errors.relaciones?.[index]?.parentesco?.message}
                         />
-                        <FormField
+                        <FormDatePickerField
                           label="Fecha de autorización"
-                          type="date"
-                          {...form.register(
-                            `relaciones.${index}.fecha_autorizacion`,
-                          )}
-                          error={
-                            errors.relaciones?.[index]?.fecha_autorizacion
-                              ?.message
-                          }
+                          control={form.control}
+                          name={`relaciones.${index}.fecha_autorizacion`}
+                          error={errors.relaciones?.[index]?.fecha_autorizacion?.message}
                         />
                         <label className={`form-checkbox ${styles.authorization}`}>
                           <input

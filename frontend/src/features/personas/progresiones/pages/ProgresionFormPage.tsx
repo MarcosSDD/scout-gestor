@@ -9,13 +9,16 @@ import { applyDrfErrors } from "../../../../shared/forms/applyDrfErrors";
 import { FormActions } from "../../../../shared/forms/FormActions";
 import { FormCheckboxGroup } from "../../../../shared/forms/FormCheckboxGroup";
 import { FormErrorSummary } from "../../../../shared/forms/FormErrorSummary";
-import { FormField } from "../../../../shared/forms/FormField";
+import { FormDatePickerField } from "../../../../shared/forms/FormDatePicker";
 import { FormSelect } from "../../../../shared/forms/FormSelect";
 import { FormTextarea } from "../../../../shared/forms/FormTextarea";
 import { allowDirtyNavigation } from "../../../../shared/forms/useDirtyNavigationGuard";
 import { useUnsavedChanges } from "../../../../shared/forms/useUnsavedChanges";
 import { BackLink } from "../../../../shared/ui/BackLink";
 import { ConfirmationDialog } from "../../../../shared/ui/ConfirmationDialog";
+import { useBeneficiarioDetailQuery } from "../../beneficiarios/hooks/useBeneficiariosQueries";
+import { useCiclosQuery } from "../../../unidades/hooks/useStructuralQueries";
+import { CicloAsociado } from "../components/CicloAsociado";
 import { useProgresionMutation } from "../hooks/useProgresionesMutations";
 import {
   useAreasDesarrolloQuery,
@@ -46,6 +49,11 @@ export function ProgresionFormPage() {
   const beneficiario = progressionId(beneficiarioId);
   const progresionIdNumber = progressionId(progresionId);
   const detail = useProgresionQuery(progresionIdNumber);
+  const beneficiarioDetail = useBeneficiarioDetailQuery(beneficiario);
+  const ciclosActivos = useCiclosQuery({
+    unidad_id: beneficiarioDetail.data?.data?.unidad ?? 0,
+    activo: true,
+  });
   const areas = useAreasDesarrolloQuery();
   const mutation = useProgresionMutation(
     beneficiario,
@@ -81,6 +89,7 @@ export function ProgresionFormPage() {
   const unsavedChangesDialog = useUnsavedChanges(form.formState.isDirty);
   const selectedAreas = useWatch({ control: form.control, name: "areas" });
   const errors = form.formState.errors;
+  const cicloActivo = ciclosActivos.data?.data[0];
   function toggleArea(areaId: number) {
     form.setValue(
       "areas",
@@ -97,6 +106,19 @@ export function ProgresionFormPage() {
         <h1 id="progress-form-title">
           {progresionIdNumber ? "Editar progreso" : "Registrar progreso"}
         </h1>
+        {!progresionIdNumber && cicloActivo ? (
+          <CicloAsociado ciclo={cicloActivo} variant="notice" />
+        ) : null}
+        {!progresionIdNumber && beneficiarioDetail.isError ? (
+          <p role="alert">
+            No fue posible comprobar el ciclo activo. <button type="button" onClick={() => void beneficiarioDetail.refetch()}>Reintentar</button>
+          </p>
+        ) : null}
+        {!progresionIdNumber && !beneficiarioDetail.isError && ciclosActivos.isError ? (
+          <p role="alert">
+            No fue posible comprobar el ciclo activo. <button type="button" onClick={() => void ciclosActivos.refetch()}>Reintentar</button>
+          </p>
+        ) : null}
         <form
           className="domain-form"
           noValidate
@@ -134,13 +156,7 @@ export function ProgresionFormPage() {
                 {...form.register("tipo")}
                 error={errors.tipo?.message}
               />
-              <FormField
-                label="Fecha"
-                type="date"
-                max={new Date().toISOString().slice(0, 10)}
-                {...form.register("fecha")}
-                error={errors.fecha?.message}
-              />
+              <FormDatePickerField label="Fecha" control={form.control} name="fecha" error={errors.fecha?.message} />
               <FormTextarea
                 label="Descripción del avance"
                 rows={5}

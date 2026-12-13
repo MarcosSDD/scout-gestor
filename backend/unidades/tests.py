@@ -35,6 +35,17 @@ class CicloTrabajoTests(TestCase):
         self.assertFalse(cerrado.activo)
         self.assertEqual(cerrado.cerrado_por_id, self.user.pk)
 
+    def test_fechas_ciclo_no_superan_dos_anos(self):
+        fecha_fuera_de_rango = timezone.localdate().replace(year=timezone.localdate().year + 3)
+        ciclo = CicloTrabajo(
+            unidad=self.unidad,
+            creado_por=self.user,
+            fecha_inicio=fecha_fuera_de_rango,
+            fecha_termino=fecha_fuera_de_rango,
+        )
+        with self.assertRaises(ValidationError):
+            ciclo.full_clean()
+
 
 class AdultoUnidadRolTests(TestCase):
     def setUp(self):

@@ -1,13 +1,12 @@
 import { z } from "zod";
-
-const today = () => new Date().toISOString().slice(0, 10);
+import { dateInRange, todayInSantiago } from "../../../../shared/forms/dateUtils";
 
 export const progresionSchema = z.object({
   beneficiario: z.number().int().positive(),
   fecha: z
     .string()
     .min(1, "Indica la fecha.")
-    .refine((date) => date <= today(), "La fecha no puede ser futura."),
+    .refine((date) => dateInRange(date, undefined, todayInSantiago()), "La fecha no puede ser futura."),
   tipo: z.enum(["INICIO_CICLO", "DURANTE_CICLO", "FINAL_CICLO"]),
   texto: z.string().trim().min(1, "Describe el avance observado.").max(4000),
   areas: z

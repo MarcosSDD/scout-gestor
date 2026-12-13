@@ -73,7 +73,7 @@ async function fillIdentity({ certificate = true }: { certificate?: boolean } = 
   await user.type(screen.getByLabelText("Dirección"), "Calle Scout 1");
   await user.type(screen.getByLabelText("Teléfono"), "+56911111111");
   if (certificate) {
-    await user.type(screen.getByLabelText("Vigente hasta (opcional)"), "2030-01-01");
+    await user.type(screen.getByLabelText("Vigente hasta (opcional)"), "2027-01-01");
     await user.upload(
       screen.getByLabelText("Certificado PDF (opcional)"),
       new File(["%PDF-1.4"], "certificado.pdf", { type: "application/pdf" }),
@@ -181,7 +181,7 @@ describe("AdultoAltaPage", () => {
   it("requires the certificate PDF and date together", async () => {
     renderPage();
     const user = await fillIdentity({ certificate: false });
-    await user.type(screen.getByLabelText("Vigente hasta (opcional)"), "2030-01-01");
+    await user.type(screen.getByLabelText("Vigente hasta (opcional)"), "2027-01-01");
     await user.selectOptions(screen.getByLabelText("Unidad autorizada"), "12");
     await user.click(screen.getByRole("button", { name: "Crear guiadora / dirigente" }));
 

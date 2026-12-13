@@ -7,6 +7,7 @@ import { toast } from "react-toastify";
 import { FormActions } from "../../../shared/forms/FormActions";
 import { FormErrorSummary } from "../../../shared/forms/FormErrorSummary";
 import { FormField } from "../../../shared/forms/FormField";
+import { FormDatePickerField } from "../../../shared/forms/FormDatePicker";
 import { FormTextarea } from "../../../shared/forms/FormTextarea";
 import { allowDirtyNavigation } from "../../../shared/forms/useDirtyNavigationGuard";
 import { BackLink } from "../../../shared/ui/BackLink";
@@ -46,8 +47,8 @@ export function CicloFormPage() {
     })}>
       <FormErrorSummary errors={form.formState.errors.root ? [{ message: form.formState.errors.root.message }] : []} />
       <div className="form-grid">
-        <FormField label="Fecha de inicio" type="date" {...form.register("fecha_inicio")} error={form.formState.errors.fecha_inicio?.message} />
-        <FormField label="Fecha de término" type="date" {...form.register("fecha_termino")} error={form.formState.errors.fecha_termino?.message} />
+        <FormDatePickerField label="Fecha de inicio" control={form.control} name="fecha_inicio" error={form.formState.errors.fecha_inicio?.message} />
+        <FormDatePickerField label="Fecha de término" control={form.control} name="fecha_termino" error={form.formState.errors.fecha_termino?.message} />
         <FormField label="Énfasis" {...form.register("enfasis")} error={form.formState.errors.enfasis?.message} />
         <FormTextarea label="Observaciones de inicio" rows={5} {...form.register("observaciones_inicio")} error={form.formState.errors.observaciones_inicio?.message} />
       </div>

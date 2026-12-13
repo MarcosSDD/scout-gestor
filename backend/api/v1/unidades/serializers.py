@@ -1,6 +1,7 @@
 import copy
 
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.utils import timezone
 from rest_framework import serializers
 
 from unidades.models import AdultoUnidadRol, CicloTrabajo, RolAdultoUnidad, Subgrupo, SubgrupoMiembro, Unidad
@@ -211,6 +212,22 @@ class CicloTrabajoWriteSerializer(serializers.ModelSerializer):
         fields = ("unidad", "fecha_inicio", "fecha_termino", "enfasis", "observaciones_inicio", "observaciones_salida")
 
     def validate(self, attrs):
+        today = timezone.localdate()
+        try:
+            max_date = today.replace(year=today.year + 2)
+        except ValueError:
+            max_date = today.replace(year=today.year + 2, day=28)
+        inicio = attrs.get("fecha_inicio", getattr(self.instance, "fecha_inicio", None))
+        termino = attrs.get("fecha_termino", getattr(self.instance, "fecha_termino", None))
+        errors = {}
+        if inicio and inicio > max_date:
+            errors["fecha_inicio"] = "La fecha de inicio no puede superar dos anos desde hoy."
+        if termino and termino > max_date:
+            errors["fecha_termino"] = "La fecha de término no puede superar dos anos desde hoy."
+        if inicio and termino and termino < inicio:
+            errors["fecha_termino"] = "La fecha de término no puede ser anterior al inicio."
+        if errors:
+            raise serializers.ValidationError(errors)
         if self.instance is None and attrs.get("observaciones_salida"):
             raise serializers.ValidationError({"observaciones_salida": "La observación de salida se registra al cerrar el ciclo."})
         return attrs

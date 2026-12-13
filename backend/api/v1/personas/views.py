@@ -2,7 +2,7 @@ import json
 
 from django.core.exceptions import PermissionDenied as DjangoPermissionDenied
 from django.core.exceptions import ValidationError as DjangoValidationError
-from django.db.models import Q
+from django.db.models import Prefetch, Q
 from django.http import FileResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -120,6 +120,7 @@ from api.v1.personas.permissions import (
     CanReactivateBeneficiario,
 )
 from api.v1.personas.card_meta import card_meta_for_page
+from api.v1.pagination import PersonaProgressionPagination
 from personas.models import (
     Adulto,
     Apoderado,
@@ -784,6 +785,12 @@ class BeneficiarioListCreateView(_ListResponseMixin, GenericAPIView):
         if unidad_id:
             queryset = queryset.filter(unidad_id=unidad_id)
 
+        sin_subgrupo = _boolean_query_param(request, "sin_subgrupo")
+        if sin_subgrupo:
+            if unidad_id is None:
+                raise ValidationError({"unidad_id": "Este parámetro es obligatorio cuando sin_subgrupo es true"})
+            queryset = queryset.exclude(membresias_subgrupo__subgrupo__unidad_id=unidad_id)
+
         rama_id = _integer_query_param(request, "rama_id")
         if rama_id:
             queryset = queryset.filter(rama_actual_id=rama_id)
@@ -951,13 +958,21 @@ class BeneficiariosAltaApoderadoOptionsView(_ListResponseMixin, GenericAPIView):
 
 class BeneficiarioRetrieveUpdateView(GenericAPIView):
     queryset = Beneficiario.objects.select_related("persona", "rama_actual", "unidad").prefetch_related(
-        "registros_progresion__areas"
+        Prefetch(
+            "registros_progresion",
+            queryset=RegistroProgresionScout.objects.select_related("ciclo").prefetch_related("areas"),
+        )
     )
 
     def get_queryset(self):
         return get_accessible_beneficiarios_qs(self.request.user, include_inactive=True).select_related(
             "persona", "rama_actual", "unidad__grupo"
-        ).prefetch_related("registros_progresion__areas")
+        ).prefetch_related(
+            Prefetch(
+                "registros_progresion",
+                queryset=RegistroProgresionScout.objects.select_related("ciclo").prefetch_related("areas"),
+            )
+        )
 
     def get(self, request, pk):
         instance = get_object_or_404(self.get_queryset(), pk=pk)
@@ -1140,10 +1155,13 @@ class AreaDesarrolloListView(_ListResponseMixin, GenericAPIView):
 
 
 class RegistroProgresionScoutListCreateView(_ListResponseMixin, GenericAPIView):
-    queryset = RegistroProgresionScout.objects.select_related("beneficiario__persona").prefetch_related("areas")
+    queryset = RegistroProgresionScout.objects.select_related("beneficiario__persona", "ciclo").prefetch_related("areas")
+    pagination_class = PersonaProgressionPagination
 
     def get_queryset(self):
-        return get_accessible_progresiones_qs(self.request.user).select_related("beneficiario__persona").prefetch_related("areas")
+        return get_accessible_progresiones_qs(self.request.user).select_related(
+            "beneficiario__persona", "ciclo"
+        ).prefetch_related("areas")
 
     def get(self, request):
         queryset = self.get_queryset()
@@ -1168,7 +1186,8 @@ class RegistroProgresionScoutListCreateView(_ListResponseMixin, GenericAPIView):
         if fecha_hasta:
             queryset = queryset.filter(fecha__lte=fecha_hasta)
 
-        return self._list_response(queryset.distinct(), RegistroProgresionScoutListSerializer)
+        queryset = queryset.distinct().order_by("-fecha", "-id")
+        return self._list_response(queryset, RegistroProgresionScoutListSerializer)
 
     def post(self, request):
         serializer = RegistroProgresionScoutWriteSerializer(data=request.data)
@@ -1186,10 +1205,12 @@ class RegistroProgresionScoutListCreateView(_ListResponseMixin, GenericAPIView):
 
 
 class RegistroProgresionScoutRetrieveUpdateView(GenericAPIView):
-    queryset = RegistroProgresionScout.objects.select_related("beneficiario__persona").prefetch_related("areas")
+    queryset = RegistroProgresionScout.objects.select_related("beneficiario__persona", "ciclo").prefetch_related("areas")
 
     def get_queryset(self):
-        return get_accessible_progresiones_qs(self.request.user).select_related("beneficiario__persona").prefetch_related("areas")
+        return get_accessible_progresiones_qs(self.request.user).select_related(
+            "beneficiario__persona", "ciclo"
+        ).prefetch_related("areas")
 
     def get(self, request, pk):
         instance = get_object_or_404(self.get_queryset(), pk=pk)

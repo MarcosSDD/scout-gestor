@@ -1,4 +1,10 @@
 import { z } from "zod";
+import { dateInRange, todayInSantiago } from "../../../../shared/forms/dateUtils";
+
+export const calendarDateSchema = z.string().refine(
+  (value) => !value || dateInRange(value, undefined, todayInSantiago()),
+  "Indica una fecha válida que no sea futura.",
+);
 
 export const optionalTextSchema = z.string().trim().max(200).optional();
 
@@ -35,7 +41,7 @@ export const personaSchema = z.object({
     .min(1, "Ingresa los apellidos.")
     .max(100)
     .optional(),
-  fecha_nacimiento: z.string().optional(),
+  fecha_nacimiento: calendarDateSchema.optional(),
   sexo: z
     .union([z.literal(""), z.enum(["M", "F", "NB", "OT"])])
     .optional(),
@@ -54,7 +60,7 @@ export const personaEdicionFieldsSchema = z
     nombres: z.string().trim().min(1, "Ingresa los nombres.").max(100).optional(),
     nombre_social: z.string().trim().max(120).optional(),
     apellidos: z.string().trim().min(1, "Ingresa los apellidos.").max(100).optional(),
-    fecha_nacimiento: z.string().optional(),
+    fecha_nacimiento: calendarDateSchema.optional(),
     sexo: z.union([z.literal(""), z.enum(["M", "F", "NB", "OT"])]).optional(),
     direccion: optionalTextSchema,
     telefono: optionalTextSchema,
@@ -66,7 +72,7 @@ export const identitySchema = z.object({
   rut: z.string().trim().min(1, "Ingresa el RUT."),
   nombres: z.string().trim().min(1, "Ingresa los nombres.").max(100),
   apellidos: z.string().trim().min(1, "Ingresa los apellidos.").max(100),
-  fecha_nacimiento: z.string().min(1, "Indica la fecha de nacimiento."),
+  fecha_nacimiento: calendarDateSchema.min(1, "Indica la fecha de nacimiento."),
   sexo: z.enum(["M", "F", "NB", "OT"], { message: "Selecciona el sexo." }),
   direccion: z.string().trim().min(1, "Ingresa la dirección.").max(200),
   telefono: z.string().trim().min(1, "Ingresa el teléfono.").max(30),

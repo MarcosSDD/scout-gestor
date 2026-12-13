@@ -576,14 +576,14 @@ class OpcionesBeneficiariosView(_ListResponseMixin, GenericAPIView):
             if not can_edit_subgrupo(request.user, subgrupo):
                 raise PermissionDenied("No tiene permisos para asignar lideres en este subgrupo")
             queryset = Beneficiario.objects.select_related("persona").filter(
-                membresias_subgrupo__subgrupo=subgrupo, persona__estado=EstadoPersona.ACTIVO
+                membresias_subgrupo__subgrupo=subgrupo, activo=True, persona__estado=EstadoPersona.ACTIVO
             ).distinct()
         else:
             unidad = get_object_or_404(get_accessible_unidades_qs(request.user), pk=request.query_params.get("unidad_id"))
             if not can_manage_unidad_memberships(request.user, unidad):
                 raise PermissionDenied("No tiene permisos para esta unidad")
             queryset = Beneficiario.objects.select_related("persona").filter(
-                unidad=unidad, persona__estado=EstadoPersona.ACTIVO
+                unidad=unidad, activo=True, persona__estado=EstadoPersona.ACTIVO
             ).exclude(membresias_subgrupo__subgrupo__unidad=unidad).distinct()
         if request.query_params.get("search"):
             search = request.query_params["search"].strip()

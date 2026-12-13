@@ -14,10 +14,16 @@ export const useAreasDesarrolloQuery = () =>
     queryFn: () => personaRequest(getAreasDesarrollo),
   });
 
-export const useProgresionesQuery = (beneficiario: number) =>
+export const useProgresionesQuery = (
+  beneficiario: number,
+  params: { page?: number; page_size?: number } = {},
+) =>
   useQuery({
-    queryKey: personasQueryKeys.progresiones(beneficiario),
-    queryFn: () => personaRequest(() => getProgresiones({ beneficiario })),
+    queryKey: personasQueryKeys.progresiones(beneficiario, {
+      page: params.page ?? 1,
+      page_size: params.page_size ?? 20,
+    }),
+    queryFn: () => personaRequest(() => getProgresiones({ beneficiario_id: beneficiario, ...params })),
     enabled: beneficiario > 0,
   });
 

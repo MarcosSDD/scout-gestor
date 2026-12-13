@@ -2,6 +2,7 @@ import { Link, useParams } from "react-router-dom";
 
 import { toApiError } from "../../../../api/errors";
 import { useProgresionesQuery } from "../hooks/useProgresionesQueries";
+import { CicloAsociado } from "../components/CicloAsociado";
 import {
   progressionId,
   progressionTypeLabels,
@@ -36,6 +37,9 @@ export function ProgresionesPage() {
                     {registro.fecha} ·{" "}
                     {registro.areas.map((area) => area.nombre).join(", ")}
                   </span>
+                  {registro.ciclo_resumen ? (
+                    <CicloAsociado ciclo={registro.ciclo_resumen} />
+                  ) : null}
                   <p>{registro.texto}</p>
                   <Link to={`${registro.id}/editar`}>Editar registro</Link>
                 </li>

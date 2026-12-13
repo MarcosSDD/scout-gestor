@@ -9,7 +9,7 @@ import { applyDrfErrors } from "../../../../shared/forms/applyDrfErrors";
 import { DropzoneFileInput } from "../../../../shared/forms/DropzoneFileInput";
 import { FormActions } from "../../../../shared/forms/FormActions";
 import { FormErrorSummary } from "../../../../shared/forms/FormErrorSummary";
-import { FormField } from "../../../../shared/forms/FormField";
+import { FormDatePickerField } from "../../../../shared/forms/FormDatePicker";
 import { allowDirtyNavigation } from "../../../../shared/forms/useDirtyNavigationGuard";
 import { useUnsavedChanges } from "../../../../shared/forms/useUnsavedChanges";
 import { FormPage, QueryFormState } from "../../common/forms/PersonaFormLayout";
@@ -93,12 +93,7 @@ export function CertificadoFormPage() {
         <fieldset>
           <legend>Documento y vigencia</legend>
           <div className="form-grid">
-            <FormField
-              label="Vigente hasta"
-              type="date"
-              {...form.register("certificado_vigencia_hasta")}
-              error={form.formState.errors.certificado_vigencia_hasta?.message}
-            />
+            <FormDatePickerField label="Vigente hasta" control={form.control} name="certificado_vigencia_hasta" error={form.formState.errors.certificado_vigencia_hasta?.message} />
             <DropzoneFileInput
               label="Certificado PDF"
               name="certificado_inhabilidades"

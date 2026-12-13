@@ -37,7 +37,7 @@ from personas.models import (
     SexoPersona,
     TipoRegistroProgresion,
 )
-from unidades.models import AdultoUnidadRol, EstadoUnidad, RolAdultoUnidad, Subgrupo, SubgrupoMiembro, Unidad
+from unidades.models import AdultoUnidadRol, CicloTrabajo, EstadoUnidad, RolAdultoUnidad, Subgrupo, SubgrupoMiembro, Unidad
 from api.v1.personas.serializers import AltaBeneficiarioConApoderadoSerializer
 from api.v1.personas.services import edit_beneficiario_compuesto
 
@@ -1131,6 +1131,7 @@ class PersonasUnidadesApiTests(APITestCase):
 
         self.assertEqual(create_response.status_code, status.HTTP_201_CREATED)
         self.assertEqual(create_response.data["data"]["areas"][0]["codigo"], "CREATIVIDAD")
+        self.assertIsNone(create_response.data["data"]["ciclo_resumen"])
 
         list_response = self.client.get(
             reverse("v1:progresiones-list"),
@@ -1138,6 +1139,59 @@ class PersonasUnidadesApiTests(APITestCase):
         )
         self.assertEqual(list_response.status_code, status.HTTP_200_OK)
         self.assertEqual(len(list_response.data["data"]), 1)
+
+    def test_progresion_expone_resumen_de_ciclo_en_listado_detalle_y_beneficiario(self):
+        self._authenticate()
+        beneficiario = self._create_beneficiario_fixture(
+            self._create_persona_fixture(rut="12.000.005-7", email="progresion-ciclo.stage4@scouts.cl")
+        )
+        ciclo = CicloTrabajo.objects.create(
+            unidad=self.unidad,
+            creado_por=self.user,
+            fecha_inicio="2026-01-01",
+            fecha_termino="2026-06-30",
+            enfasis="Vida al aire libre",
+        )
+        area = AreaDesarrollo.objects.get(codigo="CREATIVIDAD")
+
+        create_response = self.client.post(
+            reverse("v1:progresiones-list"),
+            {
+                "beneficiario": beneficiario.id,
+                "fecha": "2026-01-15",
+                "tipo": TipoRegistroProgresion.INICIO_CICLO,
+                "texto": "Comienza el ciclo.",
+                "areas": [area.id],
+            },
+            format="json",
+        )
+
+        self.assertEqual(create_response.status_code, status.HTTP_201_CREATED)
+        expected = {
+            "id": ciclo.id,
+            "enfasis": "Vida al aire libre",
+            "fecha_inicio": "2026-01-01",
+            "fecha_termino": "2026-06-30",
+        }
+        registro_id = create_response.data["data"]["id"]
+        self.assertEqual(create_response.data["data"]["ciclo_resumen"], expected)
+
+        list_response = self.client.get(reverse("v1:progresiones-list"), {"beneficiario_id": beneficiario.id})
+        self.assertEqual(list_response.status_code, status.HTTP_200_OK)
+        self.assertEqual(list_response.data["data"][0]["ciclo_resumen"], expected)
+
+        detail_response = self.client.get(reverse("v1:progresiones-detail", kwargs={"pk": registro_id}))
+        self.assertEqual(detail_response.status_code, status.HTTP_200_OK)
+        self.assertEqual(detail_response.data["data"]["ciclo_resumen"], expected)
+
+        beneficiario_response = self.client.get(
+            reverse("v1:beneficiarios-detail", kwargs={"pk": beneficiario.id})
+        )
+        self.assertEqual(beneficiario_response.status_code, status.HTTP_200_OK)
+        self.assertEqual(
+            beneficiario_response.data["data"]["registros_progresion_recientes"][0]["ciclo_resumen"],
+            expected,
+        )
 
     def test_progresion_requiere_area_y_no_permite_fecha_futura(self):
         self._authenticate()
@@ -1173,6 +1227,82 @@ class PersonasUnidadesApiTests(APITestCase):
         )
         self.assertEqual(fecha_futura_response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertIn("fecha", str(fecha_futura_response.data["error"]["details"]))
+
+    def test_progresiones_page_size_tres_y_navegacion_conservan_el_envelope(self):
+        self._authenticate()
+        beneficiario = self._create_beneficiario_fixture(
+            self._create_persona_fixture(rut="10.000.006-7", email="progresion-page@scouts.cl")
+        )
+        area = AreaDesarrollo.objects.get(codigo="CARACTER")
+        registros = []
+        for days_ago in range(7):
+            registro = RegistroProgresionScout.objects.create(
+                beneficiario=beneficiario,
+                fecha=timezone.localdate() - timezone.timedelta(days=days_ago),
+                tipo=TipoRegistroProgresion.DURANTE_CICLO,
+                texto=f"Registro {days_ago}",
+            )
+            registro.areas.add(area)
+            registros.append(registro)
+
+        first = self.client.get(
+            reverse("v1:progresiones-list"),
+            {"beneficiario_id": beneficiario.id, "page": 1, "page_size": 3},
+        )
+        self.assertEqual(first.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(first.data["data"]), 3)
+        self.assertEqual(first.data["meta"]["count"], 7)
+        self.assertIsNone(first.data["meta"]["previous"])
+        self.assertIsNotNone(first.data["meta"]["next"])
+        self.assertEqual(
+            [item["id"] for item in first.data["data"]],
+            [registro.id for registro in registros[:3]],
+        )
+
+        second = self.client.get(first.data["meta"]["next"])
+        self.assertEqual(second.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(second.data["data"]), 3)
+        self.assertIsNotNone(second.data["meta"]["previous"])
+        self.assertEqual(
+            [item["id"] for item in second.data["data"]],
+            [registro.id for registro in registros[3:6]],
+        )
+
+    def test_progresiones_page_size_invalido_se_rechaza_y_excesivo_se_acota(self):
+        self._authenticate()
+        invalid = self.client.get(
+            reverse("v1:progresiones-list"), {"page_size": "0"}
+        )
+        self.assertEqual(invalid.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertFalse(invalid.data["success"])
+        self.assertIn("page_size", invalid.data["error"]["details"])
+
+        malformed = self.client.get(
+            reverse("v1:progresiones-list"), {"page_size": "nope"}
+        )
+        self.assertEqual(malformed.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("page_size", malformed.data["error"]["details"])
+
+        beneficiario = self._create_beneficiario_fixture(
+            self._create_persona_fixture(rut="10.000.007-5", email="progresion-limit@scouts.cl")
+        )
+        area = AreaDesarrollo.objects.get(codigo="CARACTER")
+        for index in range(101):
+            registro = RegistroProgresionScout.objects.create(
+                beneficiario=beneficiario,
+                fecha=timezone.localdate(),
+                tipo=TipoRegistroProgresion.DURANTE_CICLO,
+                texto=f"Registro limite {index}",
+            )
+            registro.areas.add(area)
+
+        too_large = self.client.get(
+            reverse("v1:progresiones-list"),
+            {"beneficiario_id": beneficiario.id, "page_size": "100000"},
+        )
+        self.assertEqual(too_large.status_code, status.HTTP_200_OK)
+        self.assertEqual(too_large.data["meta"]["count"], 101)
+        self.assertEqual(len(too_large.data["data"]), 100)
 
     def test_unidades_adulto_rol_no_se_restringe_por_sexo(self):
         self._authenticate()
@@ -3842,6 +3972,43 @@ class RbacApiTests(APITestCase):
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data["data"], [])
+
+    def test_beneficiarios_sin_subgrupo_respeta_scope_y_unidad(self):
+        subgrupo = Subgrupo.objects.create(nombre="Patrulla con miembro", unidad=self.unidad)
+        SubgrupoMiembro.objects.create(subgrupo=subgrupo, beneficiario=self.beneficiario)
+
+        persona_sin_subgrupo = Persona.objects.create(
+            rut="20.000.012-0",
+            nombres="Ben",
+            apellidos="SinSubgrupo",
+            fecha_nacimiento="2013-04-01",
+            sexo=SexoPersona.MASCULINO,
+            direccion="Dir",
+            telefono="12",
+        )
+        sin_subgrupo = Beneficiario.objects.create(
+            persona=persona_sin_subgrupo,
+            rama_actual=self.rama,
+            unidad=self.unidad,
+            fecha_ingreso=timezone.localdate(),
+        )
+
+        self._auth("colab")
+        response = self.client.get(
+            reverse("v1:beneficiarios-list"),
+            {"unidad_id": self.unidad.id, "sin_subgrupo": "true"},
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual([item["id"] for item in response.data["data"]], [sin_subgrupo.id])
+
+    def test_beneficiarios_sin_subgrupo_exige_unidad(self):
+        self._auth("colab")
+
+        response = self.client.get(reverse("v1:beneficiarios-list"), {"sin_subgrupo": "true"})
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("unidad_id", response.data["error"]["details"])
 
     def test_apoderado_edicion_rechaza_inyeccion_de_fk_sin_escritura(self):
         self._auth("asis")

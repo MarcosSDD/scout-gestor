@@ -210,11 +210,21 @@ class CicloTrabajo(TimeStampedModel):
 
     def clean(self):
         from django.core.exceptions import ValidationError
+        from django.utils import timezone
 
         if self.activo and self.unidad.estado != EstadoUnidad.ACTIVA:
             raise ValidationError({"unidad": "Solo se puede abrir un ciclo en una unidad activa."})
         if self.fecha_inicio and self.fecha_termino and self.fecha_termino < self.fecha_inicio:
             raise ValidationError({"fecha_termino": "La fecha de término no puede ser anterior al inicio."})
+        hoy = timezone.localdate()
+        try:
+            max_fecha = hoy.replace(year=hoy.year + 2)
+        except ValueError:  # 29 de febrero
+            max_fecha = hoy.replace(year=hoy.year + 2, day=28)
+        if self.fecha_inicio and self.fecha_inicio > max_fecha:
+            raise ValidationError({"fecha_inicio": "La fecha de inicio no puede superar dos anos desde hoy."})
+        if self.fecha_termino and self.fecha_termino > max_fecha:
+            raise ValidationError({"fecha_termino": "La fecha de término no puede superar dos anos desde hoy."})
         if self.activo and (self.cerrado_por_id or self.cerrado_at):
             raise ValidationError({"activo": "Un ciclo activo no puede tener datos de cierre."})
         if not self.activo and not self.observaciones_salida.strip():

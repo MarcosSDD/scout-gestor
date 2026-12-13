@@ -10,6 +10,7 @@ import { AsyncOptionSelect } from "../../../../shared/forms/AsyncOptionSelect";
 import { FormActions } from "../../../../shared/forms/FormActions";
 import { FormErrorSummary } from "../../../../shared/forms/FormErrorSummary";
 import { FormField } from "../../../../shared/forms/FormField";
+import { FormDatePickerField } from "../../../../shared/forms/FormDatePicker";
 import { DropzoneFileInput } from "../../../../shared/forms/DropzoneFileInput";
 import { FormSelect } from "../../../../shared/forms/FormSelect";
 import { useUnsavedChanges } from "../../../../shared/forms/useUnsavedChanges";
@@ -243,12 +244,7 @@ export function BeneficiarioApoderadoExistentePage() {
               {...form.register("beneficiario.apellidos")}
               error={errors.beneficiario?.apellidos?.message}
             />
-            <FormField
-              label="Fecha de nacimiento"
-              type="date"
-              {...form.register("beneficiario.fecha_nacimiento")}
-              error={errors.beneficiario?.fecha_nacimiento?.message}
-            />
+            <FormDatePickerField label="Fecha de nacimiento" control={form.control} name="beneficiario.fecha_nacimiento" error={errors.beneficiario?.fecha_nacimiento?.message} />
             <FormField
               label="Dirección"
               {...form.register("beneficiario.direccion")}
@@ -272,12 +268,7 @@ export function BeneficiarioApoderadoExistentePage() {
               {...form.register("beneficiario.sexo")}
               error={errors.beneficiario?.sexo?.message}
             />
-            <FormField
-              label="Fecha de ingreso"
-              type="date"
-              {...form.register("beneficiario.fecha_ingreso")}
-              error={errors.beneficiario?.fecha_ingreso?.message}
-            />
+            <FormDatePickerField label="Fecha de ingreso" control={form.control} name="beneficiario.fecha_ingreso" error={errors.beneficiario?.fecha_ingreso?.message} />
             <FormSelect
               label="Unidad autorizada"
               options={options.map((item) => ({
@@ -345,12 +336,7 @@ export function BeneficiarioApoderadoExistentePage() {
               {...form.register("relacion.parentesco")}
               error={errors.relacion?.parentesco?.message}
             />
-            <FormField
-              label="Fecha de autorización"
-              type="date"
-              {...form.register("relacion.fecha_autorizacion")}
-              error={errors.relacion?.fecha_autorizacion?.message}
-            />
+            <FormDatePickerField label="Fecha de autorización" control={form.control} name="relacion.fecha_autorizacion" error={errors.relacion?.fecha_autorizacion?.message} />
             <label className="form-checkbox">
               <input
                 type="checkbox"

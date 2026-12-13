@@ -636,10 +636,10 @@ def get_shared_editable_apoderado_relations(user, apoderado: Apoderado):
 
 def get_accessible_progresiones_qs(user):
     if is_full_access(user):
-        return RegistroProgresionScout.objects.filter(beneficiario__activo=True)
+        return RegistroProgresionScout.objects.filter(beneficiario__activo=True).select_related("ciclo")
     return RegistroProgresionScout.objects.filter(
         beneficiario__in=get_editable_beneficiarios_qs(user), beneficiario__activo=True
-    ).distinct()
+    ).select_related("ciclo").distinct()
 
 
 def get_editable_beneficiarios_qs(user):

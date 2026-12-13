@@ -182,10 +182,18 @@ export type AreaDesarrollo = {
 export type RegistroProgresion = {
   id: number;
   beneficiario: number;
+  ciclo: number | null;
+  ciclo_resumen: CicloResumen | null;
   fecha: string;
   tipo: "INICIO_CICLO" | "DURANTE_CICLO" | "FINAL_CICLO";
   texto: string;
   areas: AreaDesarrollo[];
+};
+export type CicloResumen = {
+  id: number;
+  enfasis: string;
+  fecha_inicio: string;
+  fecha_termino: string;
 };
 export type PersonaPatch = Partial<
   Omit<PersonaDetail, "id" | "foto_disponible" | "portada_disponible">
@@ -420,6 +428,7 @@ export type BeneficiariosQueryParams = ListQueryParams & CardQueryParams & {
   unidad_id?: number;
   rama_id?: number;
   grupo_id?: number;
+  sin_subgrupo?: boolean;
 };
 export type ApoderadosQueryParams = ListQueryParams & CardQueryParams & {
   es_miembro_comite?: string;
@@ -733,7 +742,13 @@ export async function getAreasDesarrollo() {
   );
   return data;
 }
-export async function getProgresiones(params: { beneficiario?: number } = {}) {
+export type ProgresionesQueryParams = {
+  beneficiario_id?: number;
+  page?: number;
+  page_size?: number;
+};
+
+export async function getProgresiones(params: ProgresionesQueryParams = {}) {
   return getList<RegistroProgresion>("/personas/progresiones/", params);
 }
 export const getProgresion = (id: number) =>

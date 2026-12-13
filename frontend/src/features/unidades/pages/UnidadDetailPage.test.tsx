@@ -13,6 +13,7 @@ import {
   deactivateUnidad,
   reactivateUnidad,
 } from "../../../api/unidadesApi";
+import { getBeneficiarios } from "../../../api/personasApi";
 import { renderWithQueryClient } from "../../../test/renderWithQueryClient";
 import { UnidadDetailPage } from "./UnidadDetailPage";
 
@@ -21,6 +22,7 @@ vi.mock("../../../api/unidadesApi", () => ({
   getSubgrupo: vi.fn(), getSubgrupoMiembros: vi.fn(), getSubgrupoMiembro: vi.fn(),
   getAdultoUnidadRol: vi.fn(), deactivateUnidad: vi.fn(), reactivateUnidad: vi.fn(),
 }));
+vi.mock("../../../api/personasApi", () => ({ getBeneficiarios: vi.fn() }));
 
 const emptyMeta = { count: 0, next: null, previous: null };
 
@@ -64,6 +66,7 @@ describe("UnidadDetailPage", () => {
       data: { id: 40, subgrupo: 12, subgrupo_nombre: "Patrulla Águila", beneficiario: 5, beneficiario_persona_nombre: "Ana Soto" },
       meta: { permissions: { can_reassign: true } },
     });
+    vi.mocked(getBeneficiarios).mockResolvedValue({ success: true, message: "OK", data: [], meta: emptyMeta });
     vi.mocked(getAdultoUnidadRol).mockResolvedValue({
       success: true, message: "OK",
       data: { id: 21, unidad: 7, unidad_nombre: "Manada Amanecer", adulto: 3, adulto_persona_nombre: "Camila Rojas", rol: "RESPONSABLE" },
@@ -227,6 +230,27 @@ describe("UnidadDetailPage", () => {
     );
     expect(screen.getByText("Líder")).toBeInTheDocument();
     expect(await screen.findByRole("link", { name: "Reasignar" })).toHaveAttribute("href", "/app/unidades/miembros/40/reasignar");
+  });
+
+  it("shows active beneficiaries without a subgroup in a warning section", async () => {
+    vi.mocked(getBeneficiarios).mockResolvedValue({
+      success: true,
+      message: "OK",
+      data: [{ id: 9, persona: 19, persona_nombre: "Ben Sin Subgrupo", activo: true }],
+      meta: { count: 1, next: null, previous: null },
+    } as never);
+
+    renderUnit("subgrupos");
+
+    expect(await screen.findByRole("heading", { level: 3, name: "Sin Subgrupo" })).toBeInTheDocument();
+    expect(screen.getByText("Estos beneficiarios activos aún no tienen un subgrupo asignado.")).toBeInTheDocument();
+    expect(screen.getByText("Ben Sin Subgrupo")).toBeInTheDocument();
+    expect(getBeneficiarios).toHaveBeenCalledWith({
+      unidad_id: 7,
+      estado: "ACTIVO",
+      sin_subgrupo: true,
+      page: 1,
+    });
   });
 
   it("keeps membership actions without exposing subgroup editing when the backend denies it", async () => {

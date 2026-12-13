@@ -9,6 +9,7 @@ import { toApiError } from "../../../../api/errors";
 import { AsyncOptionSelect } from "../../../../shared/forms/AsyncOptionSelect";
 import { FormActions } from "../../../../shared/forms/FormActions";
 import { FormField } from "../../../../shared/forms/FormField";
+import { FormDatePicker, FormDatePickerField } from "../../../../shared/forms/FormDatePicker";
 import { FormSelect } from "../../../../shared/forms/FormSelect";
 import { DetailState } from "../../../../shared/details/DetailState";
 import { ApoderadoBeneficiariosList } from "../components/ApoderadoBeneficiariosList";
@@ -168,11 +169,10 @@ export function ApoderadoBeneficiariosManagerPage() {
                   setParentesco(event.target.value as BeneficiarioExistenteAltaFormValues["relacion"]["parentesco"])
                 }
               />
-              <FormField
+              <FormDatePicker
                 label="Fecha de autorización"
-                type="date"
                 value={fechaAutorizacion}
-                onChange={(event) => setFechaAutorizacion(event.target.value)}
+                onChange={setFechaAutorizacion}
               />
               <label className="form-checkbox">
                 <input
@@ -345,12 +345,12 @@ function ContextualBeneficiaryCreate({
           <FormField label="RUT" {...form.register("beneficiario.rut")} error={errors.beneficiario?.rut?.message} />
           <FormField label="Nombres" {...form.register("beneficiario.nombres")} error={errors.beneficiario?.nombres?.message} />
           <FormField label="Apellidos" {...form.register("beneficiario.apellidos")} error={errors.beneficiario?.apellidos?.message} />
-          <FormField label="Fecha de nacimiento" type="date" {...form.register("beneficiario.fecha_nacimiento")} error={errors.beneficiario?.fecha_nacimiento?.message} />
+          <FormDatePickerField label="Fecha de nacimiento" control={form.control} name="beneficiario.fecha_nacimiento" error={errors.beneficiario?.fecha_nacimiento?.message} />
           <FormField label="Dirección" {...form.register("beneficiario.direccion")} error={errors.beneficiario?.direccion?.message} />
           <FormField label="Teléfono" type="tel" {...form.register("beneficiario.telefono")} error={errors.beneficiario?.telefono?.message} />
           <FormField label="Correo" type="email" {...form.register("beneficiario.email")} error={errors.beneficiario?.email?.message} />
           <FormSelect label="Sexo" options={sexOptions} {...form.register("beneficiario.sexo")} error={errors.beneficiario?.sexo?.message} />
-          <FormField label="Fecha de ingreso" type="date" {...form.register("beneficiario.fecha_ingreso")} error={errors.beneficiario?.fecha_ingreso?.message} />
+          <FormDatePickerField label="Fecha de ingreso" control={form.control} name="beneficiario.fecha_ingreso" error={errors.beneficiario?.fecha_ingreso?.message} />
           <FormSelect
             label="Unidad autorizada"
             options={options.map((item) => ({ value: String(item.id), label: `${item.nombre} · ${item.grupo_nombre} · ${item.rama_nombre}` }))}
@@ -365,7 +365,7 @@ function ContextualBeneficiaryCreate({
         <legend>Relación y autorización</legend>
         <div className="form-grid">
           <FormSelect label="Parentesco" options={relationOptions} {...form.register("relacion.parentesco")} error={errors.relacion?.parentesco?.message} />
-          <FormField label="Fecha de autorización" type="date" {...form.register("relacion.fecha_autorizacion")} error={errors.relacion?.fecha_autorizacion?.message} />
+          <FormDatePickerField label="Fecha de autorización" control={form.control} name="relacion.fecha_autorizacion" error={errors.relacion?.fecha_autorizacion?.message} />
           <label className="form-checkbox">
             <input type="checkbox" {...form.register("relacion.autoriza_salidas_terreno")} />{" "}
             Autoriza salidas a terreno

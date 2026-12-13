@@ -86,6 +86,13 @@ class Persona(TimeStampedModel):
     def __str__(self) -> str:
         return f"{self.nombres} {self.apellidos}"
 
+    def clean(self) -> None:
+        from django.core.exceptions import ValidationError
+        from django.utils import timezone
+
+        if self.fecha_nacimiento and self.fecha_nacimiento > timezone.localdate():
+            raise ValidationError({"fecha_nacimiento": "La fecha de nacimiento no puede ser futura"})
+
     def save(self, *args, **kwargs):
         self.rut = normalizar_rut(self.rut)
         self.nombre_social = (self.nombre_social.strip() or None) if self.nombre_social else None
@@ -148,8 +155,16 @@ class Adulto(TimeStampedModel):
             })
         if not puede_pendiente and not certificado:
             raise ValidationError({"certificado_inhabilidades": "El certificado es obligatorio"})
-        if self.activo and vigencia is not None and vigencia < timezone.localdate():
+        if vigencia is not None and vigencia < timezone.localdate():
             raise ValidationError({"certificado_vigencia_hasta": "El certificado no puede estar vencido"})
+        if vigencia is not None:
+            hoy = timezone.localdate()
+            try:
+                max_vigencia = hoy.replace(year=hoy.year + 2)
+            except ValueError:  # 29 de febrero
+                max_vigencia = hoy.replace(year=hoy.year + 2, day=28)
+            if vigencia > max_vigencia:
+                raise ValidationError({"certificado_vigencia_hasta": "La vigencia del certificado no puede superar dos anos"})
 
         hoy = timezone.localdate()
         edad = hoy.year - self.persona.fecha_nacimiento.year
@@ -335,6 +350,11 @@ class Beneficiario(TimeStampedModel):
             if composicion == ComposicionPermitida.SOLO_MUJERES and sexo != SexoPersona.FEMENINO:
                 raise ValidationError({"persona": "La unidad permite solo beneficiarias mujeres"})
 
+        from django.utils import timezone
+
+        if self.fecha_ingreso and self.fecha_ingreso > timezone.localdate():
+            raise ValidationError({"fecha_ingreso": "La fecha de ingreso no puede ser futura"})
+
 
 class AreaDesarrollo(TimeStampedModel):
     codigo = models.CharField(max_length=30, unique=True)
@@ -433,9 +453,13 @@ class ApoderadoBeneficiario(TimeStampedModel):
 
     def clean(self) -> None:
         from django.core.exceptions import ValidationError
+        from django.utils import timezone
+
         if self.activo and (self.fecha_baja or self.motivo_baja or self.baja_por_id):
             raise ValidationError({"activo": "Una relacion activa no puede tener datos de baja"})
         if not self.activo and not self.fecha_baja:
             raise ValidationError({"fecha_baja": "La fecha de baja es obligatoria"})
+        if self.fecha_autorizacion and self.fecha_autorizacion > timezone.localdate():
+            raise ValidationError({"fecha_autorizacion": "La fecha de autorizacion no puede ser futura"})
 
 # Create your models here.

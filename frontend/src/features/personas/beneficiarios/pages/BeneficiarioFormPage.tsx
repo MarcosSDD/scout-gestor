@@ -12,6 +12,7 @@ import { DropzoneFileInput } from "../../../../shared/forms/DropzoneFileInput";
 import { FormActions } from "../../../../shared/forms/FormActions";
 import { FormErrorSummary } from "../../../../shared/forms/FormErrorSummary";
 import { FormField } from "../../../../shared/forms/FormField";
+import { FormDatePickerField } from "../../../../shared/forms/FormDatePicker";
 import { FormSelect } from "../../../../shared/forms/FormSelect";
 import { allowDirtyNavigation } from "../../../../shared/forms/useDirtyNavigationGuard";
 import { useUnsavedChanges } from "../../../../shared/forms/useUnsavedChanges";
@@ -231,12 +232,7 @@ export function BeneficiarioFormPage() {
                   {...form.register("persona.apellidos")}
                   error={errors.persona?.apellidos?.message}
                 />
-                <FormField
-                  label="Fecha de nacimiento"
-                  type="date"
-                  {...form.register("persona.fecha_nacimiento")}
-                  error={errors.persona?.fecha_nacimiento?.message}
-                />
+                <FormDatePickerField label="Fecha de nacimiento" control={form.control} name="persona.fecha_nacimiento" error={errors.persona?.fecha_nacimiento?.message} />
                 <FormSelect
                   label="Sexo"
                   options={[
@@ -280,12 +276,7 @@ export function BeneficiarioFormPage() {
               <legend>Datos de beneficiario</legend>
               <div className="form-grid">
                 {canProfileData ? (
-                  <FormField
-                    label="Fecha de ingreso"
-                    type="date"
-                    {...form.register("beneficiario.fecha_ingreso")}
-                    error={errors.beneficiario?.fecha_ingreso?.message}
-                  />
+                  <FormDatePickerField label="Fecha de ingreso" control={form.control} name="beneficiario.fecha_ingreso" error={errors.beneficiario?.fecha_ingreso?.message} />
                 ) : null}
                 {canChooseUnit ? (
                   <FormSelect

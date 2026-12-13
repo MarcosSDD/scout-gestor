@@ -373,6 +373,28 @@ class StructuralAuthorizationTests(StructuralFixtureMixin, APITestCase):
         self.assertTrue(destinations.data["data"])
         self.assertEqual(set(destinations.data["data"][0]), {"id", "nombre", "unidad", "unidad_nombre"})
 
+    def test_beneficiario_options_exclude_inactive_records(self):
+        inactive_available = self.make_beneficiario("29292929-9", SexoPersona.MASCULINO, self.unidad)
+        inactive_available.activo = False
+        inactive_available.save(update_fields=["activo"])
+        inactive_member = self.make_beneficiario("30303030-0", SexoPersona.MASCULINO, self.unidad)
+        inactive_member.activo = False
+        inactive_member.save(update_fields=["activo"])
+        SubgrupoMiembro.objects.create(subgrupo=self.subgrupo, beneficiario=inactive_member)
+
+        self._auth(self.asistente)
+        membership_options = self.client.get(
+            reverse("v1:unidades-opciones-beneficiarios"), {"unidad_id": self.unidad.id}
+        )
+        leader_options = self.client.get(
+            reverse("v1:unidades-opciones-beneficiarios"), {"subgrupo_id": self.subgrupo.id}
+        )
+
+        self.assertEqual(membership_options.status_code, status.HTTP_200_OK)
+        self.assertEqual(leader_options.status_code, status.HTTP_200_OK)
+        self.assertNotIn(inactive_available.id, {item["id"] for item in membership_options.data["data"]})
+        self.assertNotIn(inactive_member.id, {item["id"] for item in leader_options.data["data"]})
+
     def test_all_unit_roles_can_read_only_their_group_structure(self):
         for user in (self.manager, self.responsable, self.asistente, self.colaborador):
             with self.subTest(user=user.username):

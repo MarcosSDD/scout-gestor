@@ -22,7 +22,7 @@ const detail = {
   isLoading: false,
   isError: false,
   data: {
-    data: { certificado_vigencia_hasta: "2030-01-01" },
+    data: { certificado_vigencia_hasta: "2027-01-01" },
     meta: { permissions: { can_renew_certificate: true } },
   },
 };
@@ -92,7 +92,7 @@ describe("CertificadoFormPage", () => {
     await user.click(screen.getByRole("button", { name: "Renovar certificado" }));
 
     expect(mutation.mutateAsync).toHaveBeenCalledWith({
-      certificado_vigencia_hasta: "2030-01-01",
+      certificado_vigencia_hasta: "2027-01-01",
       certificado_inhabilidades: certificate,
     });
     expect(await screen.findByText("Ficha del adulto")).toBeInTheDocument();

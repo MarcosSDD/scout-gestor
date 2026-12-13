@@ -426,6 +426,57 @@
   line-height: 1.4;
 }
 
+.unassignedSection {
+  display: grid;
+  gap: 12px;
+  margin-top: 20px;
+  border: 1px solid #e3ad39;
+  border-radius: 14px;
+  padding: 14px;
+  background: #fff9e8;
+}
+
+.unassignedHeader {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.unassignedIcon {
+  display: grid;
+  flex: 0 0 auto;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: #fff0c2;
+  color: #8a5700;
+  font-size: 18px;
+  place-items: center;
+}
+
+.unassignedHeader h3,
+.unassignedHeader p {
+  margin: 0;
+}
+
+.unassignedHeader h3 {
+  color: #6b4400;
+  font-family: var(--font-sans, Montserrat, system-ui, sans-serif);
+  font-size: 0.95rem;
+}
+
+.unassignedHeader p {
+  margin-top: 2px;
+  color: #705300;
+  font-family: var(--font-body, Roboto, system-ui, sans-serif);
+  font-size: 0.8125rem;
+  line-height: 1.4;
+}
+
+.unassignedSection .memberList {
+  border-color: #eacb82;
+}
+
 .rolePill {
   display: inline-flex;
   align-items: center;

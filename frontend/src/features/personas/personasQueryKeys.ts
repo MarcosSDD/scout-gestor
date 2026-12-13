@@ -28,8 +28,10 @@ export const personasQueryKeys = {
   adulto: (id: number) => ["personas", "adultos", "detail", id] as const,
   ramas: ["catalogos", "ramas"] as const,
   areasDesarrollo: ["personas", "areas-desarrollo"] as const,
-  progresiones: (beneficiario: number) =>
-    ["personas", "progresiones", beneficiario] as const,
+  progresiones: (beneficiario: number, params?: { page: number; page_size: number }) =>
+    params
+      ? (["personas", "progresiones", beneficiario, params] as const)
+      : (["personas", "progresiones", beneficiario] as const),
   progresion: (id: number) => ["personas", "progresion", id] as const,
   altaUnidades: ["personas", "altas", "beneficiario", "unidades"] as const,
   altaAdultoUnidades: ["personas", "altas", "adulto", "unidades"] as const,

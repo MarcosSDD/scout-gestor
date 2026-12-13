@@ -11,6 +11,7 @@ import { DropzoneFileInput } from "../../../../shared/forms/DropzoneFileInput";
 import { FormActions } from "../../../../shared/forms/FormActions";
 import { FormErrorSummary } from "../../../../shared/forms/FormErrorSummary";
 import { FormField } from "../../../../shared/forms/FormField";
+import { FormDatePickerField } from "../../../../shared/forms/FormDatePicker";
 import { FormSelect } from "../../../../shared/forms/FormSelect";
 import { allowDirtyNavigation } from "../../../../shared/forms/useDirtyNavigationGuard";
 import { useUnsavedChanges } from "../../../../shared/forms/useUnsavedChanges";
@@ -183,12 +184,7 @@ export function NuevoBeneficiarioPage({
               {...form.register("beneficiario.apellidos")}
               error={errors.beneficiario?.apellidos?.message}
             />
-            <FormField
-              label="Fecha de nacimiento"
-              type="date"
-              {...form.register("beneficiario.fecha_nacimiento")}
-              error={errors.beneficiario?.fecha_nacimiento?.message}
-            />
+            <FormDatePickerField label="Fecha de nacimiento" control={form.control} name="beneficiario.fecha_nacimiento" error={errors.beneficiario?.fecha_nacimiento?.message} />
             <FormField
               label="Dirección"
               required
@@ -219,12 +215,7 @@ export function NuevoBeneficiarioPage({
               {...form.register("beneficiario.sexo")}
               error={errors.beneficiario?.sexo?.message}
             />
-            <FormField
-              label="Fecha de ingreso"
-              type="date"
-              {...form.register("beneficiario.fecha_ingreso")}
-              error={errors.beneficiario?.fecha_ingreso?.message}
-            />
+            <FormDatePickerField label="Fecha de ingreso" control={form.control} name="beneficiario.fecha_ingreso" error={errors.beneficiario?.fecha_ingreso?.message} />
             <FormSelect
               label="Unidad autorizada"
               options={options.map((unit) => ({
@@ -329,12 +320,7 @@ export function NuevoBeneficiarioPage({
                   {...form.register("apoderado.apellidos")}
                   error={errors.apoderado?.apellidos?.message}
                 />
-                <FormField
-                  label="Fecha de nacimiento"
-                  type="date"
-                  {...form.register("apoderado.fecha_nacimiento")}
-                  error={errors.apoderado?.fecha_nacimiento?.message}
-                />
+                <FormDatePickerField label="Fecha de nacimiento" control={form.control} name="apoderado.fecha_nacimiento" error={errors.apoderado?.fecha_nacimiento?.message} />
                 <FormField
                   label="Dirección"
                   required
@@ -384,12 +370,7 @@ export function NuevoBeneficiarioPage({
               {...form.register("relacion.parentesco")}
               error={errors.relacion?.parentesco?.message}
             />
-            <FormField
-              label="Fecha de autorización"
-              type="date"
-              {...form.register("relacion.fecha_autorizacion")}
-              error={errors.relacion?.fecha_autorizacion?.message}
-            />
+            <FormDatePickerField label="Fecha de autorización" control={form.control} name="relacion.fecha_autorizacion" error={errors.relacion?.fecha_autorizacion?.message} />
             <label className="form-checkbox">
               <input
                 type="checkbox"

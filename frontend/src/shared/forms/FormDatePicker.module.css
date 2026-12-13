@@ -1,0 +1,190 @@
+.field {
+    position: relative;
+    display: grid;
+    gap: .35rem;
+    min-width: 0;
+}
+
+.field>label {
+    color: #1e3422;
+    font-weight: 700;
+}
+
+.field small {
+    color: var(--color-grey-700);
+}
+
+.group {
+    display: flex;
+    min-height: 44px;
+    align-items: center;
+    border: 1px solid var(--color-border);
+    border-radius: 10px;
+    background: var(--color-surface);
+    box-shadow: 0 1px 2px rgb(15 35 20 / 6%);
+}
+
+.group:focus-within {
+    border-color: var(--color-primary);
+    box-shadow: 0 0 0 3px rgb(46 125 50 / 18%);
+}
+
+.group input {
+    flex: 1;
+    min-width: 0;
+    border: 0;
+    padding: .7rem .25rem .7rem .85rem;
+    color: var(--color-text);
+    background: transparent;
+    appearance: none;
+}
+
+.group input:focus {
+    outline: 0;
+}
+
+/* The component supplies its own accessible calendar button. */
+.group input::-webkit-calendar-picker-indicator,
+.group input::-webkit-clear-button,
+.group input::-webkit-inner-spin-button {
+    display: none;
+    appearance: none;
+}
+
+.trigger,
+.navButton {
+    display: inline-grid;
+    place-items: center;
+    border: 0;
+    color: var(--color-primary-dark);
+    background: transparent;
+    cursor: pointer;
+}
+
+.trigger {
+    width: 42px;
+    height: 42px;
+    border-left: 1px solid var(--color-border);
+}
+
+.trigger:hover,
+.navButton:hover {
+    background: var(--color-soft-bg);
+}
+
+.popover {
+    position: absolute;
+    z-index: 30;
+    margin-top: 4.75rem;
+    border: 1px solid #d8e5d5;
+    border-radius: 14px;
+    background: var(--color-surface);
+    box-shadow: 0 16px 35px rgb(15 35 20 / 20%);
+}
+
+.calendar {
+    padding: .75rem;
+    color: var(--color-text);
+}
+
+.header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .5rem;
+    margin-bottom: .5rem;
+}
+
+.heading {
+    margin: 0;
+    color: #1e3422;
+    font-size: .95rem;
+    text-transform: capitalize;
+}
+
+.monthYearPickers { display: flex; min-width: 0; gap: .25rem; }
+.monthPicker, .yearPicker { min-width: 0; border: 0; border-radius: 6px; padding: .3rem; color: #1e3422; background: transparent; font: inherit; font-weight: 700; text-transform: capitalize; }
+.monthPicker:hover, .yearPicker:hover, .monthPicker:focus-visible, .yearPicker:focus-visible { background: var(--color-soft-bg); }
+.yearPicker { width: 5.25rem; }
+
+.navButton {
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+}
+
+.grid {
+    border-collapse: separate;
+    border-spacing: 2px;
+}
+
+.weekday {
+    width: 36px;
+    height: 28px;
+    color: var(--color-grey-700);
+    font-size: .72rem;
+    font-weight: 700;
+    text-align: center;
+    text-transform: uppercase;
+}
+
+.day {
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    border-radius: 50%;
+    color: var(--color-text);
+    cursor: pointer;
+    text-align: center;
+    vertical-align: middle;
+    line-height: 36px;
+}
+
+.day[data-hovered],
+.day[data-focused] {
+    outline: none;
+    background: var(--color-soft-bg);
+}
+
+.day[data-selected] {
+    color: #fff;
+    background: var(--color-primary);
+}
+
+.day[data-today]:not([data-selected]) {
+    box-shadow: inset 0 0 0 1px var(--color-primary);
+}
+
+.day[data-disabled] {
+    color: #aeb7b0;
+    cursor: not-allowed;
+}
+
+.todayButton {
+    width: 100%;
+    margin-top: .65rem;
+    border: 1px solid #c9dfc7;
+    border-radius: 8px;
+    padding: .42rem .65rem;
+    color: var(--color-primary-dark);
+    background: var(--color-soft-bg);
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.todayButton:hover {
+    border-color: var(--color-primary);
+    background: #e4f2df;
+}
+
+@media (max-width: 360px) {
+
+    .weekday,
+    .day {
+        width: 32px;
+    }
+
+    .day {
+        height: 32px;
+    }
+}

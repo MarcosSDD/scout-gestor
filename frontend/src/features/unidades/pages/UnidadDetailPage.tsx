@@ -57,6 +57,7 @@ import {
   useSubgruposQuery,
   useCiclosQuery,
 } from "../hooks/useStructuralQueries";
+import { useBeneficiariosQuery } from "../../personas/beneficiarios/hooks/useBeneficiariosQueries";
 import styles from "./UnidadDetailPage.module.css";
 
 const sectionIds = ["informacion", "subgrupos", "ciclos", "equipo-adulto"] as const;
@@ -349,8 +350,16 @@ function SubgroupsSection({
   canManageMemberships: boolean;
 }) {
   const [page, setPage] = useState(1);
+  const [unassignedPage, setUnassignedPage] = useState(1);
   const subgroups = useSubgruposQuery({ unidad_id: unidadId, page });
+  const unassigned = useBeneficiariosQuery({
+    unidad_id: unidadId,
+    estado: "ACTIVO",
+    sin_subgrupo: true,
+    page: unassignedPage,
+  });
   const list = subgroups.data?.data ?? [];
+  const unassignedList = unassigned.data?.data ?? [];
   return (
     <section id="subgrupos" className={`home-card ${styles.section}`} tabIndex={-1} aria-labelledby="unit-subgroups-title">
       <SectionHeader id="unit-subgroups-title" title="Subgrupos" icon={<FiGrid />} />
@@ -377,6 +386,45 @@ function SubgroupsSection({
         </ul>
       ) : null}
       <SectionPagination meta={subgroups.data?.meta} page={page} onPageChange={setPage} label="subgrupos" />
+      {unassigned.isLoading ? <SectionLoading>Cargando beneficiarios sin subgrupo…</SectionLoading> : null}
+      {unassigned.isError ? (
+        <SectionError onRetry={() => void unassigned.refetch()}>
+          No fue posible cargar los beneficiarios sin subgrupo.
+        </SectionError>
+      ) : null}
+      {!unassigned.isLoading && !unassigned.isError && unassignedList.length ? (
+        <section className={styles.unassignedSection} aria-labelledby="unassigned-beneficiaries-title">
+          <header className={styles.unassignedHeader}>
+            <span className={styles.unassignedIcon} aria-hidden="true"><FiAlertCircle /></span>
+            <div>
+              <h3 id="unassigned-beneficiaries-title">Sin Subgrupo</h3>
+              <p>Estos beneficiarios activos aún no tienen un subgrupo asignado.</p>
+            </div>
+          </header>
+          <ul className={styles.memberList}>
+            {unassignedList.map((beneficiario) => (
+              <li key={beneficiario.id}>
+                <div className={styles.memberRow}>
+                  <span className={styles.memberChip} aria-hidden="true"><FiUser /></span>
+                  {canManageMemberships ? (
+                    <Link className={styles.memberName} to={`/app/personas/beneficiarios/${beneficiario.id}`}>
+                      {beneficiario.persona_nombre}
+                    </Link>
+                  ) : (
+                    <span className={styles.memberName}>{beneficiario.persona_nombre}</span>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
+          <SectionPagination
+            meta={unassigned.data?.meta}
+            page={unassignedPage}
+            onPageChange={setUnassignedPage}
+            label="beneficiarios sin subgrupo"
+          />
+        </section>
+      ) : null}
     </section>
   );
 }

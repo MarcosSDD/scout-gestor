@@ -10,6 +10,7 @@ import {
   getApoderadosBeneficiario,
   getBeneficiario,
   getBeneficiariosAltaApoderado,
+  getProgresiones,
   getPersonas,
 } from "../../../../api/personasApi";
 import { getRamas } from "../../../../api/catalogosApi";
@@ -45,6 +46,7 @@ vi.mock("../../../../api/personasApi", () => ({
   getApoderado: vi.fn(),
   getApoderadosBeneficiario: vi.fn(),
   getApoderadoBeneficiarios: vi.fn(),
+  getProgresiones: vi.fn(),
   getPersona: vi.fn(),
 }));
 vi.mock("../../../../api/catalogosApi", () => ({ getRamas: vi.fn() }));
@@ -609,6 +611,12 @@ describe("PersonasPage", () => {
       url: "blob:beneficiario",
       filename: "beneficiario.jpg",
     });
+    vi.mocked(getProgresiones).mockResolvedValue({
+      success: true,
+      message: "OK",
+      data: [],
+      meta: { count: 0, next: null, previous: null },
+    });
     renderWithQueryClient(
       detailRoute(
         "/app/personas/beneficiarios/:beneficiarioId",
@@ -632,8 +640,8 @@ describe("PersonasPage", () => {
     expect(screen.queryByRole("link", { name: "Asignar unidad" })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Progresiones" })).toHaveAttribute("href", "#progresiones");
     fireEvent.click(screen.getByRole("link", { name: "Progresiones" }));
-    expect(await screen.findByRole("heading", { name: "Progresiones recientes" })).toBeInTheDocument();
-    expect(screen.getByText("No hay registros de progresión disponibles.")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Progresiones" })).toBeInTheDocument();
+    expect(await screen.findByText("No hay registros de progresión disponibles.")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Ver todos los registros" })).toHaveAttribute(
       "href", "/app/personas/beneficiarios/8/progresiones",
     );

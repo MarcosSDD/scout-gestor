@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { personaEdicionFieldsSchema } from "../../common/schemas/personaSchemas";
+import { adultBirthDateMax, dateInRange, todayInSantiago } from "../../../../shared/forms/dateUtils";
 
 const parentescoSchema = z.enum(["PADRE", "MADRE", "TUTOR", "ABUELO", "OTRO"], {
   message: "Selecciona el parentesco.",
@@ -10,7 +11,10 @@ const apoderadoEdicionRelacionFieldsSchema = z
     id: z.number().int().positive(),
     parentesco: parentescoSchema,
     autoriza_salidas_terreno: z.boolean(),
-    fecha_autorizacion: z.string(),
+    fecha_autorizacion: z.string().refine(
+      (date) => !date || dateInRange(date, undefined, todayInSantiago()),
+      "La fecha de autorización no puede ser futura.",
+    ),
   })
   .strict();
 const apoderadoEdicionRelacionSchema = apoderadoEdicionRelacionFieldsSchema
@@ -31,7 +35,13 @@ export const apoderadoEdicionSchema = z
       .extend({ rut: z.string().trim().min(1, "Ingresa el RUT.").max(12).optional() }),
     relaciones: z.array(apoderadoEdicionRelacionSchema),
   })
-  .strict();
+  .strict()
+  .superRefine((value, context) => {
+    const birthDate = value.persona.fecha_nacimiento;
+    if (birthDate && !dateInRange(birthDate, undefined, adultBirthDateMax())) {
+      context.addIssue({ code: "custom", path: ["persona", "fecha_nacimiento"], message: "La persona debe tener al menos 18 años." });
+    }
+  });
 
 export const apoderadoEdicionPayloadSchema = z
   .object({
@@ -60,7 +70,10 @@ const altaApoderadoIdentitySchema = z
     rut: z.string().trim().min(1, "Ingresa el RUT."),
     nombres: z.string().trim().min(1, "Ingresa los nombres.").max(120),
     apellidos: z.string().trim().min(1, "Ingresa los apellidos.").max(120),
-    fecha_nacimiento: z.string().min(1, "Indica la fecha de nacimiento."),
+    fecha_nacimiento: z.string().min(1, "Indica la fecha de nacimiento.").refine(
+      (date) => dateInRange(date, undefined, adultBirthDateMax()),
+      "La persona debe tener al menos 18 años.",
+    ),
     sexo: z.enum(["M", "F", "NB", "OT"], { message: "Selecciona el sexo." }),
     direccion: z.string().trim().min(1, "Ingresa la dirección.").max(200),
     telefono: z.string().trim().min(1, "Ingresa el teléfono.").max(30),
@@ -72,7 +85,10 @@ const altaApoderadoRelacionSchema = z
     beneficiario: z.number().int().positive(),
     parentesco: parentescoSchema,
     autoriza_salidas_terreno: z.boolean(),
-    fecha_autorizacion: z.string(),
+    fecha_autorizacion: z.string().refine(
+      (date) => !date || dateInRange(date, undefined, todayInSantiago()),
+      "La fecha de autorización no puede ser futura.",
+    ),
   })
   .strict()
   .superRefine((value, context) => {

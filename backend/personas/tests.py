@@ -10,6 +10,16 @@ from personas.models import Adulto, Apoderado, AreaDesarrollo, Beneficiario, Per
 
 
 class PersonaModelTests(TestCase):
+    def test_fecha_nacimiento_no_puede_ser_futura(self):
+        persona = Persona(
+            rut="12345678-5", nombres="Ana", apellidos="Perez",
+            fecha_nacimiento=timezone.localdate() + timezone.timedelta(days=1),
+            sexo=SexoPersona.FEMENINO, direccion="Calle 1", telefono="1",
+            email="ana-futura@example.com",
+        )
+        with self.assertRaises(ValidationError):
+            persona.full_clean()
+
     def test_rut_se_normaliza_y_valida(self):
         persona = Persona(
             rut="12.345.678-5",
@@ -41,6 +51,20 @@ class PersonaModelTests(TestCase):
 
 
 class AdultoModelTests(TestCase):
+    def test_certificado_no_puede_superar_dos_anos(self):
+        persona = Persona.objects.create(
+            rut="11111111-1", nombres="Luis", apellidos="Rojas",
+            fecha_nacimiento="1990-05-10", sexo=SexoPersona.MASCULINO,
+            direccion="Calle 2", telefono="1", email="luis-limite@example.com",
+        )
+        adulto = Adulto(
+            persona=persona, rol_principal=RolAdulto.GUIA,
+            certificado_inhabilidades="certificados/test.pdf",
+            certificado_vigencia_hasta=timezone.localdate().replace(year=timezone.localdate().year + 3),
+        )
+        with self.assertRaises(ValidationError):
+            adulto.full_clean()
+
     def test_adulto_requiere_certificado_vigente(self):
         persona = Persona.objects.create(
             rut="11111111-1",

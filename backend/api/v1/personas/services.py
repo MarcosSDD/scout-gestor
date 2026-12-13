@@ -30,9 +30,13 @@ logger = logging.getLogger(__name__)
 
 @transaction.atomic
 def create_registro_progresion(*, user, data: dict):
-    beneficiario = Beneficiario.objects.select_for_update().select_related("persona", "unidad").get(
-        pk=data["beneficiario"].pk
-    )
+    # ``unidad`` is nullable for legacy beneficiaries.  PostgreSQL rejects a
+    # FOR UPDATE over the nullable side of the OUTER JOIN that select_related()
+    # would generate, so lock the beneficiary row on its own and lock its unit
+    # separately below.
+    beneficiario = Beneficiario.objects.select_for_update().get(pk=data["beneficiario"].pk)
+    if not beneficiario.unidad_id:
+        raise ValidationError({"beneficiario": "El beneficiario debe pertenecer a una unidad para registrar progresiones."})
     unidad = Unidad.objects.select_for_update().get(pk=beneficiario.unidad_id)
     active_cycle = CicloTrabajo.objects.select_for_update().filter(unidad=unidad, activo=True).first()
     confirmed = data.pop("confirmar_sin_ciclo", False)

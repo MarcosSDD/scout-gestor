@@ -9,6 +9,7 @@ import type { RolUnidad } from "../../../../api/unidadesApi";
 import { FormActions } from "../../../../shared/forms/FormActions";
 import { FormErrorSummary } from "../../../../shared/forms/FormErrorSummary";
 import { FormField } from "../../../../shared/forms/FormField";
+import { FormDatePickerField } from "../../../../shared/forms/FormDatePicker";
 import { DropzoneFileInput } from "../../../../shared/forms/DropzoneFileInput";
 import { FormSelect } from "../../../../shared/forms/FormSelect";
 import { allowDirtyNavigation } from "../../../../shared/forms/useDirtyNavigationGuard";
@@ -383,12 +384,7 @@ export function AdultoEdicionPage() {
                 {...form.register("persona.apellidos")}
                 error={errors.persona?.apellidos?.message}
               />
-              <FormField
-                label="Fecha de nacimiento"
-                type="date"
-                {...form.register("persona.fecha_nacimiento")}
-                error={errors.persona?.fecha_nacimiento?.message}
-              />
+              <FormDatePickerField label="Fecha de nacimiento" control={form.control} name="persona.fecha_nacimiento" error={errors.persona?.fecha_nacimiento?.message} />
               <FormSelect
                 label="Sexo"
                 options={[

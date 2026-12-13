@@ -1,6 +1,10 @@
-import { FiActivity, FiBriefcase, FiCalendar, FiCheckCircle, FiCheckSquare, FiEdit2, FiFlag, FiGitBranch, FiGrid, FiInfo, FiMapPin, FiSlash, FiTool, FiUserCheck, FiUserPlus, FiUsers } from "react-icons/fi";
+import { FiActivity, FiBriefcase, FiCalendar, FiCheckCircle, FiCheckSquare, FiChevronLeft, FiChevronRight, FiEdit2, FiFlag, FiGitBranch, FiGrid, FiInfo, FiMapPin, FiPlus, FiSlash, FiTool, FiUserCheck, FiUserPlus, FiUsers } from "react-icons/fi";
 import { useContext, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
+import { CicloAsociado } from "../../progresiones/components/CicloAsociado";
+import progressionStyles from "../../progresiones/components/RecentProgressions.module.css";
+import { useProgresionesQuery } from "../../progresiones/hooks/useProgresionesQueries";
+import { progressionTypeLabels } from "../../progresiones/progresionPresentation";
 
 import type { ApoderadoBeneficiarioListItem, BeneficiarioDetail, RegistroProgresion } from "../../../../api/personasApi";
 import type { DetailPermissions } from "../../../../api/types";
@@ -226,7 +230,6 @@ function BeneficiarioDetailLayout({
       permissions?.can_manage_progression ? (
         <RecentProgressions
         beneficiarioId={data.id}
-        registros={data.registros_progresion_recientes ?? []}
         />
       ) : null}
       {section.current === "apoderado" ? (
@@ -338,16 +341,13 @@ function MedicalRecordPlaceholder() {
 
 function RecentProgressions({
   beneficiarioId,
-  registros,
 }: {
   beneficiarioId: number;
-  registros: RegistroProgresion[];
 }) {
-  const typeLabels = {
-    INICIO_CICLO: "Inicio de ciclo",
-    DURANTE_CICLO: "Durante el ciclo",
-    FINAL_CICLO: "Final de ciclo",
-  };
+  const [page, setPage] = useState(1);
+  const query = useProgresionesQuery(beneficiarioId, { page, page_size: 3 });
+  const registros = query.data?.data ?? [];
+  const meta = query.data?.meta;
   return (
     <section
       id="progresiones"
@@ -355,30 +355,90 @@ function RecentProgressions({
       tabIndex={-1}
       aria-labelledby="recent-progressions-title"
     >
-      <p className="shell-panel-caption">Progresión scout</p>
-      <h2 id="recent-progressions-title">Progresiones recientes</h2>
+      <header className={progressionStyles.header}>
+        <div>
+          <p className="shell-panel-caption">Progresión scout</p>
+          <h2 id="recent-progressions-title">Progresiones</h2>
+        </div>
+        <Link
+          className={progressionStyles.addAction}
+          to={`/app/personas/beneficiarios/${beneficiarioId}/progresiones/nuevo`}
+          aria-label="Registrar progreso"
+        >
+          <FiPlus aria-hidden="true" />
+        </Link>
+      </header>
+      {query.isLoading ? <p role="status">Cargando progresiones…</p> : null}
+      {query.isError ? (
+        <p role="alert">
+          No fue posible cargar las progresiones.{" "}
+          <button type="button" className={progressionStyles.retryAction} onClick={() => void query.refetch()}>
+            Reintentar
+          </button>
+        </p>
+      ) : null}
+      {!query.isLoading && !query.isError && !registros.length ? (
+        <p>No hay registros de progresión disponibles.</p>
+      ) : null}
       {registros.length ? (
-        <ul className="progress-list">
+        <ul className={progressionStyles.list}>
           {registros.map((registro) => (
             <li key={registro.id}>
-              <strong>{typeLabels[registro.tipo]}</strong>
-              <span>
-                {registro.fecha} ·{" "}
-                {registro.areas.map((area) => area.nombre).join(", ")}
-              </span>
-              <p>{registro.texto}</p>
+              <RecentProgressionRow beneficiarioId={beneficiarioId} registro={registro} />
             </li>
           ))}
         </ul>
-      ) : (
-        <p>No hay registros de progresión disponibles.</p>
-      )}
-      <Link
-        className="secondary-link"
-        to={`/app/personas/beneficiarios/${beneficiarioId}/progresiones`}
-      >
+      ) : null}
+      {meta?.next || meta?.previous ? (
+        <nav className={progressionStyles.pagination} aria-label="Paginación de progresiones">
+          <button type="button" disabled={!meta.previous} onClick={() => setPage((current) => current - 1)}>
+            <FiChevronLeft aria-hidden="true" /> Anterior
+          </button>
+          <span aria-live="polite">Página {page}</span>
+          <button type="button" disabled={!meta.next} onClick={() => setPage((current) => current + 1)}>
+            Siguiente <FiChevronRight aria-hidden="true" />
+          </button>
+        </nav>
+      ) : null}
+      <Link className="secondary-link" to={`/app/personas/beneficiarios/${beneficiarioId}/progresiones`}>
         Ver todos los registros
       </Link>
     </section>
+  );
+}
+
+function RecentProgressionRow({
+  beneficiarioId,
+  registro,
+}: {
+  beneficiarioId: number;
+  registro: RegistroProgresion;
+}) {
+  const date = formatProgressionDate(registro.fecha);
+  return (
+    <article className={progressionStyles.card}>
+      <header className={progressionStyles.cardHeader}>
+        <div className={progressionStyles.identity}>
+          <h3>{progressionTypeLabels[registro.tipo]}</h3>
+          <p>{date} · {registro.areas.map((area) => area.nombre).join(", ")}</p>
+        </div>
+        <Link
+          className={progressionStyles.editAction}
+          to={`/app/personas/beneficiarios/${beneficiarioId}/progresiones/${registro.id}/editar`}
+          aria-label={`Editar ${progressionTypeLabels[registro.tipo]} del ${date}`}
+        >
+          <FiEdit2 aria-hidden="true" />
+          <span>Editar</span>
+        </Link>
+      </header>
+      {registro.ciclo_resumen ? <CicloAsociado ciclo={registro.ciclo_resumen} /> : null}
+      <p className={progressionStyles.text}>{registro.texto}</p>
+    </article>
+  );
+}
+
+function formatProgressionDate(value: string) {
+  return new Intl.DateTimeFormat("es-CL", { dateStyle: "medium" }).format(
+    new Date(`${value}T00:00:00`),
   );
 }

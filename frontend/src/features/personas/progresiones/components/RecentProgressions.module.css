@@ -1,0 +1,57 @@
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.header :global(.shell-panel-caption) { margin-bottom: 4px; }
+.header h2 { margin: 0; }
+
+.addAction,
+.editAction,
+.pagination button,
+.retryAction {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 44px;
+  border: 0;
+  border-radius: 12px;
+  padding: 8px 12px;
+  color: var(--color-primary-dark, #1b5e20);
+  font: 600 0.8125rem/1.3 var(--font-body, Roboto, system-ui, sans-serif);
+  text-decoration: none;
+}
+
+.addAction { width: 44px; padding: 0; border-radius: 50%; background: var(--color-soft-bg, #f1f8e9); }
+.addAction svg { width: 20px; height: 20px; }
+.list { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+
+.card { display: grid; gap: 8px; padding: 14px; border: 1px solid var(--color-border, #eeeeee); border-radius: 14px; background: var(--ui-surface, var(--color-surface, #fff)); }
+.cardHeader { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px; }
+.identity { min-width: 0; flex: 1 1 220px; }
+.identity h3 { margin: 0; color: #172019; font-size: .95rem; line-height: 1.35; }
+.identity p { margin: 3px 0 0; color: #56615b; font-size: .8125rem; line-height: 1.4; }
+
+.editAction { min-height: 38px; padding: 7px 10px; background: transparent; }
+.editAction svg { width: 17px; height: 17px; }
+.addAction:hover, .editAction:hover, .pagination button:not(:disabled):hover, .retryAction:hover { background: var(--color-soft-bg, #f1f8e9); box-shadow: inset 0 0 0 2px currentColor; }
+.addAction:focus-visible, .editAction:focus-visible, .pagination button:focus-visible, .retryAction:focus-visible { outline: 3px solid var(--ui-focus, #166534); outline-offset: 3px; }
+.card :global(p) { margin: 0; }
+.text { color: #37413a; line-height: 1.5; overflow-wrap: anywhere; }
+
+.pagination { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+.pagination button { background: transparent; cursor: pointer; }
+.pagination button:disabled { color: #8a938d; cursor: not-allowed; }
+.pagination span { color: #56615b; font-size: .8125rem; }
+.retryAction { min-height: auto; padding: 2px 4px; background: transparent; cursor: pointer; text-decoration: underline; }
+
+@media (max-width: 575.98px) {
+  .editAction span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .editAction { width: 44px; padding: 0; }
+  .pagination { justify-content: space-between; }
+}

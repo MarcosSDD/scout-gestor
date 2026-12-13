@@ -273,8 +273,15 @@ class AltaAdultoSerializer(serializers.Serializer):
         return normalized
 
     def validate_certificado_vigencia_hasta(self, value):
-        if value < timezone.localdate():
+        today = timezone.localdate()
+        try:
+            max_date = today.replace(year=today.year + 2)
+        except ValueError:
+            max_date = today.replace(year=today.year + 2, day=28)
+        if value < today:
             raise serializers.ValidationError("El certificado no puede estar vencido")
+        if value > max_date:
+            raise serializers.ValidationError("La vigencia del certificado no puede superar dos anos")
         return value
 
     def validate(self, attrs):
@@ -501,7 +508,10 @@ class BeneficiarioDetailSerializer(serializers.ModelSerializer):
 
         if not request or not can_edit_beneficiario(request.user, obj):
             return []
-        registros = obj.registros_progresion.prefetch_related("areas").all()[:5]
+        # The detail queryset prefetches these records with their cycle and
+        # areas. Do not replace that queryset here, otherwise serializing the
+        # cycle summary would reintroduce one query per record.
+        registros = obj.registros_progresion.all()[:5]
         return RegistroProgresionScoutListSerializer(registros, many=True, context=self.context).data
 
 
@@ -905,6 +915,7 @@ class AreaDesarrolloSerializer(serializers.ModelSerializer):
 class RegistroProgresionScoutListSerializer(serializers.ModelSerializer):
     beneficiario_persona_nombre = serializers.SerializerMethodField()
     areas = AreaDesarrolloSerializer(many=True, read_only=True)
+    ciclo_resumen = serializers.SerializerMethodField()
 
     class Meta:
         model = RegistroProgresionScout
@@ -912,6 +923,7 @@ class RegistroProgresionScoutListSerializer(serializers.ModelSerializer):
             "id",
             "beneficiario",
             "ciclo",
+            "ciclo_resumen",
             "beneficiario_persona_nombre",
             "fecha",
             "tipo",
@@ -923,6 +935,17 @@ class RegistroProgresionScoutListSerializer(serializers.ModelSerializer):
 
     def get_beneficiario_persona_nombre(self, obj):
         return _persona_nombre_visible(obj.beneficiario.persona)
+
+    def get_ciclo_resumen(self, obj):
+        ciclo = obj.ciclo
+        if ciclo is None:
+            return None
+        return {
+            "id": ciclo.id,
+            "enfasis": ciclo.enfasis,
+            "fecha_inicio": ciclo.fecha_inicio.isoformat(),
+            "fecha_termino": ciclo.fecha_termino.isoformat(),
+        }
 
 
 class RegistroProgresionScoutWriteSerializer(ModelValidationMixin, serializers.ModelSerializer):
@@ -1154,6 +1177,8 @@ class ApoderadoBeneficiarioWriteSerializer(ModelValidationMixin, serializers.Mod
 
         if relation.autoriza_salidas_terreno and not relation.fecha_autorizacion:
             raise serializers.ValidationError({"fecha_autorizacion": "La fecha es obligatoria cuando autoriza salidas"})
+        if relation.fecha_autorizacion and relation.fecha_autorizacion > timezone.localdate():
+            raise serializers.ValidationError({"fecha_autorizacion": "La fecha de autorizacion no puede ser futura"})
 
         if relation.apoderado.persona.estado != EstadoPersona.ACTIVO:
             raise serializers.ValidationError({"apoderado": "El apoderado debe estar activo"})
@@ -1233,6 +1258,11 @@ class AltaBeneficiarioSerializer(AltaPersonaSerializer):
     portada = serializers.ImageField(required=False, allow_null=True)
     foto = serializers.ImageField(required=False, allow_null=True)
 
+    def validate_fecha_ingreso(self, value):
+        if value > timezone.localdate():
+            raise serializers.ValidationError("La fecha de ingreso no puede ser futura")
+        return value
+
     class Meta(AltaPersonaSerializer.Meta):
         fields = AltaPersonaSerializer.Meta.fields + ("fecha_ingreso", "portada", "foto")
 
@@ -1262,6 +1292,8 @@ class AltaBeneficiarioConApoderadoSerializer(serializers.Serializer):
     def validate(self, attrs):
         if attrs["autoriza_salidas_terreno"] and not attrs.get("fecha_autorizacion"):
             raise serializers.ValidationError({"fecha_autorizacion": "La fecha es obligatoria cuando autoriza salidas"})
+        if attrs.get("fecha_autorizacion") and attrs["fecha_autorizacion"] > timezone.localdate():
+            raise serializers.ValidationError({"fecha_autorizacion": "La fecha de autorizacion no puede ser futura"})
         return attrs
 
 
@@ -1288,6 +1320,8 @@ class AltaBeneficiarioConApoderadoExistenteSerializer(serializers.Serializer):
     def validate(self, attrs):
         if attrs["autoriza_salidas_terreno"] and not attrs.get("fecha_autorizacion"):
             raise serializers.ValidationError({"fecha_autorizacion": "La fecha es obligatoria cuando autoriza salidas"})
+        if attrs.get("fecha_autorizacion") and attrs["fecha_autorizacion"] > timezone.localdate():
+            raise serializers.ValidationError({"fecha_autorizacion": "La fecha de autorizacion no puede ser futura"})
         return attrs
 
 
@@ -1314,6 +1348,8 @@ class AltaApoderadoRelacionSerializer(serializers.Serializer):
     def validate(self, attrs):
         if attrs["autoriza_salidas_terreno"] and not attrs.get("fecha_autorizacion"):
             raise serializers.ValidationError({"fecha_autorizacion": "La fecha es obligatoria cuando autoriza salidas"})
+        if attrs.get("fecha_autorizacion") and attrs["fecha_autorizacion"] > timezone.localdate():
+            raise serializers.ValidationError({"fecha_autorizacion": "La fecha de autorizacion no puede ser futura"})
         return attrs
 
 

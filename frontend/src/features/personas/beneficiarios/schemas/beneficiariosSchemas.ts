@@ -5,6 +5,7 @@ import {
   imagenSchema,
   personaEdicionFieldsSchema,
 } from "../../common/schemas/personaSchemas";
+import { dateInRange, todayInSantiago } from "../../../../shared/forms/dateUtils";
 
 export const beneficiarioEdicionSchema = z
   .object({
@@ -13,7 +14,10 @@ export const beneficiarioEdicionSchema = z
     }),
     beneficiario: z
       .object({
-        fecha_ingreso: z.string().min(1, "Indica la fecha de ingreso.").optional(),
+        fecha_ingreso: z.string().min(1, "Indica la fecha de ingreso.").refine(
+          (date) => !date || dateInRange(date, undefined, todayInSantiago()),
+          "La fecha de ingreso no puede ser futura.",
+        ).optional(),
         unidad: z.number().int().positive("Selecciona una unidad.").optional(),
       })
       .strict(),
@@ -41,7 +45,10 @@ const relacionSchema = z
       message: "Selecciona el parentesco.",
     }),
     autoriza_salidas_terreno: z.boolean(),
-    fecha_autorizacion: z.string().optional(),
+    fecha_autorizacion: z.string().optional().refine(
+      (date) => !date || dateInRange(date, undefined, todayInSantiago()),
+      "La fecha de autorización no puede ser futura.",
+    ),
   })
   .superRefine((value, context) => {
     if (value.autoriza_salidas_terreno && !value.fecha_autorizacion) {
@@ -53,7 +60,10 @@ const relacionSchema = z
     }
   });
 const beneficiarioAltaFieldsSchema = beneficiarioIdentitySchema.extend({
-  fecha_ingreso: z.string().min(1, "Indica la fecha de ingreso."),
+  fecha_ingreso: z.string().min(1, "Indica la fecha de ingreso.").refine(
+    (date) => dateInRange(date, undefined, todayInSantiago()),
+    "La fecha de ingreso no puede ser futura.",
+  ),
   unidad: z.number().int().positive("Selecciona una unidad."),
   ...beneficiarioImagenesSchema,
 });

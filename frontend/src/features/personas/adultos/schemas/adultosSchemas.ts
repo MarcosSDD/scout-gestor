@@ -4,6 +4,7 @@ import {
   imagenSchema,
   personaEdicionFieldsSchema,
 } from "../../common/schemas/personaSchemas";
+import { adultBirthDateMax, dateInRange, maxDateTwoYearsFromToday, todayInSantiago } from "../../../../shared/forms/dateUtils";
 
 export const asignacionAdultoSchema = z
   .object({
@@ -15,7 +16,10 @@ export const asignacionAdultoSchema = z
   .strict();
 
 export const certificadoSchema = z.object({
-  certificado_vigencia_hasta: z.string().min(1, "Indica la vigencia."),
+  certificado_vigencia_hasta: z.string().min(1, "Indica la vigencia.").refine(
+    (date) => dateInRange(date, todayInSantiago(), maxDateTwoYearsFromToday()),
+    "La vigencia debe estar entre hoy y los próximos dos años.",
+  ),
   certificado_inhabilidades: z
     .instanceof(File, { message: "Adjunta el certificado en PDF." })
     .refine(
@@ -75,6 +79,10 @@ export const adultoEdicionCompuestaSchema = z
   })
   .strict()
   .superRefine((values, context) => {
+    const birthDate = values.persona.fecha_nacimiento;
+    if (birthDate && !dateInRange(birthDate, undefined, adultBirthDateMax())) {
+      context.addIssue({ code: "custom", path: ["persona", "fecha_nacimiento"], message: "La persona debe tener al menos 18 años." });
+    }
     if (values.cambiar_unidad && !values.asignacion) {
       context.addIssue({
         code: "custom",
@@ -84,7 +92,6 @@ export const adultoEdicionCompuestaSchema = z
     }
   });
 
-const today = () => new Date().toISOString().slice(0, 10);
 export const adultoAltaSchema = z
   .object({
     unidad: z.number().int().positive("Selecciona una unidad."),
@@ -95,7 +102,10 @@ export const adultoAltaSchema = z
     nombres: z.string().trim().min(1, "Ingresa los nombres.").max(120),
     nombre_social: z.string().trim().max(120).optional(),
     apellidos: z.string().trim().min(1, "Ingresa los apellidos.").max(120),
-    fecha_nacimiento: z.string().min(1, "Indica la fecha de nacimiento."),
+    fecha_nacimiento: z.string().min(1, "Indica la fecha de nacimiento.").refine(
+      (date) => dateInRange(date, undefined, adultBirthDateMax()),
+      "La persona debe tener al menos 18 años.",
+    ),
     sexo: z.enum(["M", "F"], { message: "Selecciona el sexo." }),
     direccion: z.string().trim().min(1, "Ingresa la dirección.").max(200),
     telefono: z.string().trim().min(1, "Ingresa el teléfono.").max(30),
@@ -114,8 +124,8 @@ export const adultoAltaSchema = z
     certificado_vigencia_hasta: z
       .string()
       .refine(
-        (date) => !date || date >= today(),
-        "La vigencia no puede estar vencida.",
+        (date) => !date || dateInRange(date, todayInSantiago(), maxDateTwoYearsFromToday()),
+        "La vigencia debe estar entre hoy y los próximos dos años.",
       )
       .optional(),
     enviar_invitacion: z.boolean().optional(),

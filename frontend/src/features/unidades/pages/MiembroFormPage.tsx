@@ -65,6 +65,12 @@ export function MiembroFormPage() {
       !member.data.meta?.permissions?.can_reassign)
   )
     return <StructuralState message="No puedes reasignar esta membresía." />;
+  if (editing && parentSubgrupo.isLoading)
+    return <StructuralState message="Cargando unidad de la membresía…" />;
+  if (editing && (parentSubgrupo.isError || !parentSubgrupo.data?.data))
+    return <StructuralState message="No se pudo obtener la unidad de esta membresía." />;
+  const returnUnidadId =
+    asId(unidadId) || parentSubgrupo.data?.data.unidad;
   async function save(values: MiembroFormValues | ReasignacionFormValues) {
     if (editing && !confirming) {
       setConfirming(true);
@@ -74,11 +80,7 @@ export function MiembroFormPage() {
       await command.mutateAsync({ id: editing ? id : undefined, values });
       toast.success("Membresía guardada.");
       allowDirtyNavigation();
-      navigate(
-        `/app/unidades/${
-          asId(unidadId) || parentSubgrupo.data?.data.unidad || ""
-        }`,
-      );
+      navigate(`/app/unidades/${returnUnidadId}`);
     } catch (error) {
       server.handle(error);
     }
@@ -87,6 +89,7 @@ export function MiembroFormPage() {
     <StructuralFormPage
       title={editing ? "Reasignar integrante" : "Agregar integrante"}
       dirty={form.formState.isDirty}
+      backTo={`/app/unidades/${returnUnidadId}`}
       icon={<FiUser />}
     >
       <form
