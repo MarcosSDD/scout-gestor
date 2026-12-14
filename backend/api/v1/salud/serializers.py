@@ -1,7 +1,17 @@
+from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
 
 from salud.models import FichaMedica
 from salud.validators import DECLARACION_VERSION_AGSCH_V1, SCHEMA_VERSION_AGSCH_V1, validate_ficha_medica_data
+
+
+def _validate_medical_data(*, schema_version, datos):
+    try:
+        validate_ficha_medica_data(schema_version=schema_version, datos=datos)
+    except DjangoValidationError as exc:
+        raise serializers.ValidationError(
+            exc.message_dict if hasattr(exc, "message_dict") else {"datos": exc.messages}
+        ) from exc
 
 
 class FichaMedicaListSerializer(serializers.ModelSerializer):
@@ -36,7 +46,29 @@ class FichaMedicaCreateSerializer(serializers.Serializer):
         unknown = set(self.initial_data) - set(self.fields)
         if unknown:
             raise serializers.ValidationError({field: "Este campo no está permitido." for field in unknown})
-        validate_ficha_medica_data(schema_version=attrs["schema_version"], datos=attrs["datos"])
+        _validate_medical_data(schema_version=attrs["schema_version"], datos=attrs["datos"])
         if not attrs["declaracion_aceptada"]:
             raise serializers.ValidationError({"declaracion_aceptada": "Debe aceptar la declaración para registrar la ficha."})
+        return attrs
+
+
+class FichaMedicaUpdateSerializer(FichaMedicaCreateSerializer):
+    """A full replacement of the clinical declaration, guarded by an exact revision."""
+
+    version = serializers.DateTimeField(required=True)
+    schema_version = serializers.ChoiceField(choices=[SCHEMA_VERSION_AGSCH_V1], required=False)
+    fecha_llenado = serializers.DateField(read_only=True)
+
+    def validate(self, attrs):
+        unknown = set(self.initial_data) - set(self.fields)
+        if unknown:
+            raise serializers.ValidationError({field: "Este campo no está permitido." for field in unknown})
+        if "fecha_llenado" in self.initial_data:
+            raise serializers.ValidationError({"fecha_llenado": "La fecha original no se puede modificar."})
+        _validate_medical_data(
+            schema_version=attrs.get("schema_version", SCHEMA_VERSION_AGSCH_V1),
+            datos=attrs["datos"],
+        )
+        if not attrs["declaracion_aceptada"]:
+            raise serializers.ValidationError({"declaracion_aceptada": "Debe renovar la declaración para guardar cambios."})
         return attrs

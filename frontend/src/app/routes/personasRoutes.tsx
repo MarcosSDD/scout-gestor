@@ -22,6 +22,7 @@ import { PersonaFormPage } from "../../features/personas/pages/PersonaFormPage";
 import { ProgresionFormPage } from "../../features/personas/progresiones/pages/ProgresionFormPage";
 import { ProgresionesPage } from "../../features/personas/progresiones/pages/ProgresionesPage";
 import { PersonasRouteLayout } from "../layouts/PersonasRouteLayout";
+import { LazyFichaMedicaPage, MedicalFormSuspense } from "./medicalFormPage";
 
 export function personasRoutes() {
   return (
@@ -38,6 +39,9 @@ export function personasRoutes() {
         path="beneficiarios/:beneficiarioId"
         element={<BeneficiarioDetailPage />}
       />
+      <Route path="beneficiarios/:beneficiarioId/fichas-medicas/nueva" element={<MedicalFormSuspense><LazyFichaMedicaPage mode="create" /></MedicalFormSuspense>} />
+      <Route path="beneficiarios/:beneficiarioId/fichas-medicas/:fichaId" element={<MedicalFormSuspense><LazyFichaMedicaPage mode="view" /></MedicalFormSuspense>} />
+      <Route path="beneficiarios/:beneficiarioId/fichas-medicas/:fichaId/editar" element={<MedicalFormSuspense><LazyFichaMedicaPage mode="edit" /></MedicalFormSuspense>} />
       <Route path="adultos" element={<AdultosPage />} />
       <Route path="adultos/nuevo" element={<AdultoAltaPage />} />
       <Route

@@ -14,6 +14,7 @@ import {
   getPersonas,
 } from "../../../../api/personasApi";
 import { getRamas } from "../../../../api/catalogosApi";
+import { listFichasMedicas } from "../../../../api/saludApi";
 import { renderWithQueryClient as renderQuery } from "../../../../test/renderWithQueryClient";
 import { AuthContext } from "../../../auth/session/AuthContext";
 import { AdultoDetailPage } from "../../adultos/pages/AdultoDetailPage";
@@ -50,6 +51,7 @@ vi.mock("../../../../api/personasApi", () => ({
   getPersona: vi.fn(),
 }));
 vi.mock("../../../../api/catalogosApi", () => ({ getRamas: vi.fn() }));
+vi.mock("../../../../api/saludApi", () => ({ listFichasMedicas: vi.fn() }));
 vi.mock("../../../unidades/hooks/useStructuralQueries", () => ({
   useUnidadOptionsQuery: vi.fn(),
   useAdultoRolesQuery: vi.fn(() => ({
@@ -713,12 +715,13 @@ describe("PersonasPage", () => {
     expect(getApoderado).toHaveBeenCalledWith(9);
   });
 
-  it("shows the medical record placeholder from beneficiary navigation", async () => {
+  it("shows the scoped medical list from beneficiary navigation", async () => {
+    vi.mocked(listFichasMedicas).mockResolvedValue({ success: true, message: "OK", data: [], meta: { count: 0, next: null, previous: null } });
     vi.mocked(getBeneficiario).mockResolvedValue({
       success: true,
       message: "OK",
       data: { id: 8, persona, rama_nombre: "Tropa", unidad_nombre: "Pumas" },
-      meta: { permissions },
+      meta: { permissions: { ...permissions, can_view_medical_records: true } },
     });
     renderWithQueryClient(detailRoute(
       "/app/personas/beneficiarios/:beneficiarioId",
@@ -727,7 +730,8 @@ describe("PersonasPage", () => {
     ));
 
     expect(await screen.findByRole("heading", { name: "Ficha médica" })).toBeInTheDocument();
-    expect(screen.getByText("En construcción…")).toBeInTheDocument();
+    expect(await screen.findByText("No hay fichas médicas registradas.")).toBeInTheDocument();
+    expect(listFichasMedicas).toHaveBeenCalledWith(8, 1, expect.any(AbortSignal));
   });
 
   it("renders a guardian detail from the nested persona contract and downloads its photo by persona ID", async () => {

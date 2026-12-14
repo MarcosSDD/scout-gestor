@@ -1,7 +1,9 @@
 import json
 import math
+from datetime import date
 
 from django.core.exceptions import ValidationError
+from django.utils import timezone
 
 
 SCHEMA_VERSION_AGSCH_V1 = "agsch-ficha-medica-v1"
@@ -74,8 +76,23 @@ def _expect_string(value, field, *, max_length=4000, required=False):
 
 def _expect_answer(value, field, *, allow_not_applicable=True):
     allowed = ANSWER_STATES if allow_not_applicable else ANSWER_STATES - {"NO_APLICA"}
-    if value not in allowed:
+    if not isinstance(value, str) or value not in allowed:
         _error(field, "Debe indicar una respuesta válida.")
+
+
+def _expect_date(value, field):
+    # Optional clinical dates can remain absent in historical records; a date
+    # supplied by the client must nevertheless be a real, non-future ISO day.
+    if value is None or value == "":
+        return
+    if not isinstance(value, str) or len(value) != 10:
+        _error(field, "Debe indicar una fecha válida con formato AAAA-MM-DD.")
+    try:
+        parsed = date.fromisoformat(value)
+    except ValueError:
+        _error(field, "Debe indicar una fecha válida con formato AAAA-MM-DD.")
+    if parsed.isoformat() != value or parsed > timezone.localdate():
+        _error(field, "La fecha debe ser válida y no futura.")
 
 
 def _validate_contacts(value):
@@ -111,7 +128,7 @@ def _validate_known_block(value, field, allowed_fields):
             if item is not None and (not isinstance(item, int) or isinstance(item, bool) or not 0 <= item <= 45):
                 _error(f"{field}.{name}", "Debe ser un número entero entre 0 y 45.")
         elif name.startswith("fecha_") or name.endswith("_fecha"):
-            _expect_string(item, f"{field}.{name}", max_length=10)
+            _expect_date(item, f"{field}.{name}")
         elif name in {"alergias", "intolerancia_alimentaria", "diagnostico", "tratamiento_actual", "hospitalizaciones", "cirugias", "malestares_recientes", "exposicion_infectocontagiosa", "viaje_extranjero", "pni_al_dia", "otra_vacuna", "menstruaciones", "dismenorrea", "embarazo", "tratamiento_en_curso", "seguro_complementario"}:
             _expect_answer(item, f"{field}.{name}")
         else:

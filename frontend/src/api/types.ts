@@ -38,6 +38,7 @@ export type DetailPermissions = {
   can_download_portada?: boolean;
   can_download_certificate?: boolean;
   can_manage_progression?: boolean;
+  can_view_medical_records?: boolean;
   can_edit_committee?: boolean;
   can_reassign_unit?: boolean;
   can_renew_certificate?: boolean;

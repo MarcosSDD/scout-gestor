@@ -51,6 +51,7 @@ class EventoAuditoriaFichaMedica(models.Model):
     class Tipo(models.TextChoices):
         CREACION = "CREACION", "Creación"
         LECTURA = "LECTURA", "Lectura"
+        EDICION = "EDICION", "Edición"
 
     ficha = models.ForeignKey(FichaMedica, on_delete=models.PROTECT, related_name="eventos_auditoria")
     actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name="eventos_ficha_medica")

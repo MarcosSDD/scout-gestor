@@ -1391,6 +1391,7 @@ def get_beneficiario_detail_permissions(user, beneficiario: Beneficiario) -> dic
         "can_replace_portada": can_replace_persona_portada(user, beneficiario.persona),
         "can_download_portada": can_view_persona_portada(user, beneficiario.persona),
         "can_manage_progression": can_edit_profile_data,
+        "can_view_medical_records": can_access_medical_beneficiario(user, beneficiario),
         "can_reassign_unit": bool(beneficiario.unidad_id) and get_beneficiario_reassignment_unidades_qs(
             user, beneficiario
         ).exists(),

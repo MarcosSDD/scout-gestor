@@ -9,9 +9,9 @@ from rest_framework.throttling import ScopedRateThrottle
 from api.v1.access import get_medical_scope_beneficiarios_qs
 from api.v1.responses import success_response
 from api.v1.salud.permissions import HasMedicalScope
-from api.v1.salud.serializers import FichaMedicaCreateSerializer, FichaMedicaDetailSerializer, FichaMedicaListSerializer
+from api.v1.salud.serializers import FichaMedicaCreateSerializer, FichaMedicaDetailSerializer, FichaMedicaListSerializer, FichaMedicaUpdateSerializer
 from salud.selectors import get_accessible_fichas_medicas_qs
-from salud.services import create_ficha_medica
+from salud.services import create_ficha_medica, update_ficha_medica
 from salud.models import EventoAuditoriaFichaMedica
 
 
@@ -71,7 +71,7 @@ class FichaMedicaRetrieveView(GenericAPIView):
     permission_classes = [IsAuthenticated, HasMedicalScope]
 
     def get_throttles(self):
-        self.throttle_scope = "medical_record_read"
+        self.throttle_scope = "medical_record_write" if self.request.method == "PATCH" else "medical_record_read"
         return [ScopedRateThrottle()]
 
     def get(self, request, pk):
@@ -81,3 +81,17 @@ class FichaMedicaRetrieveView(GenericAPIView):
             ficha=ficha, actor=request.user, tipo=EventoAuditoriaFichaMedica.Tipo.LECTURA
         )
         return _private_response(data=FichaMedicaDetailSerializer(ficha).data)
+
+    def patch(self, request, pk):
+        ficha = get_object_or_404(get_accessible_fichas_medicas_qs(request.user), pk=pk)
+        self.check_object_permissions(request, ficha)
+        serializer = FichaMedicaUpdateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = dict(serializer.validated_data)
+        version = data.pop("version")
+        try:
+            updated = update_ficha_medica(user=request.user, ficha_id=pk, version=version, data=data)
+        except DjangoValidationError as exc:
+            details = exc.message_dict if hasattr(exc, "message_dict") else {"non_field_errors": exc.messages}
+            raise ValidationError(details) from exc
+        return _private_response(data=FichaMedicaDetailSerializer(updated).data, message="Ficha médica actualizada")

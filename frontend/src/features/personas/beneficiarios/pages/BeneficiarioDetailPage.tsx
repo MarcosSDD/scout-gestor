@@ -1,9 +1,10 @@
-import { FiActivity, FiBriefcase, FiCalendar, FiCheckCircle, FiCheckSquare, FiChevronLeft, FiChevronRight, FiEdit2, FiFlag, FiGitBranch, FiGrid, FiInfo, FiMapPin, FiPlus, FiSlash, FiTool, FiUserCheck, FiUserPlus, FiUsers } from "react-icons/fi";
+import { FiBriefcase, FiCalendar, FiCheckCircle, FiCheckSquare, FiChevronLeft, FiChevronRight, FiEdit2, FiFlag, FiGitBranch, FiGrid, FiInfo, FiMapPin, FiPlus, FiSlash, FiUserCheck, FiUserPlus, FiUsers } from "react-icons/fi";
 import { useContext, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { CicloAsociado } from "../../progresiones/components/CicloAsociado";
 import progressionStyles from "../../progresiones/components/RecentProgressions.module.css";
 import { useProgresionesQuery } from "../../progresiones/hooks/useProgresionesQueries";
+import { FichasMedicasSection } from "../../fichas-medicas/components/FichasMedicasSection";
 import { progressionTypeLabels } from "../../progresiones/progresionPresentation";
 
 import type { ApoderadoBeneficiarioListItem, BeneficiarioDetail, RegistroProgresion } from "../../../../api/personasApi";
@@ -27,9 +28,10 @@ import {
 } from "../hooks/useBeneficiariosMutations";
 import { useBeneficiarioDetailQuery } from "../hooks/useBeneficiariosQueries";
 
-const beneficiaryBaseSections = ["informacion", "apoderado", "ficha-medica"] as const;
+const beneficiaryBaseSections = ["informacion", "apoderado"] as const;
+const beneficiaryMedicalSection = "ficha-medica" as const;
 const beneficiaryProgressionSection = "progresiones" as const;
-type BeneficiarySection = (typeof beneficiaryBaseSections)[number] | typeof beneficiaryProgressionSection;
+type BeneficiarySection = (typeof beneficiaryBaseSections)[number] | typeof beneficiaryMedicalSection | typeof beneficiaryProgressionSection;
 
 export function BeneficiarioDetailPage() {
   const user = useContext(AuthContext)?.user;
@@ -150,16 +152,18 @@ function BeneficiarioDetailLayout({
         ]
       : []),
   ];
-  const visibleSections: readonly BeneficiarySection[] = permissions?.can_manage_progression
-    ? [...beneficiaryBaseSections, beneficiaryProgressionSection]
-    : beneficiaryBaseSections;
+  const visibleSections: readonly BeneficiarySection[] = [
+    ...beneficiaryBaseSections,
+    ...(permissions?.can_view_medical_records ? [beneficiaryMedicalSection] : []),
+    ...(permissions?.can_manage_progression ? [beneficiaryProgressionSection] : []),
+  ];
   const section = useDetailSection<BeneficiarySection>(visibleSections, "informacion", {
     ready: true,
   });
   const navigation: ProfileHeaderNavigationItem[] = [
     { id: "informacion", label: "Acerca de", ...section.link("informacion") },
     { id: "apoderado", label: "Apoderado", ...section.link("apoderado") },
-    { id: "ficha-medica", label: "Ficha médica", ...section.link("ficha-medica") },
+    ...(permissions?.can_view_medical_records ? [{ id: "ficha-medica", label: "Ficha médica", ...section.link("ficha-medica") }] : []),
     ...(permissions?.can_manage_progression
       ? [
           {
@@ -235,7 +239,7 @@ function BeneficiarioDetailLayout({
       {section.current === "apoderado" ? (
         <BeneficiarioApoderados beneficiarioId={data.id} />
       ) : null}
-      {section.current === "ficha-medica" ? <MedicalRecordPlaceholder /> : null}
+      {section.current === "ficha-medica" && permissions?.can_view_medical_records ? <FichasMedicasSection beneficiarioId={data.id} /> : null}
       <BackLink to={backTo} label={`Volver a ${backLabel}`} />
     </section>
   );
@@ -318,24 +322,6 @@ function BeneficiarioApoderadoCard({
         />
       ) : null}
     </article>
-  );
-}
-
-function MedicalRecordPlaceholder() {
-  return (
-    <section
-      id="ficha-medica"
-      className={`home-card ${styles.section}`}
-      tabIndex={-1}
-      aria-labelledby="medical-record-title"
-    >
-      <SectionHeader id="medical-record-title" title="Ficha médica" icon={<FiActivity />} />
-      <div className={styles.placeholder} role="status">
-        <FiTool className={styles.placeholderIcon} aria-hidden="true" />
-        <p>En construcción…</p>
-        <span>Pronto podrás consultar antecedentes médicos y contactos de emergencia.</span>
-      </div>
-    </section>
   );
 }
 

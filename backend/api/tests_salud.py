@@ -1,18 +1,22 @@
 from datetime import date, timedelta
 
 from django.contrib.auth import get_user_model
+from django.core.cache import cache
 from django.test import TestCase
 from rest_framework.test import APIClient
 
 from catalogos.models import ComposicionPermitida, Distrito, Rama, Zona
 from organizacion.models import ConsejoGrupo, GrupoScout, TipoGrupo
 from personas.models import Adulto, Apoderado, ApoderadoBeneficiario, Beneficiario, Parentesco, Persona, SexoPersona
-from salud.models import EventoAuditoriaFichaMedica
+from salud.models import EventoAuditoriaFichaMedica, FichaMedica
 from unidades.models import AdultoUnidadRol, RolAdultoUnidad, Unidad
 
 
 class FichaMedicaApiTests(TestCase):
     def setUp(self):
+        # DRF throttles use the shared cache, which otherwise leaks requests
+        # across cases and repeated local runs of the health suite.
+        cache.clear()
         self.client = APIClient()
         self.staff = get_user_model().objects.create_user("health-staff", password="pass", is_staff=True)
         zona = Zona.objects.create(nombre="Zona salud")
@@ -162,3 +166,90 @@ class FichaMedicaApiTests(TestCase):
         response = self.client.post(self._url(), payload, format="json")
         self.assertEqual(response.status_code, 400)
         self.assertIn("declaracion_version", response.data["error"]["details"])
+
+    def test_patch_requires_fresh_revision_and_renewed_declaration(self):
+        self.client.force_authenticate(self.staff)
+        created = self.client.post(self._url(), self.payload(), format="json").data["data"]
+        url = f"/api/v1/salud/fichas-medicas/{created['id']}/"
+        body = self.payload()
+        body.pop("fecha_llenado")
+        body["version"] = created["updated_at"]
+        body["datos"]["enfermedades"]["seleccionadas"] = ["ASMA", "EPILEPSIA"]
+        self.assertEqual(self.client.patch(url, {k: v for k, v in body.items() if k != "version"}, format="json").status_code, 400)
+        rejected = {**body, "declaracion_aceptada": False}
+        self.assertEqual(self.client.patch(url, rejected, format="json").status_code, 400)
+        response = self.client.patch(url, body, format="json")
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertNotEqual(response.data["data"]["updated_at"], created["updated_at"])
+        self.assertEqual(response["Cache-Control"], "private, no-store")
+        self.assertEqual(self.client.patch(url, body, format="json").status_code, 409)
+        ficha = FichaMedica.objects.get(pk=created["id"])
+        self.assertEqual(ficha.datos["enfermedades"]["seleccionadas"], ["ASMA", "EPILEPSIA"])
+        self.assertEqual(ficha.history.count(), 2)
+        self.assertEqual(ficha.history.first().history_user, self.staff)
+        self.assertEqual(ficha.eventos_auditoria.filter(tipo="EDICION").count(), 1)
+
+    def test_patch_rejects_immutable_fields_and_preserves_snapshot(self):
+        self.client.force_authenticate(self.staff)
+        created = self.client.post(self._url(), self.payload(), format="json").data["data"]
+        url = f"/api/v1/salud/fichas-medicas/{created['id']}/"
+        body = self.payload()
+        body.pop("fecha_llenado")
+        body["version"] = created["updated_at"]
+        for field, value in (("snapshot", {}), ("persona", self.other_beneficiary.persona_id), ("fecha_llenado", "2020-01-01"), ("archivada_at", None)):
+            response = self.client.patch(url, {**body, field: value}, format="json")
+            self.assertEqual(response.status_code, 400, response.data)
+        self.beneficiary.persona.nombres = "Renombrado"
+        self.beneficiary.persona.save()
+        ok = self.client.patch(url, body, format="json")
+        self.assertEqual(ok.status_code, 200, ok.data)
+        self.assertEqual(ok.data["data"]["snapshot"], created["snapshot"])
+
+    def test_patch_denies_lost_scope_and_other_unit_without_writing(self):
+        self.client.force_authenticate(self.staff)
+        created = self.client.post(self._url(), self.payload(), format="json").data["data"]
+        url = f"/api/v1/salud/fichas-medicas/{created['id']}/"
+        body = self.payload()
+        body.pop("fecha_llenado")
+        body["version"] = created["updated_at"]
+        other = self._leader("health-outsider", RolAdultoUnidad.ASISTENTE, unit=self.other_unit)
+        self.client.force_authenticate(other)
+        self.assertEqual(self.client.patch(url, body, format="json").status_code, 404)
+        holder = self._leader("health-holder", RolAdultoUnidad.ASISTENTE)
+        self.client.force_authenticate(holder)
+        self.assertEqual(self.client.get(url).status_code, 200)
+        self.beneficiary.unidad = self.other_unit
+        self.beneficiary.rama_actual = self.other_unit.rama
+        self.beneficiary.save()
+        self.assertEqual(self.client.patch(url, body, format="json").status_code, 404)
+        self.assertEqual(FichaMedica.objects.get(pk=created["id"]).history.count(), 1)
+
+    def test_invalid_clinical_dates_and_answer_types_return_400_without_writes(self):
+        self.client.force_authenticate(self.staff)
+        created = self.client.post(self._url(), self.payload(), format="json").data["data"]
+        url = f"/api/v1/salud/fichas-medicas/{created['id']}/"
+        for invalid in ("2026-02-30", "2099-01-01", "ayer", 123):
+            body = self.payload()
+            body.pop("fecha_llenado")
+            body["version"] = created["updated_at"]
+            body["datos"]["historial_clinico"]["hospitalizaciones_fecha"] = invalid
+            response = self.client.patch(url, body, format="json")
+            self.assertEqual(response.status_code, 400, response.data)
+            self.assertIn("historial_clinico.hospitalizaciones_fecha", response.data["error"]["details"])
+        body = self.payload()
+        body.pop("fecha_llenado")
+        body["version"] = created["updated_at"]
+        body["datos"]["antecedentes_medicos"]["alergias"] = ["SI"]
+        response = self.client.patch(url, body, format="json")
+        self.assertEqual(response.status_code, 400, response.data)
+        self.assertEqual(FichaMedica.objects.get(pk=created["id"]).history.count(), 1)
+
+    def test_patch_accepts_original_record_without_new_optional_clinical_fields(self):
+        self.client.force_authenticate(self.staff)
+        created = self.client.post(self._url(), self.payload(), format="json").data["data"]
+        body = self.payload()
+        body.pop("fecha_llenado")
+        body["version"] = created["updated_at"]
+        response = self.client.patch(f"/api/v1/salud/fichas-medicas/{created['id']}/", body, format="json")
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data["data"]["fecha_llenado"], created["fecha_llenado"])

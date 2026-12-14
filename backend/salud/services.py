@@ -1,6 +1,8 @@
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
+from django.http import Http404
 from django.utils import timezone
+from rest_framework.exceptions import APIException
 
 from api.v1.access import can_access_medical_beneficiario, get_medical_scope_beneficiarios_qs
 from salud.models import EventoAuditoriaFichaMedica, FichaMedica
@@ -63,5 +65,49 @@ def create_ficha_medica(*, user, beneficiario_id, data):
     ficha.save()
     EventoAuditoriaFichaMedica.objects.create(
         ficha=ficha, actor=user, tipo=EventoAuditoriaFichaMedica.Tipo.CREACION
+    )
+    return ficha
+
+
+class FichaMedicaConflict(APIException):
+    status_code = 409
+    default_detail = "La ficha cambió desde que fue abierta. Recárguela antes de volver a editar."
+    default_code = "conflict"
+
+
+@transaction.atomic
+def update_ficha_medica(*, user, ficha_id, version, data):
+    """Re-authorize and compare the revision while holding row locks.
+
+    Lock beneficiary before the ficha to serialize with reassignment/deactivation;
+    the historical snapshot and its original date are never recomputed.
+    """
+    ficha_reference = FichaMedica.objects.filter(pk=ficha_id).values("persona_id").first()
+    if ficha_reference is None:
+        raise Http404
+    beneficiary = get_medical_scope_beneficiarios_qs(user).select_for_update().filter(
+        persona_id=ficha_reference["persona_id"]
+    ).first()
+    if beneficiary is None:
+        raise Http404
+    ficha = FichaMedica.objects.select_for_update().get(pk=ficha_id, persona_id=beneficiary.persona_id)
+    if not can_access_medical_beneficiario(user, beneficiary):
+        raise Http404
+    if ficha.archivada_at:
+        raise FichaMedicaConflict("No se puede editar una ficha archivada.")
+    if ficha.updated_at != version:
+        raise FichaMedicaConflict()
+    validate_ficha_medica_data(schema_version=data.get("schema_version", ficha.schema_version), datos=data["datos"])
+    for field in (
+        "datos", "declaracion_version", "declaracion_aceptada", "declarante_nombre",
+        "declarante_relacion", "declarante_telefono", "responsable_unidad_nombre",
+    ):
+        setattr(ficha, field, data[field])
+    ficha.actualizada_por = user
+    ficha._history_user = user
+    ficha.full_clean()
+    ficha.save()
+    EventoAuditoriaFichaMedica.objects.create(
+        ficha=ficha, actor=user, tipo=EventoAuditoriaFichaMedica.Tipo.EDICION
     )
     return ficha
