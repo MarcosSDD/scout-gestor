@@ -9,6 +9,7 @@ urlpatterns = [
     path("catalogos/", include("api.v1.catalogos.urls")),
     path("grupos/", include("api.v1.organizacion.urls")),
     path("personas/", include("api.v1.personas.urls")),
+    path("salud/", include("api.v1.salud.urls")),
     path("unidades/", include("api.v1.unidades.urls")),
     path("formacion/", include("api.v1.formacion.urls")),
     path("dashboard/", include("api.v1.dashboard.urls")),

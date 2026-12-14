@@ -124,6 +124,7 @@ INSTALLED_APPS = [
     "catalogos",
     "organizacion",
     "personas",
+    "salud",
     "unidades",
     "formacion",
 ]
@@ -213,6 +214,8 @@ REST_FRAMEWORK = {
         "password_reset_confirm": os.getenv("PASSWORD_RESET_CONFIRM_RATE", "10/hour"),
         "password_change": os.getenv("PASSWORD_CHANGE_RATE", "5/hour"),
         "file_upload": "20/hour",
+        "medical_record_read": os.getenv("MEDICAL_RECORD_READ_RATE", "60/hour"),
+        "medical_record_write": os.getenv("MEDICAL_RECORD_WRITE_RATE", "20/hour"),
     },
 }
 

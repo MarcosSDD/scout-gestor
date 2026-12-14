@@ -347,6 +347,37 @@ def get_accessible_beneficiarios_qs(user, *, include_inactive=False):
     return (active | get_inactive_beneficiarios_qs(user)).distinct() if include_inactive else active
 
 
+def get_medical_scope_beneficiarios_qs(user):
+    """Beneficiaries whose confidential medical records ``user`` may access.
+
+    This is deliberately narrower than general beneficiary visibility: guardians
+    and collaborators may see beneficiaries elsewhere in the product, but never
+    acquire access to health or emotional-regulation information from that.
+    """
+    queryset = Beneficiario.objects.filter(
+        activo=True,
+        persona__estado=EstadoPersona.ACTIVO,
+        unidad__estado=EstadoUnidad.ACTIVA,
+    )
+    if is_full_access(user):
+        return queryset
+
+    unit_ids = get_unidad_roles(user).filter(
+        unidad__estado=EstadoUnidad.ACTIVA,
+        rol__in=(RolAdultoUnidad.RESPONSABLE, RolAdultoUnidad.ASISTENTE),
+    ).values("unidad_id")
+    return queryset.filter(
+        Q(unidad__grupo_id__in=get_responsable_grupo_ids(user)) | Q(unidad_id__in=unit_ids)
+    ).distinct()
+
+
+def can_access_medical_beneficiario(user, beneficiario: Beneficiario) -> bool:
+    return bool(
+        beneficiario
+        and get_medical_scope_beneficiarios_qs(user).filter(pk=beneficiario.pk).exists()
+    )
+
+
 def get_accessible_adultos_qs(user):
     if is_full_access(user):
         return Adulto.objects.all()
