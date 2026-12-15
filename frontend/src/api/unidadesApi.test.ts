@@ -80,7 +80,6 @@ describe("unidadesApi", () => {
 
     await patchUnidad(7, {
       nombre: "Tropa Norte",
-      estado: "ACTIVA",
       tipo_composicion: "MIXTA",
       cupo_maximo: null,
       logo,
@@ -93,14 +92,13 @@ describe("unidadesApi", () => {
     expect(body).toBeInstanceOf(FormData);
     const form = body as FormData;
     expect(form.get("nombre")).toBe("Tropa Norte");
-    expect(form.get("estado")).toBe("ACTIVA");
+    expect(form.has("estado")).toBe(false);
     expect(form.get("tipo_composicion")).toBe("MIXTA");
     expect(form.get("cupo_maximo")).toBe("");
     expect(form.get("logo")).toBe(logo);
     expect(form.get("restaurar_portada")).toBe("true");
     expect([...form.keys()]).toEqual([
       "nombre",
-      "estado",
       "tipo_composicion",
       "cupo_maximo",
       "logo",

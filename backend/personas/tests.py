@@ -1,3 +1,6 @@
+from datetime import date
+from unittest.mock import patch
+
 from django.core.exceptions import ValidationError
 from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
@@ -64,6 +67,46 @@ class AdultoModelTests(TestCase):
         )
         with self.assertRaises(ValidationError):
             adulto.full_clean()
+
+    def test_certificado_admite_el_limite_exacto(self):
+        persona = Persona.objects.create(
+            rut="22222222-2", nombres="Limite", apellidos="Exacto",
+            fecha_nacimiento=date(1990, 5, 10), sexo=SexoPersona.MASCULINO,
+            direccion="Calle 2", telefono="2", email="limite-exacto@example.com",
+        )
+        today = timezone.localdate()
+        try:
+            exact_limit = today.replace(year=today.year + 2)
+        except ValueError:  # 29 de febrero: el límite cae en el 28.
+            exact_limit = today.replace(year=today.year + 2, day=28)
+        adulto = Adulto(
+            persona=persona, rol_principal=RolAdulto.GUIA,
+            certificado_inhabilidades="certificados/test.pdf",
+            certificado_vigencia_hasta=exact_limit,
+        )
+        adulto.full_clean()
+
+    def test_certificado_admite_el_28_de_febrero_como_limite_en_anio_bisiesto(self):
+        persona = Persona.objects.create(
+            rut="33333333-3", nombres="Bisiesto", apellidos="Limite",
+            fecha_nacimiento=date(1990, 5, 10), sexo=SexoPersona.MASCULINO,
+            direccion="Calle 2", telefono="3", email="limite-bisiesto@example.com",
+        )
+        with patch("django.utils.timezone.localdate", return_value=date(2028, 2, 29)):
+            accepted = Adulto(
+                persona=persona, rol_principal=RolAdulto.GUIA,
+                certificado_inhabilidades="certificados/test.pdf",
+                certificado_vigencia_hasta=date(2030, 2, 28),
+            )
+            accepted.full_clean()
+            rejected = Adulto(
+                persona=persona, rol_principal=RolAdulto.GUIA,
+                certificado_inhabilidades="certificados/test.pdf",
+                certificado_vigencia_hasta=date(2030, 3, 1),
+            )
+            with self.assertRaises(ValidationError) as context:
+                rejected.full_clean()
+        self.assertIn("dos anos", str(context.exception))
 
     def test_adulto_requiere_certificado_vigente(self):
         persona = Persona.objects.create(

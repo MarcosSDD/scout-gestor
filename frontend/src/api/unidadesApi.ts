@@ -64,7 +64,7 @@ export type UnidadBrandingPayload = {
   restaurar_portada?: boolean;
 };
 export type UnidadEditPayload =
-  & Partial<Omit<UnidadPayload, "grupo" | "rama">>
+  & Partial<Omit<UnidadPayload, "grupo" | "rama" | "estado">>
   & UnidadBrandingPayload;
 export type Subgrupo = {
   id: number;

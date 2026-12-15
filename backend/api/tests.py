@@ -3623,6 +3623,7 @@ class RbacApiTests(APITestCase):
                 "can_manage_adult_assignments": True,
                 "can_manage_branding": True,
                 "can_manage_ciclos": True,
+                "can_reactivate": False,
             },
         )
         self.assertTrue(persona_response.data["data"]["foto_disponible"])
@@ -3686,6 +3687,7 @@ class RbacApiTests(APITestCase):
                 "can_manage_adult_assignments": True,
                 "can_manage_branding": True,
                 "can_manage_ciclos": True,
+                "can_reactivate": False,
             },
         )
 
@@ -3739,6 +3741,7 @@ class RbacApiTests(APITestCase):
                         "can_manage_adult_assignments": False,
                         "can_manage_branding": False,
                         "can_manage_ciclos": username == "asis",
+                        "can_reactivate": False,
                     },
                 )
 

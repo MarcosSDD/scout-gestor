@@ -219,7 +219,12 @@ class PersonaWriteSerializer(ModelValidationMixin, serializers.ModelSerializer):
         for profile_name in ("adulto", "apoderado", "beneficiario"):
             profile = getattr(instance, profile_name, None)
             if profile is not None:
-                profile.full_clean()
+                # A linked profile may already carry domain-invalid data (for
+                # example, an expired certificate).  Surface it as a controlled
+                # 400 envelope instead of an unhandled model ValidationError;
+                # the surrounding atomic block keeps the Persona write rolled
+                # back and no new upload is persisted.
+                self._run_model_validation(profile)
         request = self.context.get("request")
         if request:
             instance._history_user = request.user

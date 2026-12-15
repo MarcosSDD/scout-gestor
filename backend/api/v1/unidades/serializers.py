@@ -105,6 +105,20 @@ class UnidadComposedWriteSerializer(ModelValidationMixin, serializers.ModelSeria
         )
 
     def validate(self, attrs):
+        # DRF silently discards unknown keys, which would let a payload mixing
+        # ``estado`` with valid fields persist the latter while ignoring the
+        # state transition.  Reject the whole request instead: baja/reactivación
+        # and immutable context have their own guarded commands.
+        unexpected = set(self.initial_data) - set(self.Meta.fields)
+        if unexpected:
+            raise serializers.ValidationError({
+                field: (
+                    "Use la operación específica de baja o reactivación de unidad."
+                    if field == "estado"
+                    else "Este campo no puede modificarse por este endpoint."
+                )
+                for field in unexpected
+            })
         for field in ("logo", "portada"):
             if field in attrs and attrs.get(field) is not None and attrs.get(f"restaurar_{field}"):
                 raise serializers.ValidationError({field: "No puede subir y restaurar la misma imagen."})

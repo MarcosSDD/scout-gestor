@@ -8,6 +8,7 @@ from django.core.cache import cache
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import override_settings
 from django.urls import reverse
+from django.utils import timezone
 from PIL import Image
 from pypdf import PdfWriter
 from rest_framework import status
@@ -139,6 +140,7 @@ class ThrottlingIntegrationTests(APITestCase):
         self._assert_throttled_envelope(response)
 
     def test_authenticated_multipart_certificate_renewal_returns_429_after_file_upload_scope_limit(self):
+        today = timezone.localdate()
         persona = Persona.objects.create(
             rut="12.345.678-5",
             nombres="Adulto",
@@ -153,7 +155,7 @@ class ThrottlingIntegrationTests(APITestCase):
             persona=persona,
             rol_principal=RolAdulto.GUIA,
             certificado_inhabilidades=self._certificate("original.pdf"),
-            certificado_vigencia_hasta="2030-01-01",
+            certificado_vigencia_hasta=today + timezone.timedelta(days=30),
         )
         tokens = self._login()
         self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {tokens['access']}")
@@ -163,7 +165,7 @@ class ThrottlingIntegrationTests(APITestCase):
             url,
             {
                 "certificado_inhabilidades": self._certificate("renewed.pdf"),
-                "certificado_vigencia_hasta": "2030-01-02",
+                "certificado_vigencia_hasta": (today + timezone.timedelta(days=31)).isoformat(),
             },
             format="multipart",
         )
@@ -174,7 +176,7 @@ class ThrottlingIntegrationTests(APITestCase):
             url,
             {
                 "certificado_inhabilidades": self._certificate("renewed-again.pdf"),
-                "certificado_vigencia_hasta": "2030-01-03",
+                "certificado_vigencia_hasta": (today + timezone.timedelta(days=32)).isoformat(),
             },
             format="multipart",
         )

@@ -84,7 +84,6 @@ describe("structural mutations", () => {
     expect(patchUnidad).toHaveBeenCalledWith(3, {
       nombre: "Nueva",
       tipo_composicion: "",
-      estado: "ACTIVA",
       cupo_maximo: null,
       logo,
     });

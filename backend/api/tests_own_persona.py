@@ -1,9 +1,11 @@
-from datetime import date
+import tempfile
 from io import BytesIO
+from pathlib import Path
 
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.test import TestCase
+from django.utils import timezone
 from rest_framework.test import APIClient
 from django.core.files.uploadedfile import SimpleUploadedFile
 from PIL import Image
@@ -40,7 +42,7 @@ class OwnPersonaPatchTests(TestCase):
             persona=self.persona,
             rol_principal=rol,
             certificado_inhabilidades="certificados/own.pdf",
-            certificado_vigencia_hasta=date(2099, 1, 1),
+            certificado_vigencia_hasta=timezone.localdate() + timezone.timedelta(days=30),
         )
 
     def _adulto_media_url(self, adulto):
@@ -112,6 +114,33 @@ class OwnPersonaPatchTests(TestCase):
         )
         self.assertEqual(response.status_code, 200, response.data)
 
+    def test_persona_patch_rolls_back_and_stores_no_file_when_a_linked_profile_is_invalid(self):
+        # An existing profile may predate a validation rule (for example, an
+        # over-limit certificate).  The Persona write must surface a controlled
+        # 400, keep the previous data and persist no new upload.
+        Apoderado.objects.filter(persona=self.persona).delete()
+        Adulto.objects.create(
+            persona=self.persona,
+            rol_principal=RolAdulto.DIRIGENTE,
+            certificado_inhabilidades="certificados/legacy.pdf",
+            certificado_vigencia_hasta=timezone.localdate() + timezone.timedelta(days=800),
+        )
+        admin = get_user_model().objects.create_user(
+            username="admin-rollback", password="Password-123", is_staff=True
+        )
+        self.client.force_authenticate(admin)
+        with tempfile.TemporaryDirectory() as media_root, self.settings(MEDIA_ROOT=media_root):
+            response = self.client.patch(
+                f"/api/v1/personas/{self.persona.pk}/",
+                {"foto": self._image("rollback.png")},
+                format="multipart",
+            )
+            self.assertEqual(response.status_code, 400, response.data)
+            self.assertIn("certificado_vigencia_hasta", str(response.data["error"]["details"]))
+            self.persona.refresh_from_db()
+            self.assertFalse(self.persona.foto)
+            self.assertEqual(list(Path(media_root).rglob("*")), [])
+
     def test_own_guardian_can_update_identity_and_contact(self):
         response = self.client.patch(
             f"/api/v1/personas/{self.persona.pk}/",
@@ -173,7 +202,7 @@ class OwnPersonaPatchTests(TestCase):
             persona=self.persona,
             rol_principal=RolAdulto.APODERADO,
             certificado_inhabilidades="certificados/hybrid.pdf",
-            certificado_vigencia_hasta=date(2099, 1, 1),
+            certificado_vigencia_hasta=timezone.localdate() + timezone.timedelta(days=30),
         )
 
         response = self.client.patch(

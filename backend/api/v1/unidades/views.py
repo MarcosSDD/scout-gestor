@@ -98,6 +98,9 @@ def _meta(user, unidad, kind):
             "can_manage_adult_assignments": group_manager,
             "can_manage_branding": can_manage_unidad_branding(user, unidad),
             "can_manage_ciclos": can_manage_ciclo(user, unidad),
+            # UX capability only: the explicit reactivation command re-checks
+            # current group authority under the unit lock.
+            "can_reactivate": can_reactivate_unidad(user, unidad),
         }
     elif kind == "subgrupo":
         permissions = {

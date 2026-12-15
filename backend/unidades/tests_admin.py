@@ -70,6 +70,8 @@ class UnidadAdminInvariantTests(TestCase):
         with self.assertRaises(ValidationError) as context:
             model_admin.save_model(self.request, obj, form, change=True)
 
-        self.assertIn("dirigentes y/o beneficiarios", str(context.exception))
+        # Admin shares the API contract: state transitions only happen through
+        # the guarded baja/reactivación commands, never a generic save.
+        self.assertIn("operación específica de baja o reactivación", str(context.exception))
         self.unidad.refresh_from_db()
         self.assertEqual(self.unidad.estado, "ACTIVA")

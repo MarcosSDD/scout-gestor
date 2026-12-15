@@ -69,10 +69,23 @@ class UnidadBrandingApiTests(TestCase):
             format="multipart",
         )
         self.assertEqual(response.status_code, 400)
-        self.assertIn("dirigentes y/o beneficiarios", str(response.data))
+        self.assertIn("operación específica de baja o reactivación", str(response.data))
         self.unidad.refresh_from_db()
         self.assertEqual(self.unidad.nombre, "Unidad branding")
         self.assertFalse(self.unidad.logo)
+
+    def test_composed_patch_rejects_unknown_or_immutable_fields_atomically(self):
+        for field, value in (("grupo", self.unidad.grupo_id), ("rama", self.unidad.rama_id)):
+            with self.subTest(field=field):
+                response = self.client.patch(
+                    f"/api/v1/unidades/{self.unidad.pk}/",
+                    {"nombre": "No debe persistir", field: value},
+                    format="json",
+                )
+                self.assertEqual(response.status_code, 400)
+                self.assertIn(field, response.data["error"]["details"])
+                self.unidad.refresh_from_db()
+                self.assertEqual(self.unidad.nombre, "Unidad branding")
 
     def test_assistant_cannot_manage_branding(self):
         AdultoUnidadRol.objects.filter(unidad=self.unidad).update(rol=RolAdultoUnidad.ASISTENTE)
@@ -91,9 +104,23 @@ class UnidadBrandingApiTests(TestCase):
         self.assertEqual(self.unidad.nombre, "Unidad branding")
 
     def test_responsible_cannot_deactivate_unit_with_existing_assignment(self):
+        # Deactivation with linked adults/beneficiaries belongs to the specific
+        # baja command; the generic PATCH must reject the state field instead of
+        # silently ignoring it.
         response = self.client.patch(
             f"/api/v1/unidades/{self.unidad.pk}/",
             {"estado": "INACTIVA"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("operación específica de baja o reactivación", str(response.data))
+        self.unidad.refresh_from_db()
+        self.assertEqual(self.unidad.estado, "ACTIVA")
+
+    def test_baja_command_blocks_deactivation_with_existing_assignment(self):
+        response = self.client.post(
+            f"/api/v1/unidades/{self.unidad.pk}/baja/",
+            {"motivo_baja": "Cierre no permitido"},
             format="json",
         )
         self.assertEqual(response.status_code, 400)
@@ -109,7 +136,16 @@ class UnidadBrandingApiTests(TestCase):
             {"estado": "ACTIVA"},
             format="json",
         )
-        self.assertEqual(response.status_code, 403)
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("operación específica de baja o reactivación", str(response.data))
+        reactivation = self.client.post(
+            f"/api/v1/unidades/{self.unidad.pk}/reactivacion/",
+            {"motivo": "Intento no autorizado"},
+            format="json",
+        )
+        self.assertEqual(reactivation.status_code, 403)
+        self.unidad.refresh_from_db()
+        self.assertEqual(self.unidad.estado, "INACTIVA")
 
     def test_rejects_conflicting_restore_and_upload(self):
         response = self.client.patch(f"/api/v1/unidades/{self.unidad.pk}/branding/", {"logo": image_file(), "restaurar_logo": "true"}, format="multipart")

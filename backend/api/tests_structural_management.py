@@ -344,7 +344,15 @@ class StructuralAuthorizationTests(StructuralFixtureMixin, APITestCase):
     def test_detail_capabilities_and_option_scopes_are_exact(self):
         self._auth(self.asistente)
         unit = self.client.get(reverse("v1:unidades-detail", args=[self.unidad.id]))
-        self.assertEqual(unit.data["meta"]["permissions"], {"can_edit": False, "can_create_subgroup": True, "can_manage_memberships": True, "can_manage_adult_assignments": False, "can_manage_branding": False})
+        self.assertEqual(unit.data["meta"]["permissions"], {
+            "can_edit": False,
+            "can_create_subgroup": True,
+            "can_manage_memberships": True,
+            "can_manage_adult_assignments": False,
+            "can_manage_branding": False,
+            "can_manage_ciclos": True,
+            "can_reactivate": False,
+        })
         self.assertEqual(unit.data["meta"]["summary"], {"beneficiarios_activos": 3, "subgrupos": 1, "adultos_asignados": 2})
         self.assertEqual(self.client.get(reverse("v1:unidades-opciones-grupos")).data["data"], [])
         membership_options = self.client.get(reverse("v1:unidades-opciones-beneficiarios"), {"unidad_id": self.unidad.id})
@@ -522,6 +530,8 @@ class StructuralAuthorizationTests(StructuralFixtureMixin, APITestCase):
             "can_manage_memberships": False,
             "can_manage_adult_assignments": False,
             "can_manage_branding": False,
+            "can_manage_ciclos": False,
+            "can_reactivate": False,
         })
         self.assertEqual(
             response.data["meta"]["permissions"]["can_edit"],
@@ -659,8 +669,9 @@ class StructuralAuthorizationTests(StructuralFixtureMixin, APITestCase):
         target = self._adult_detail_fixture()
         self._auth(self.manager)
         url = reverse("v1:adultos-detail", args=[target.id])
+        valid_until = (timezone.localdate() + timezone.timedelta(days=30)).isoformat()
         self.assertEqual(
-            self.client.patch(url, {"certificado_vigencia_hasta": "2099-01-01"}, format="json").status_code,
+            self.client.patch(url, {"certificado_vigencia_hasta": valid_until}, format="json").status_code,
             status.HTTP_400_BAD_REQUEST,
         )
         self.assertEqual(
@@ -670,18 +681,19 @@ class StructuralAuthorizationTests(StructuralFixtureMixin, APITestCase):
 
     def test_certificate_renewal_is_scoped_and_protected(self):
         target = self._adult_detail_fixture()
+        renewed_until = timezone.localdate() + timezone.timedelta(days=90)
         self._auth(self.manager)
         response = self.client.patch(
             reverse("v1:adultos-certificado", args=[target.id]),
             {
-                "certificado_vigencia_hasta": "2099-01-01",
+                "certificado_vigencia_hasta": renewed_until.isoformat(),
                 "certificado_inhabilidades": SimpleUploadedFile("renovado.pdf", VALID_CERTIFICATE_PDF, content_type="application/pdf"),
             },
             format="multipart",
         )
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         target.refresh_from_db()
-        self.assertEqual(str(target.certificado_vigencia_hasta), "2099-01-01")
+        self.assertEqual(target.certificado_vigencia_hasta, renewed_until)
 
         assistant = self._user_with_adult("certificate-assistant", "33333333-5")
         AdultoUnidadRol.objects.create(
@@ -691,7 +703,7 @@ class StructuralAuthorizationTests(StructuralFixtureMixin, APITestCase):
         protected = self.client.patch(
             reverse("v1:adultos-certificado", args=[target.id]),
             {
-                "certificado_vigencia_hasta": "2099-01-01",
+                "certificado_vigencia_hasta": renewed_until.isoformat(),
                 "certificado_inhabilidades": SimpleUploadedFile("protegido.pdf", VALID_CERTIFICATE_PDF, content_type="application/pdf"),
             },
             format="multipart",
@@ -718,13 +730,44 @@ class StructuralAuthorizationTests(StructuralFixtureMixin, APITestCase):
             self.client.patch(
                 reverse("v1:adultos-certificado", args=[external_target.id]),
                 {
-                    "certificado_vigencia_hasta": "2099-01-01",
+                    "certificado_vigencia_hasta": renewed_until.isoformat(),
                     "certificado_inhabilidades": SimpleUploadedFile("externo.pdf", VALID_CERTIFICATE_PDF, content_type="application/pdf"),
                 },
                 format="multipart",
             ).status_code,
             status.HTTP_403_FORBIDDEN,
         )
+
+    def test_certificate_renewal_rejects_expired_and_over_limit_without_persisting(self):
+        target = self._adult_detail_fixture()
+        original_until = target.certificado_vigencia_hasta
+        self._auth(self.manager)
+        url = reverse("v1:adultos-certificado", args=[target.id])
+        today = timezone.localdate()
+        try:
+            exact_limit = today.replace(year=today.year + 2)
+        except ValueError:  # 29 de febrero: el límite cae en el 28.
+            exact_limit = today.replace(year=today.year + 2, day=28)
+        cases = (
+            ("vencido", today - timezone.timedelta(days=1), "vencido"),
+            ("limite", exact_limit + timezone.timedelta(days=1), "dos anos"),
+        )
+        for label, expiry, message in cases:
+            with self.subTest(case=label):
+                response = self.client.patch(
+                    url,
+                    {
+                        "certificado_vigencia_hasta": expiry.isoformat(),
+                        "certificado_inhabilidades": SimpleUploadedFile(
+                            f"{label}.pdf", VALID_CERTIFICATE_PDF, content_type="application/pdf"
+                        ),
+                    },
+                    format="multipart",
+                )
+                self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+                self.assertIn(message, str(response.data["error"]["details"]))
+        target.refresh_from_db()
+        self.assertEqual(target.certificado_vigencia_hasta, original_until)
 
     def test_adult_assignment_patch_cannot_change_identity_or_be_deleted(self):
         target = self._adult_detail_fixture()
@@ -776,12 +819,26 @@ class StructuralAuthorizationTests(StructuralFixtureMixin, APITestCase):
         self.assertEqual(
             set(staff_response.data["meta"]["roles_editables"]), set(RolAdulto.values)
         )
-        self.assertTrue(all(
-            value
-            for key, value in staff_response.data["meta"]["permissions"].items()
-            if key != "can_send_invitation"
-        ))
-        self.assertFalse(staff_response.data["meta"]["permissions"]["can_send_invitation"])
+        self.assertEqual(
+            staff_response.data["meta"]["permissions"],
+            {
+                "can_edit": True,
+                "can_edit_persona": True,
+                "can_manage_adult_assignments": True,
+                "can_download_photo": True,
+                "can_replace_photo": True,
+                "can_replace_portada": True,
+                "can_download_portada": True,
+                "can_download_certificate": True,
+                "can_renew_certificate": True,
+                # Invitation requires a pending linked account; lifecycle
+                # capabilities depend on the current active state, so staff does
+                # not get an unconditional "all true" map.
+                "can_send_invitation": False,
+                "can_deactivate": True,
+                "can_reactivate": False,
+            },
+        )
 
     def test_adulto_profile_patch_reserves_privileged_roles_for_staff(self):
         target = self._adult_detail_fixture()
