@@ -55,6 +55,10 @@ def private_ficha_medica_adjunto_upload_to(instance, filename):
 
 
 class FichaMedicaAdjunto(models.Model):
+    class EstadoPublicacion(models.TextChoices):
+        PENDIENTE = "PENDIENTE", "Pendiente de publicación"
+        PUBLICADO = "PUBLICADO", "Publicado"
+
     class Tipo(models.TextChoices):
         SEGURO = "SEGURO", "Seguro"
         RECETA = "RECETA", "Receta"
@@ -65,6 +69,11 @@ class FichaMedicaAdjunto(models.Model):
     tipo = models.CharField(max_length=20, choices=Tipo.choices)
     nombre_original = models.CharField(max_length=180)
     archivo = models.FileField(upload_to=private_ficha_medica_adjunto_upload_to, max_length=255)
+    contenido_pendiente = models.BinaryField(null=True, editable=False)
+    estado_publicacion = models.CharField(
+        max_length=12, choices=EstadoPublicacion.choices,
+        default=EstadoPublicacion.PUBLICADO,
+    )
     tamano = models.PositiveIntegerField(validators=[MinValueValidator(1)])
     mime_type = models.CharField(max_length=40)
     sha256 = models.CharField(max_length=64)
@@ -76,7 +85,10 @@ class FichaMedicaAdjunto(models.Model):
 
     class Meta:
         ordering = ["-created_at", "-pk"]
-        indexes = [models.Index(fields=["ficha", "created_at"], name="salud_adjunto_ficha_fecha_idx")]
+        indexes = [
+            models.Index(fields=["ficha", "created_at"], name="salud_adjunto_ficha_fecha_idx"),
+            models.Index(fields=["estado_publicacion", "created_at"], name="salud_adjunto_pub_estado_idx"),
+        ]
         verbose_name = "Adjunto de ficha médica"
         verbose_name_plural = "Adjuntos de ficha médica"
 
@@ -90,6 +102,10 @@ class EventoAuditoriaFichaMedica(models.Model):
         DESCARGA_ADJUNTO = "DESCARGA_ADJUNTO", "Descarga de adjunto"
 
     ficha = models.ForeignKey(FichaMedica, on_delete=models.PROTECT, related_name="eventos_auditoria")
+    adjunto = models.ForeignKey(
+        FichaMedicaAdjunto, on_delete=models.CASCADE, null=True, blank=True,
+        related_name="eventos_auditoria",
+    )
     actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name="eventos_ficha_medica")
     tipo = models.CharField(max_length=16, choices=Tipo.choices)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -97,5 +113,12 @@ class EventoAuditoriaFichaMedica(models.Model):
     class Meta:
         ordering = ["-created_at"]
         indexes = [models.Index(fields=["ficha", "tipo", "created_at"], name="salud_audit_ficha_tipo_idx")]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["adjunto", "tipo"],
+                condition=models.Q(adjunto__isnull=False, tipo="CARGA_ADJUNTO"),
+                name="salud_audit_adjunto_carga_uniq",
+            )
+        ]
         verbose_name = "Evento de auditoría de ficha médica"
         verbose_name_plural = "Eventos de auditoría de fichas médicas"

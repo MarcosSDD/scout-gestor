@@ -4,6 +4,7 @@ from uuid import uuid4
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.files.base import ContentFile
 from django.db import transaction
+from django.db import connection
 from django.http import Http404
 from django.utils import timezone
 from rest_framework.exceptions import APIException
@@ -124,59 +125,159 @@ class AdjuntoStorageFailure(APIException):
     default_code = "attachment_storage_unavailable"
 
 
-@transaction.atomic
-def add_ficha_medica_adjunto(*, user, ficha_id, tipo, upload):
-    """Persist metadata atomically; publish bytes only after the outermost commit.
+def _publish_ficha_medica_adjunto(adjunto_id):
+    """Finish publication after a commit, safely repeatable after a crash.
 
-    A rolled-back transaction never creates a storage object. A failed storage
-    publication compensates the committed metadata, and removes partial bytes.
+    The database payload is deliberately durable. A worker or the reconciliation
+    command can call this function again if the process dies after the DB commit.
+    It never changes authorization or exposes a pending object through the API.
     """
-    reference = FichaMedica.objects.filter(pk=ficha_id).values("persona_id").first()
-    if not reference:
-        raise Http404
-    beneficiary = Beneficiario.objects.select_for_update(of=("self",)).filter(
-        persona_id=reference["persona_id"]
-    ).first()
-    if not beneficiary or not can_access_medical_beneficiario(user, beneficiary):
-        raise Http404
-    ficha = FichaMedica.objects.select_for_update().filter(pk=ficha_id, persona_id=beneficiary.persona_id).first()
-    if not ficha:
-        raise Http404
-    if ficha.archivada_at:
-        raise FichaMedicaConflict("No se pueden agregar documentos a una ficha archivada.")
+    with transaction.atomic():
+        adjunto = FichaMedicaAdjunto.objects.select_for_update().get(pk=adjunto_id)
+        storage = adjunto.archivo.storage
+        final_name = adjunto.archivo.name
+        payload = adjunto.contenido_pendiente
 
+        if adjunto.estado_publicacion == FichaMedicaAdjunto.EstadoPublicacion.PUBLICADO:
+            return True
+
+        if payload is None:
+            return False
+
+        if storage.exists(final_name):
+            try:
+                if _storage_matches(storage, final_name, adjunto.tamano, adjunto.sha256):
+                    adjunto.estado_publicacion = FichaMedicaAdjunto.EstadoPublicacion.PUBLICADO
+                    adjunto.contenido_pendiente = None
+                    adjunto.save(update_fields=["estado_publicacion", "contenido_pendiente"])
+                    EventoAuditoriaFichaMedica.objects.get_or_create(
+                        adjunto=adjunto, tipo=EventoAuditoriaFichaMedica.Tipo.CARGA_ADJUNTO,
+                        defaults={"ficha_id": adjunto.ficha_id, "actor_id": adjunto.cargado_por_id},
+                    )
+                    return True
+            except (OSError, ValueError):
+                pass
+
+        if len(payload) != adjunto.tamano or sha256(payload).hexdigest() != adjunto.sha256:
+            return False
+        replacement_name = f"{final_name}.replacement-{uuid4().hex}"
+        try:
+            saved_name = storage.save(replacement_name, ContentFile(payload))
+        except Exception:
+            try:
+                storage.delete(replacement_name)
+            except Exception:
+                pass
+            raise
+        try:
+            replacement_valid = (
+                saved_name == replacement_name
+                and _storage_matches(storage, replacement_name, adjunto.tamano, adjunto.sha256)
+            )
+        except (OSError, ValueError, NotImplementedError):
+            replacement_valid = False
+        if not replacement_valid:
+            try:
+                storage.delete(saved_name)
+            except Exception:
+                pass
+            raise OSError("No fue posible verificar el reemplazo del adjunto")
+        if storage.exists(final_name):
+            storage.delete(final_name)
+        try:
+            saved_name = storage.save(final_name, ContentFile(payload))
+        except Exception:
+            try:
+                storage.delete(final_name)
+            except Exception:
+                pass
+            try:
+                storage.delete(replacement_name)
+            except Exception:
+                pass
+            raise
+        if saved_name != final_name:
+            storage.delete(saved_name)
+            raise OSError("El storage alteró la ruta interna del adjunto")
+        try:
+            final_valid = _storage_matches(storage, final_name, adjunto.tamano, adjunto.sha256)
+        except (OSError, ValueError, NotImplementedError):
+            final_valid = False
+        if not final_valid:
+            # Only remove the output from this attempt. The DB payload remains
+            # pending and is the source of truth for the next retry.
+            try:
+                storage.delete(final_name)
+            except Exception:
+                pass
+            try:
+                storage.delete(replacement_name)
+            except Exception:
+                pass
+            raise OSError("El storage no conservó íntegro el adjunto publicado")
+        storage.delete(replacement_name)
+
+        adjunto.estado_publicacion = FichaMedicaAdjunto.EstadoPublicacion.PUBLICADO
+        adjunto.contenido_pendiente = None
+        adjunto.save(update_fields=["estado_publicacion", "contenido_pendiente"])
+        EventoAuditoriaFichaMedica.objects.get_or_create(
+            adjunto=adjunto, tipo=EventoAuditoriaFichaMedica.Tipo.CARGA_ADJUNTO,
+            defaults={"ficha_id": adjunto.ficha_id, "actor_id": adjunto.cargado_por_id},
+        )
+    # Do this after the durable state transition.  If it fails, the object is
+    # harmless and the read-only reconciler reports the orphan for operators.
+    return True
+
+
+def _storage_matches(storage, name, size, expected_hash):
+    digest = sha256()
+    total = 0
+    with storage.open(name, "rb") as source:
+        while chunk := source.read(1024 * 1024):
+            total += len(chunk)
+            digest.update(chunk)
+    return total == size and digest.hexdigest() == expected_hash
+
+
+def add_ficha_medica_adjunto(*, user, ficha_id, tipo, upload):
+    """Commit metadata/payload first, then publish without losing a retry record."""
     name, mime, content = validate_adjunto(upload)
     extension = ".jpg" if name.lower().endswith(".jpeg") else name[name.rfind("."):].lower()
     path = f"salud/fichas-medicas/{uuid4().hex}{extension}"
-    adjunto = FichaMedicaAdjunto(
-        ficha=ficha, tipo=tipo, nombre_original=name, archivo=path, tamano=len(content),
-        mime_type=mime, sha256=sha256(content).hexdigest(), cargado_por=user,
-    )
-    adjunto.full_clean()
-    adjunto.save()
-    storage = adjunto.archivo.storage
+    outer_atomic = connection.in_atomic_block
+    with transaction.atomic():
+        reference = FichaMedica.objects.filter(pk=ficha_id).values("persona_id").first()
+        if not reference:
+            raise Http404
+        beneficiary = Beneficiario.objects.select_for_update(of=("self",)).filter(
+            persona_id=reference["persona_id"]
+        ).first()
+        if not beneficiary or not can_access_medical_beneficiario(user, beneficiary):
+            raise Http404
+        ficha = FichaMedica.objects.select_for_update().filter(
+            pk=ficha_id, persona_id=beneficiary.persona_id
+        ).first()
+        if not ficha:
+            raise Http404
+        if ficha.archivada_at:
+            raise FichaMedicaConflict("No se pueden agregar documentos a una ficha archivada.")
+        adjunto = FichaMedicaAdjunto(
+            ficha=ficha, tipo=tipo, nombre_original=name, archivo=path, tamano=len(content),
+            contenido_pendiente=content,
+            estado_publicacion=FichaMedicaAdjunto.EstadoPublicacion.PENDIENTE,
+            mime_type=mime, sha256=sha256(content).hexdigest(), cargado_por=user,
+        )
+        adjunto.full_clean()
+        adjunto.save()
 
     def publish():
-        saved_name = None
         try:
-            saved_name = storage.save(path, ContentFile(content))
-            with transaction.atomic():
-                if saved_name != path:
-                    FichaMedicaAdjunto.objects.filter(pk=adjunto.pk).update(archivo=saved_name)
-                    adjunto.archivo.name = saved_name
-                EventoAuditoriaFichaMedica.objects.create(
-                    ficha=ficha, actor=user, tipo=EventoAuditoriaFichaMedica.Tipo.CARGA_ADJUNTO
-                )
+            return _publish_ficha_medica_adjunto(adjunto.pk)
         except Exception as exc:
-            # Storage writes are not transactional; remove a partial write and
-            # the metadata committed just before this on_commit callback.
-            for candidate in {path, saved_name} - {None}:
-                try:
-                    storage.delete(candidate)
-                except Exception:
-                    pass
-            FichaMedicaAdjunto.objects.filter(pk=adjunto.pk).delete()
             raise AdjuntoStorageFailure() from exc
 
-    transaction.on_commit(publish)
+    if outer_atomic:
+        transaction.on_commit(publish)
+    else:
+        publish()
     return adjunto

@@ -216,7 +216,7 @@ class FichaMedicaAdjuntosTests(MedicalFixture, TestCase):
         self.assertEqual(list(Path(self.directory.name).rglob("*.*")), [])
 
 
-    def test_storage_failure_removes_metadata_and_partial_file(self):
+    def test_storage_failure_leaves_recoverable_metadata_without_partial_file(self):
         storage = FichaMedicaAdjunto._meta.get_field("archivo").storage
 
         def partial_save(name, content):
@@ -225,13 +225,14 @@ class FichaMedicaAdjuntosTests(MedicalFixture, TestCase):
                 target.write(content.read(12))
             raise OSError("private storage unavailable")
 
-        # The storage callback runs after the DB commit; compensate both DB
-        # and even a partially written object before returning a safe error.
+        # The DB payload remains available for a later reconciliation attempt.
         with patch.object(storage, "save", side_effect=partial_save):
             with self.assertRaises(AdjuntoStorageFailure):
                 with self.captureOnCommitCallbacks(execute=True):
                     add_ficha_medica_adjunto(user=self.staff, ficha_id=self.ficha_id, tipo="RECETA", upload=pdf_upload())
-        self.assertEqual(FichaMedicaAdjunto.objects.count(), 0)
+        pending = FichaMedicaAdjunto.objects.get()
+        self.assertEqual(pending.estado_publicacion, FichaMedicaAdjunto.EstadoPublicacion.PENDIENTE)
+        self.assertIsNotNone(pending.contenido_pendiente)
         self.assertEqual(EventoAuditoriaFichaMedica.objects.filter(tipo="CARGA_ADJUNTO").count(), 0)
         self.assertEqual(list(Path(self.directory.name).rglob("*.*")), [])
 
@@ -261,5 +262,7 @@ class FichaMedicaAdjuntosCommitTests(MedicalFixture, TransactionTestCase):
             rejected = self.client.post(self.url, {"tipo": "RECETA", "archivo": pdf_upload()}, format="multipart")
         self.assertEqual(rejected.status_code, 503, rejected.data)
         self.assertEqual(rejected.data["error"]["code"], "attachment_storage_unavailable")
-        self.assertEqual(FichaMedicaAdjunto.objects.count(), 1)
+        self.assertEqual(FichaMedicaAdjunto.objects.filter(estado_publicacion="PUBLICADO").count(), 1)
+        pending = FichaMedicaAdjunto.objects.get(estado_publicacion="PENDIENTE")
+        self.assertIsNotNone(pending.contenido_pendiente)
         self.assertEqual(EventoAuditoriaFichaMedica.objects.filter(tipo="CARGA_ADJUNTO").count(), 1)

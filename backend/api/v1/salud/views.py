@@ -114,7 +114,10 @@ class FichaMedicaAdjuntoListCreateView(GenericAPIView):
 
     def get(self, request, pk):
         ficha = self._ficha(request, pk)
-        adjuntos = ficha.adjuntos.filter(archivada_at__isnull=True)
+        adjuntos = ficha.adjuntos.filter(
+            archivada_at__isnull=True,
+            estado_publicacion=FichaMedicaAdjunto.EstadoPublicacion.PUBLICADO,
+        )
         page = self.paginate_queryset(adjuntos)
         if page is not None:
             paginated = self.get_paginated_response(FichaMedicaAdjuntoSerializer(page, many=True).data).data
@@ -151,7 +154,11 @@ class FichaMedicaAdjuntoDownloadView(GenericAPIView):
         ficha = get_object_or_404(get_accessible_fichas_medicas_qs(request.user), pk=pk, archivada_at__isnull=True)
         self.check_object_permissions(request, ficha)
         adjunto = get_object_or_404(
-            FichaMedicaAdjunto.objects.filter(ficha=ficha, archivada_at__isnull=True), pk=adjunto_id
+            FichaMedicaAdjunto.objects.filter(
+                ficha=ficha,
+                archivada_at__isnull=True,
+                estado_publicacion=FichaMedicaAdjunto.EstadoPublicacion.PUBLICADO,
+            ), pk=adjunto_id
         )
         try:
             stream = adjunto.archivo.open("rb")
