@@ -386,9 +386,9 @@ function RecentProgressions({
           </button>
         </nav>
       ) : null}
-      <Link className="secondary-link" to={`/app/personas/beneficiarios/${beneficiarioId}/progresiones`}>
+      {/* <Link className="secondary-link" to={`/app/personas/beneficiarios/${beneficiarioId}/progresiones`}>
         Ver todos los registros
-      </Link>
+      </Link> */}
     </section>
   );
 }
@@ -418,7 +418,6 @@ function RecentProgressionRow({
         </Link>
       </header>
       {registro.ciclo_resumen ? <CicloAsociado ciclo={registro.ciclo_resumen} /> : null}
-      <p className={progressionStyles.text}>{registro.texto}</p>
     </article>
   );
 }
