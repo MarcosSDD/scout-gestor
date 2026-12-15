@@ -1,7 +1,7 @@
 from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
 
-from salud.models import FichaMedica
+from salud.models import FichaMedica, FichaMedicaAdjunto
 from salud.validators import DECLARACION_VERSION_AGSCH_V1, SCHEMA_VERSION_AGSCH_V1, validate_ficha_medica_data
 
 
@@ -72,3 +72,20 @@ class FichaMedicaUpdateSerializer(FichaMedicaCreateSerializer):
         if not attrs["declaracion_aceptada"]:
             raise serializers.ValidationError({"declaracion_aceptada": "Debe renovar la declaración para guardar cambios."})
         return attrs
+
+
+class FichaMedicaAdjuntoUploadSerializer(serializers.Serializer):
+    tipo = serializers.ChoiceField(choices=FichaMedicaAdjunto.Tipo.choices)
+    archivo = serializers.FileField(allow_empty_file=False)
+
+    def validate(self, attrs):
+        unexpected = set(self.initial_data) - {"tipo", "archivo"}
+        if unexpected:
+            raise serializers.ValidationError({field: "Este campo no está permitido." for field in unexpected})
+        return attrs
+
+
+class FichaMedicaAdjuntoSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = FichaMedicaAdjunto
+        fields = ("id", "tipo", "nombre_original", "tamano", "mime_type", "created_at")

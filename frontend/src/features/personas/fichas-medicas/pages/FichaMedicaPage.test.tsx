@@ -3,13 +3,13 @@ import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { vi } from "vitest";
 
-import { createFichaMedica, getFichaMedica, updateFichaMedica, type FichaMedica } from "../../../../api/saludApi";
+import { createFichaMedica, getFichaMedica, listFichaMedicaAdjuntos, updateFichaMedica, type FichaMedica } from "../../../../api/saludApi";
 import { renderWithQueryClient } from "../../../../test/renderWithQueryClient";
 import { useBeneficiarioDetailQuery } from "../../beneficiarios/hooks/useBeneficiariosQueries";
 import { initialFichaMedicaValues, payloadFromValues } from "../schemas/fichaMedicaSchema";
 import { FichaMedicaPage } from "./FichaMedicaPage";
 
-vi.mock("../../../../api/saludApi", () => ({ createFichaMedica: vi.fn(), getFichaMedica: vi.fn(), updateFichaMedica: vi.fn() }));
+vi.mock("../../../../api/saludApi", () => ({ createFichaMedica: vi.fn(), getFichaMedica: vi.fn(), updateFichaMedica: vi.fn(), listFichaMedicaAdjuntos: vi.fn(), uploadFichaMedicaAdjunto: vi.fn() }));
 vi.mock("../../beneficiarios/hooks/useBeneficiariosQueries", () => ({ useBeneficiarioDetailQuery: vi.fn() }));
 
 const record: FichaMedica = {
@@ -40,6 +40,7 @@ describe("FichaMedicaPage", () => {
     vi.mocked(getFichaMedica).mockResolvedValue({ success: true, message: "OK", data: record });
     vi.mocked(createFichaMedica).mockResolvedValue({ success: true, message: "OK", data: record });
     vi.mocked(updateFichaMedica).mockResolvedValue({ success: true, message: "OK", data: record });
+    vi.mocked(listFichaMedicaAdjuntos).mockResolvedValue({ success: true, message: "OK", data: [] });
   });
 
   it("shows all AGSCh blocks, validates declaration and creates the record", async () => {

@@ -26,6 +26,15 @@ export type FichaMedica = FichaMedicaListItem & {
 
 export type FichaMedicaPayload = Pick<FichaMedica, "fecha_llenado" | "datos" | "declaracion_version" | "declaracion_aceptada" | "declarante_nombre" | "declarante_relacion" | "declarante_telefono" | "responsable_unidad_nombre" | "schema_version">;
 
+export type FichaMedicaAdjunto = {
+  id: number;
+  tipo: "SEGURO" | "RECETA" | "CARNET_CONTROL" | "OTRO";
+  nombre_original: string;
+  tamano: number;
+  mime_type: string;
+  created_at: string;
+};
+
 export async function listFichasMedicas(beneficiarioId: number, page = 1, signal?: AbortSignal) {
   const { data } = await httpClient.get<ApiSuccess<FichaMedicaListItem[], PaginatedMeta>>(
     `/salud/beneficiarios/${beneficiarioId}/fichas-medicas/`, { params: { page }, signal },
@@ -45,5 +54,22 @@ export async function createFichaMedica(beneficiarioId: number, payload: FichaMe
 
 export async function updateFichaMedica(fichaId: number, payload: Omit<FichaMedicaPayload, "fecha_llenado"> & { version: string }) {
   const { data } = await httpClient.patch<ApiSuccess<FichaMedica>>(`/salud/fichas-medicas/${fichaId}/`, payload);
+  return data;
+}
+
+export async function listFichaMedicaAdjuntos(fichaId: number, page = 1, signal?: AbortSignal) {
+  const { data } = await httpClient.get<ApiSuccess<FichaMedicaAdjunto[], PaginatedMeta>>(
+    `/salud/fichas-medicas/${fichaId}/adjuntos/`, { params: { page }, signal },
+  );
+  return data;
+}
+
+export async function uploadFichaMedicaAdjunto(fichaId: number, tipo: FichaMedicaAdjunto["tipo"], archivo: File) {
+  const form = new FormData();
+  form.append("tipo", tipo);
+  form.append("archivo", archivo);
+  const { data } = await httpClient.post<ApiSuccess<FichaMedicaAdjunto>>(
+    `/salud/fichas-medicas/${fichaId}/adjuntos/`, form,
+  );
   return data;
 }

@@ -18,6 +18,7 @@ import { allowDirtyNavigation } from "../../../../shared/forms/useDirtyNavigatio
 import { useUnsavedChanges } from "../../../../shared/forms/useUnsavedChanges";
 import { BackLink } from "../../../../shared/ui/BackLink";
 import { useBeneficiarioDetailQuery } from "../../beneficiarios/hooks/useBeneficiariosQueries";
+import { FichaMedicaAdjuntos } from "../components/FichaMedicaAdjuntos";
 import { answers, diseases, medicalSections } from "../medicalFields";
 import { useFichaMedicaMutation } from "../hooks/useFichaMedicaMutation";
 import { useFichaMedicaDetail } from "../hooks/useFichasMedicasQueries";
@@ -97,7 +98,7 @@ function FichaMedicaContent({ mode }: { mode: "create" | "edit" | "view" }) {
     {unsaved}
     <article className="home-card">
       <h1 id="medical-page-title">{title}</h1>
-      <p className={styles.notice}>Información confidencial para la atención y seguridad en actividades. Completa cada respuesta; cuando desconozcas un dato, indica «Sin información» o «No aplica». No se ha habilitado aún la carga de recetas, seguros ni firmas (FM-04).</p>
+      <p className={styles.notice}>Información confidencial para la atención y seguridad en actividades. Completa cada respuesta; cuando desconozcas un dato, indica «Sin información» o «No aplica». Después de crear la ficha podrás añadir documentos privados; la firma electrónica aún no está habilitada.</p>
       <div className={styles.identity} aria-label="Datos del beneficiario, solo lectura">
         <strong>{record ? `${record.snapshot.persona.nombres} ${record.snapshot.persona.apellidos}` : `${beneficiaryQuery.data?.data?.persona.nombres ?? ""} ${beneficiaryQuery.data?.data?.persona.apellidos ?? ""}`}</strong>
         {record ? <><span>RUN: {record.snapshot.persona.rut} · Nacimiento: {record.snapshot.persona.fecha_nacimiento} · Edad al llenar: {record.snapshot.persona.edad}</span><span>Nombre social: {record.snapshot.persona.nombre_social || "Sin información"}</span><span>{record.snapshot.organizacion.grupo_nombre} · {record.snapshot.organizacion.rama_nombre} · {record.snapshot.organizacion.unidad_nombre} · {record.snapshot.organizacion.zona} · {record.snapshot.organizacion.distrito}</span></>
@@ -153,6 +154,7 @@ function FichaMedicaContent({ mode }: { mode: "create" | "edit" | "view" }) {
         </fieldset>
         {mode !== "view" ? <FormActions isSubmitting={pending} submitLabel={mode === "edit" ? "Guardar cambios y renovar declaración" : "Guardar ficha médica"} /> : null}
       </form>
+      {record ? <FichaMedicaAdjuntos key={record.id} fichaId={record.id} /> : null}
     </article>
     <BackLink to={returnTo} label="Volver al beneficiario" />
   </section>;

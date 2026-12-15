@@ -24,9 +24,13 @@ export async function downloadPrivateUnidadImage(
   return downloadPrivateFile(`/unidades/${unidadId}/${field}/`);
 }
 
-export async function downloadPrivateFile(path: string) {
+export function downloadPrivateFichaMedicaAdjunto(fichaId: number, adjuntoId: number, signal?: AbortSignal) {
+  return downloadPrivateFile(`/salud/fichas-medicas/${fichaId}/adjuntos/${adjuntoId}/descarga/`, signal);
+}
+
+export async function downloadPrivateFile(path: string, signal?: AbortSignal) {
   try {
-    const response = await httpClient.get(path, { responseType: "blob" });
+    const response = await httpClient.get(path, { responseType: "blob", signal });
     return {
       url: URL.createObjectURL(response.data),
       filename: filenameFromDisposition(

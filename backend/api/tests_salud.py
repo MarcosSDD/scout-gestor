@@ -12,7 +12,7 @@ from salud.models import EventoAuditoriaFichaMedica, FichaMedica
 from unidades.models import AdultoUnidadRol, RolAdultoUnidad, Unidad
 
 
-class FichaMedicaApiTests(TestCase):
+class MedicalFixture:
     def setUp(self):
         # DRF throttles use the shared cache, which otherwise leaks requests
         # across cases and repeated local runs of the health suite.
@@ -87,6 +87,8 @@ class FichaMedicaApiTests(TestCase):
     def _url(self, beneficiary=None):
         return f"/api/v1/salud/beneficiarios/{(beneficiary or self.beneficiary).pk}/fichas-medicas/"
 
+
+class FichaMedicaApiTests(MedicalFixture, TestCase):
     def test_staff_creates_multiple_records_and_list_is_private(self):
         self.client.force_authenticate(self.staff)
         first = self.client.post(self._url(), self.payload(), format="json")

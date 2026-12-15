@@ -1,11 +1,17 @@
+from hashlib import sha256
+from uuid import uuid4
+
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.core.files.base import ContentFile
 from django.db import transaction
 from django.http import Http404
 from django.utils import timezone
 from rest_framework.exceptions import APIException
 
-from api.v1.access import can_access_medical_beneficiario, get_medical_scope_beneficiarios_qs
-from salud.models import EventoAuditoriaFichaMedica, FichaMedica
+from api.v1.access import can_access_medical_beneficiario
+from personas.models import Beneficiario
+from salud.adjuntos import validate_adjunto
+from salud.models import EventoAuditoriaFichaMedica, FichaMedica, FichaMedicaAdjunto
 from salud.validators import validate_ficha_medica_data
 
 
@@ -44,13 +50,14 @@ def _snapshot(beneficiario, *, fecha_llenado):
 
 @transaction.atomic
 def create_ficha_medica(*, user, beneficiario_id, data):
-    beneficiario = get_medical_scope_beneficiarios_qs(user).select_for_update().select_related(
+    # The scoped queryset uses DISTINCT for multi-role actors. PostgreSQL
+    # forbids FOR UPDATE with DISTINCT, so lock the concrete beneficiary row,
+    # then re-evaluate the authoritative scope while holding that lock.
+    beneficiario = Beneficiario.objects.select_for_update(of=("self",)).select_related(
         "persona", "unidad__rama", "unidad__grupo__zona", "unidad__grupo__distrito"
     ).filter(pk=beneficiario_id).first()
-    if not beneficiario:
+    if not beneficiario or not can_access_medical_beneficiario(user, beneficiario):
         raise PermissionDenied("No tiene acceso a este beneficiario.")
-    if not can_access_medical_beneficiario(user, beneficiario):
-        raise PermissionDenied("No tiene permisos para crear fichas médicas.")
 
     validate_ficha_medica_data(schema_version=data["schema_version"], datos=data["datos"])
     ficha = FichaMedica(
@@ -85,14 +92,12 @@ def update_ficha_medica(*, user, ficha_id, version, data):
     ficha_reference = FichaMedica.objects.filter(pk=ficha_id).values("persona_id").first()
     if ficha_reference is None:
         raise Http404
-    beneficiary = get_medical_scope_beneficiarios_qs(user).select_for_update().filter(
+    beneficiary = Beneficiario.objects.select_for_update(of=("self",)).filter(
         persona_id=ficha_reference["persona_id"]
     ).first()
-    if beneficiary is None:
+    if beneficiary is None or not can_access_medical_beneficiario(user, beneficiary):
         raise Http404
     ficha = FichaMedica.objects.select_for_update().get(pk=ficha_id, persona_id=beneficiary.persona_id)
-    if not can_access_medical_beneficiario(user, beneficiary):
-        raise Http404
     if ficha.archivada_at:
         raise FichaMedicaConflict("No se puede editar una ficha archivada.")
     if ficha.updated_at != version:
@@ -111,3 +116,67 @@ def update_ficha_medica(*, user, ficha_id, version, data):
         ficha=ficha, actor=user, tipo=EventoAuditoriaFichaMedica.Tipo.EDICION
     )
     return ficha
+
+
+class AdjuntoStorageFailure(APIException):
+    status_code = 503
+    default_detail = "No fue posible guardar el adjunto. Intente de nuevo."
+    default_code = "attachment_storage_unavailable"
+
+
+@transaction.atomic
+def add_ficha_medica_adjunto(*, user, ficha_id, tipo, upload):
+    """Persist metadata atomically; publish bytes only after the outermost commit.
+
+    A rolled-back transaction never creates a storage object. A failed storage
+    publication compensates the committed metadata, and removes partial bytes.
+    """
+    reference = FichaMedica.objects.filter(pk=ficha_id).values("persona_id").first()
+    if not reference:
+        raise Http404
+    beneficiary = Beneficiario.objects.select_for_update(of=("self",)).filter(
+        persona_id=reference["persona_id"]
+    ).first()
+    if not beneficiary or not can_access_medical_beneficiario(user, beneficiary):
+        raise Http404
+    ficha = FichaMedica.objects.select_for_update().filter(pk=ficha_id, persona_id=beneficiary.persona_id).first()
+    if not ficha:
+        raise Http404
+    if ficha.archivada_at:
+        raise FichaMedicaConflict("No se pueden agregar documentos a una ficha archivada.")
+
+    name, mime, content = validate_adjunto(upload)
+    extension = ".jpg" if name.lower().endswith(".jpeg") else name[name.rfind("."):].lower()
+    path = f"salud/fichas-medicas/{uuid4().hex}{extension}"
+    adjunto = FichaMedicaAdjunto(
+        ficha=ficha, tipo=tipo, nombre_original=name, archivo=path, tamano=len(content),
+        mime_type=mime, sha256=sha256(content).hexdigest(), cargado_por=user,
+    )
+    adjunto.full_clean()
+    adjunto.save()
+    storage = adjunto.archivo.storage
+
+    def publish():
+        saved_name = None
+        try:
+            saved_name = storage.save(path, ContentFile(content))
+            with transaction.atomic():
+                if saved_name != path:
+                    FichaMedicaAdjunto.objects.filter(pk=adjunto.pk).update(archivo=saved_name)
+                    adjunto.archivo.name = saved_name
+                EventoAuditoriaFichaMedica.objects.create(
+                    ficha=ficha, actor=user, tipo=EventoAuditoriaFichaMedica.Tipo.CARGA_ADJUNTO
+                )
+        except Exception as exc:
+            # Storage writes are not transactional; remove a partial write and
+            # the metadata committed just before this on_commit callback.
+            for candidate in {path, saved_name} - {None}:
+                try:
+                    storage.delete(candidate)
+                except Exception:
+                    pass
+            FichaMedicaAdjunto.objects.filter(pk=adjunto.pk).delete()
+            raise AdjuntoStorageFailure() from exc
+
+    transaction.on_commit(publish)
+    return adjunto

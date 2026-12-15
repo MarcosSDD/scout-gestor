@@ -12,3 +12,4 @@
 .notice { border-inline-start:4px solid #337254; padding:.7rem 1rem; background:#edf6ef; }
 .identity { display:grid; gap:.25rem; margin-block:1rem; }
 .identity span { overflow-wrap:anywhere; }
+.documentForm { display:grid; gap:1rem; margin-block:1.25rem; max-width:42rem; }

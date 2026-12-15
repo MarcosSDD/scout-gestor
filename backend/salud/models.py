@@ -1,7 +1,10 @@
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models
+from django.core.validators import MinValueValidator
 from django.utils import timezone
+from pathlib import Path
+from uuid import uuid4
 
 from common.models import TimeStampedModel
 from salud.validators import SCHEMA_VERSION_AGSCH_V1, validate_ficha_medica_data
@@ -47,11 +50,44 @@ class FichaMedica(TimeStampedModel):
             raise ValidationError(errors)
 
 
+def private_ficha_medica_adjunto_upload_to(instance, filename):
+    return f"salud/fichas-medicas/{uuid4().hex}{Path(filename).suffix.lower()}"
+
+
+class FichaMedicaAdjunto(models.Model):
+    class Tipo(models.TextChoices):
+        SEGURO = "SEGURO", "Seguro"
+        RECETA = "RECETA", "Receta"
+        CARNET_CONTROL = "CARNET_CONTROL", "Carné de control"
+        OTRO = "OTRO", "Otro"
+
+    ficha = models.ForeignKey(FichaMedica, on_delete=models.PROTECT, related_name="adjuntos")
+    tipo = models.CharField(max_length=20, choices=Tipo.choices)
+    nombre_original = models.CharField(max_length=180)
+    archivo = models.FileField(upload_to=private_ficha_medica_adjunto_upload_to, max_length=255)
+    tamano = models.PositiveIntegerField(validators=[MinValueValidator(1)])
+    mime_type = models.CharField(max_length=40)
+    sha256 = models.CharField(max_length=64)
+    cargado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="adjuntos_medicos_cargados")
+    created_at = models.DateTimeField(auto_now_add=True)
+    archivada_at = models.DateTimeField(null=True, blank=True)
+    archivada_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="adjuntos_medicos_archivados")
+    motivo_archivo = models.CharField(max_length=255, blank=True)
+
+    class Meta:
+        ordering = ["-created_at", "-pk"]
+        indexes = [models.Index(fields=["ficha", "created_at"], name="salud_adjunto_ficha_fecha_idx")]
+        verbose_name = "Adjunto de ficha médica"
+        verbose_name_plural = "Adjuntos de ficha médica"
+
+
 class EventoAuditoriaFichaMedica(models.Model):
     class Tipo(models.TextChoices):
         CREACION = "CREACION", "Creación"
         LECTURA = "LECTURA", "Lectura"
         EDICION = "EDICION", "Edición"
+        CARGA_ADJUNTO = "CARGA_ADJUNTO", "Carga de adjunto"
+        DESCARGA_ADJUNTO = "DESCARGA_ADJUNTO", "Descarga de adjunto"
 
     ficha = models.ForeignKey(FichaMedica, on_delete=models.PROTECT, related_name="eventos_auditoria")
     actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name="eventos_ficha_medica")
