@@ -5,6 +5,7 @@ import {
   FiCheckCircle,
   FiClock,
   FiEdit2,
+  FiEye,
   FiFlag,
   FiGitBranch,
   FiGrid,
@@ -795,14 +796,26 @@ function CycleCard({
           <Link
             className={`${styles.rowAction} ${styles.rowActionSecondary}`}
             to={`/app/unidades/${unidadId}/ciclos/${ciclo.id}/editar`}
+            aria-label="Editar ciclo"
+            title="Editar ciclo"
           >
             <FiEdit2 />
+          </Link>
+          <Link
+            className={`${styles.rowAction} ${styles.rowActionSecondary}`}
+            to={`/app/unidades/${unidadId}/ciclos/${ciclo.id}`}
+            aria-label="Ver detalles del ciclo"
+            title="Ver detalles del ciclo"
+          >
+            <FiEye />
           </Link>
           {onClose ? (
             <button
               type="button"
-              className={`${styles.rowAction} ${styles.rowActionTertiary}`}
+              className={`${styles.rowAction} ${styles.rowActionDanger}`}
               onClick={onClose}
+              aria-label="Cerrar ciclo"
+              title="Cerrar ciclo"
             >
               <FiTrash2 />
             </button>

@@ -5,6 +5,7 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import {
   getAdultoUnidadRol,
   getAdultoUnidadRoles,
+  getCiclos,
   getSubgrupo,
   getSubgrupoMiembro,
   getSubgrupoMiembros,
@@ -18,7 +19,7 @@ import { renderWithQueryClient } from "../../../test/renderWithQueryClient";
 import { UnidadDetailPage } from "./UnidadDetailPage";
 
 vi.mock("../../../api/unidadesApi", () => ({
-  getUnidad: vi.fn(), getSubgrupos: vi.fn(), getAdultoUnidadRoles: vi.fn(),
+  getUnidad: vi.fn(), getSubgrupos: vi.fn(), getAdultoUnidadRoles: vi.fn(), getCiclos: vi.fn(),
   getSubgrupo: vi.fn(), getSubgrupoMiembros: vi.fn(), getSubgrupoMiembro: vi.fn(),
   getAdultoUnidadRol: vi.fn(), deactivateUnidad: vi.fn(), reactivateUnidad: vi.fn(),
 }));
@@ -322,6 +323,37 @@ describe("UnidadDetailPage", () => {
     expect(screen.getByText("Responsable de unidad")).toBeInTheDocument();
     expect(screen.queryByText(/^RESPONSABLE$/)).not.toBeInTheDocument();
     expect(await screen.findByRole("link", { name: "Editar rol" })).toHaveAttribute("href", "/app/unidades/adultos/21/editar");
+  });
+
+  it("links each cycle to its detail view", async () => {
+    vi.mocked(getUnidad).mockResolvedValue({
+      success: true, message: "OK", data: {
+        id: 7, grupo: 1, grupo_nombre: "Grupo Mapu", rama: 2, rama_nombre: "Lobatos",
+        nombre: "Manada Amanecer", tipo_composicion: "MIXTA", estado: "ACTIVA", cupo_maximo: 30,
+      }, meta: {
+        summary: { beneficiarios_activos: 18, subgrupos: 3, adultos_asignados: 2 },
+        permissions: { can_manage_ciclos: true },
+      },
+    });
+    vi.mocked(getCiclos).mockImplementation(async ({ activo }) => ({
+      success: true,
+      message: "OK",
+      data: activo
+        ? [{
+            id: 31, unidad: 7, unidad_nombre: "Manada Amanecer", activo: true,
+            fecha_inicio: "2026-03-01", fecha_termino: "2026-12-31", enfasis: "Aventura",
+            observaciones_inicio: "", observaciones_salida: "", cerrado_at: null,
+          }]
+        : [],
+      meta: emptyMeta,
+    }));
+
+    renderUnit("ciclos");
+
+    expect(await screen.findByRole("heading", { level: 3, name: "Aventura" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Ver detalles del ciclo" })).toHaveAttribute(
+      "href", "/app/unidades/7/ciclos/31",
+    );
   });
 
   it("recovers from a subgroups error when retrying", async () => {

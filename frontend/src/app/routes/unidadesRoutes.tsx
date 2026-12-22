@@ -7,6 +7,7 @@ import { UnidadesPage } from "../../features/unidades/pages/UnidadesPage";
 import { AppPage } from "../layouts/AppPage";
 import {
   LazyAdultoRolForm,
+  LazyCicloDetail,
   LazyCicloForm,
   LazyMiembroForm,
   LazySubgrupoForm,
@@ -51,6 +52,12 @@ export function unidadesRoutes() {
       {unidadRoute(
         "/app/unidades/:unidadId/ciclos/:cicloId/editar",
         <StructuralFormSuspense><LazyCicloForm /></StructuralFormSuspense>,
+      )}
+      {unidadRoute(
+        "/app/unidades/:unidadId/ciclos/:cicloId",
+        <StructuralFormSuspense label="Cargando ciclo…">
+          <LazyCicloDetail />
+        </StructuralFormSuspense>,
       )}
       {unidadRoute(
         "/app/unidades/:unidadId/subgrupos/nuevo",

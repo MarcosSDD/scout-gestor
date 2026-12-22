@@ -19,10 +19,20 @@ export const LazyAdultoRolForm = lazy(async () => ({
 export const LazyCicloForm = lazy(async () => ({
   default: (await import("../../features/unidades/pages/CicloFormPage")).CicloFormPage,
 }));
+export const LazyCicloDetail = lazy(async () => ({
+  default: (await import("../../features/unidades/pages/CicloDetailPage"))
+    .CicloDetailPage,
+}));
 
-export function StructuralFormSuspense({ children }: { children: ReactNode }) {
+export function StructuralFormSuspense({
+  children,
+  label = "Cargando formulario…",
+}: {
+  children: ReactNode;
+  label?: string;
+}) {
   return (
-    <Suspense fallback={<p role="status">Cargando formulario…</p>}>
+    <Suspense fallback={<p role="status">{label}</p>}>
       {children}
     </Suspense>
   );
