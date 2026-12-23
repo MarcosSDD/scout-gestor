@@ -386,9 +386,9 @@ function RecentProgressions({
           </button>
         </nav>
       ) : null}
-      {/* <Link className="secondary-link" to={`/app/personas/beneficiarios/${beneficiarioId}/progresiones`}>
+      <Link className="secondary-link" to={`/app/personas/beneficiarios/${beneficiarioId}/progresiones`}>
         Ver todos los registros
-      </Link> */}
+      </Link>
     </section>
   );
 }

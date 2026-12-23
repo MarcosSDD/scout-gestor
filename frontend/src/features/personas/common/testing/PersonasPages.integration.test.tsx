@@ -1128,7 +1128,7 @@ describe("PersonasPage", () => {
     await screen.findByRole("heading", { name: "Ana María Rojas Soto" });
     expect(downloadPrivatePersonaCover).not.toHaveBeenCalled();
     expect(
-      document.querySelector('img[src="/images/default-bg.jpg"]'),
+      document.querySelector('img[src="/images/login-bg.jpg"]'),
     ).toBeInTheDocument();
   });
 

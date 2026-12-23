@@ -94,7 +94,7 @@ describe("UnidadesPage", () => {
     expect(screen.getByText("Rama Tropa")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Ingresar" })).toHaveAttribute("href", "/app/unidades/1");
     expect(screen.queryByRole("link", { name: /Editar unidad/ })).not.toBeInTheDocument();
-    expect(screen.getByRole("img", { name: "Logo de Rama" })).toHaveAttribute("src", "/images/scout.png");
+    expect(screen.getByRole("img", { name: "Logo de Rama" })).toHaveAttribute("src", "/images/scout.jpg");
     expect(screen.getByLabelText("Nombre de unidad")).toHaveAttribute(
       "placeholder",
       "Buscar por nombre",

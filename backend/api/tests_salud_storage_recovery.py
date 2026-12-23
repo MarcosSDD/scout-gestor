@@ -1,3 +1,4 @@
+from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
@@ -15,7 +16,10 @@ from salud.storage_recovery import inspect_ficha_medica_storage
 class FichaMedicaStorageRecoveryTests(MedicalFixture, TestCase):
     def setUp(self):
         super().setUp()
-        self.directory = TemporaryDirectory(prefix="fm-recovery-", dir="/tmp/opencode")
+        self.directory = TemporaryDirectory(
+            prefix="fm-recovery-",
+            dir="/tmp/opencode" if Path("/tmp/opencode").is_dir() else None,
+        )
         self.addCleanup(self.directory.cleanup)
         self.override = override_settings(MEDIA_ROOT=self.directory.name)
         self.override.enable()
