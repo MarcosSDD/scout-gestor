@@ -28,4 +28,11 @@ describe("CicloAsociado", () => {
     expect(screen.getByText("Ciclo activo:")).toBeInTheDocument();
     expect(screen.getByText(/se asociará automáticamente/i)).toBeInTheDocument();
   });
+
+  it("explains when a progression will be saved without an active cycle", () => {
+    render(<CicloAsociado variant="no-cycle" />);
+
+    expect(screen.getByText("Sin ciclo asociado:")).toBeInTheDocument();
+    expect(screen.getByText(/unidad no tiene un ciclo activo/i)).toBeInTheDocument();
+  });
 });

@@ -6,8 +6,8 @@ import { toast } from "react-toastify";
 
 import { toApiError } from "../../../../api/errors";
 import { applyDrfErrors } from "../../../../shared/forms/applyDrfErrors";
+import { CheckboxPillboxGroup } from "../../../../shared/forms/CheckboxPillboxGroup";
 import { FormActions } from "../../../../shared/forms/FormActions";
-import { FormCheckboxGroup } from "../../../../shared/forms/FormCheckboxGroup";
 import { FormErrorSummary } from "../../../../shared/forms/FormErrorSummary";
 import { FormDatePickerField } from "../../../../shared/forms/FormDatePicker";
 import { FormSelect } from "../../../../shared/forms/FormSelect";
@@ -90,6 +90,14 @@ export function ProgresionFormPage() {
   const selectedAreas = useWatch({ control: form.control, name: "areas" });
   const errors = form.formState.errors;
   const cicloActivo = ciclosActivos.data?.data[0];
+  const withoutActiveCycle = Boolean(
+    !progresionIdNumber
+      && beneficiarioDetail.data?.data
+      && !beneficiarioDetail.isError
+      && !ciclosActivos.isLoading
+      && !ciclosActivos.isError
+      && !cicloActivo,
+  );
   function toggleArea(areaId: number) {
     form.setValue(
       "areas",
@@ -109,6 +117,7 @@ export function ProgresionFormPage() {
         {!progresionIdNumber && cicloActivo ? (
           <CicloAsociado ciclo={cicloActivo} variant="notice" />
         ) : null}
+        {withoutActiveCycle ? <CicloAsociado variant="no-cycle" /> : null}
         {!progresionIdNumber && beneficiarioDetail.isError ? (
           <p role="alert">
             No fue posible comprobar el ciclo activo. <button type="button" onClick={() => void beneficiarioDetail.refetch()}>Reintentar</button>
@@ -157,27 +166,26 @@ export function ProgresionFormPage() {
                 error={errors.tipo?.message}
               />
               <FormDatePickerField label="Fecha" control={form.control} name="fecha" error={errors.fecha?.message} />
-              <FormTextarea
-                label="Descripción del avance"
-                rows={5}
-                {...form.register("texto")}
-                error={errors.texto?.message}
-              />
+              <div className="form-grid__full">
+                <FormTextarea
+                  label="Descripción del avance"
+                  rows={5}
+                  {...form.register("texto")}
+                  error={errors.texto?.message}
+                />
+              </div>
             </div>
           </fieldset>
-          <FormCheckboxGroup
+          <CheckboxPillboxGroup
             legend="Áreas de desarrollo"
+            name="areas"
             error={errors.areas?.message}
             options={(areas.data?.data ?? []).map((area) => ({
               value: String(area.id),
               checked: selectedAreas.includes(area.id),
               onChange: () => toggleArea(area.id),
-              label: (
-                <>
-                  <strong>{area.nombre}</strong>
-                  {area.lema ? ` — ${area.lema}` : ""}
-                </>
-              ),
+              label: area.nombre,
+              description: area.lema || undefined,
             }))}
           />
           {areas.isError ? (

@@ -5,6 +5,10 @@ import type { CicloTrabajo } from "../../../../api/unidadesApi";
 import styles from "./CicloAsociado.module.css";
 
 type Cycle = Pick<CicloResumen, "enfasis" | "fecha_inicio" | "fecha_termino">;
+type CycleVariant = "compact" | "notice";
+type CicloAsociadoProps =
+  | { ciclo: Cycle | CicloTrabajo; variant?: CycleVariant }
+  | { ciclo?: never; variant: "no-cycle" };
 
 function cycleLabel(ciclo: Cycle) {
   return ciclo.enfasis.trim() || `Ciclo iniciado el ${formatDate(ciclo.fecha_inicio)}`;
@@ -16,13 +20,21 @@ function formatDate(value: string) {
   );
 }
 
-export function CicloAsociado({
-  ciclo,
-  variant = "compact",
-}: {
-  ciclo: Cycle | CicloTrabajo;
-  variant?: "compact" | "notice";
-}) {
+export function CicloAsociado(props: CicloAsociadoProps) {
+  if (props.variant === "no-cycle") {
+    return (
+      <p className={`${styles.cycle} ${styles.notice}`}>
+        <FiClock aria-hidden="true" />
+        <span>
+          <strong>Sin ciclo asociado:</strong>
+          <small>La unidad no tiene un ciclo activo. Este avance se registrará sin asociación a ciclo.</small>
+        </span>
+      </p>
+    );
+  }
+
+  const { ciclo } = props;
+  const variant = props.variant ?? "compact";
   const prefix = variant === "notice" ? "Ciclo activo" : "Ciclo";
   return (
     <p className={`${styles.cycle} ${styles[variant]}`}>

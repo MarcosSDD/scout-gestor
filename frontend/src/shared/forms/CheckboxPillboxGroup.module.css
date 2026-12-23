@@ -1,0 +1,126 @@
+.root {
+  min-width: 0;
+  border: 1px solid #dbe4d5;
+  border-radius: 16px;
+  padding: 16px;
+}
+
+.root legend {
+  padding: 0 6px;
+  color: #243024;
+  font-weight: 900;
+}
+
+.options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.option {
+  position: relative;
+}
+
+.pill {
+  display: block;
+  cursor: pointer;
+}
+
+.content {
+  display: inline-flex;
+  min-height: 38px;
+  align-items: center;
+  gap: 7px;
+  border: 1px solid #c8d8c5;
+  border-radius: 999px;
+  padding: 7px 12px;
+  color: #35503a;
+  background: #fff;
+  font-size: 0.875rem;
+  font-weight: 700;
+  line-height: 1.15;
+  transition: border-color 160ms ease, background-color 160ms ease, color 160ms ease, box-shadow 160ms ease;
+}
+
+.pill:hover .content {
+  border-color: var(--color-primary);
+  background: var(--color-soft-bg);
+}
+
+.selected .content {
+  border-color: var(--color-primary-dark);
+  color: #fff;
+  background: var(--color-primary-dark);
+  box-shadow: 0 2px 7px rgb(27 94 32 / 20%);
+}
+
+.selected .content span {
+  color: #fff;
+}
+
+.selected:hover .content {
+  border-color: var(--color-primary-dark);
+  background: var(--color-primary-dark);
+}
+
+.check {
+  display: grid;
+  width: 0;
+  overflow: hidden;
+  color: #fff;
+  font-size: 0.875rem;
+  font-weight: 900;
+  opacity: 0;
+  transition: width 160ms ease, opacity 160ms ease;
+}
+
+.selected .check {
+  width: 1em;
+  opacity: 1;
+  color: #fff;
+}
+
+.input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.input:focus-visible + .content {
+  outline: 3px solid rgb(102 187 106 / 45%);
+  outline-offset: 2px;
+}
+
+.input:disabled + .content {
+  cursor: not-allowed;
+  border-color: #dbe4d5;
+  color: #7d8d7e;
+  background: #f5f7f3;
+  box-shadow: none;
+}
+
+.pill:has(.input:disabled) {
+  cursor: not-allowed;
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .content,
+  .check {
+    transition: none;
+  }
+}
