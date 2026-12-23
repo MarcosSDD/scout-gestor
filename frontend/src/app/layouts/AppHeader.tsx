@@ -15,11 +15,21 @@ type AppHeaderProps = {
 function getAvatarInitials(nombreCompleto: string | null | undefined) {
   const partes = nombreCompleto?.trim().split(/\s+/).filter(Boolean) ?? [];
   return partes.length > 0
-    ? partes.slice(0, 2).map((parte) => parte[0]).join("").toUpperCase()
+    ? partes
+        .slice(0, 2)
+        .map((parte) => parte[0])
+        .join("")
+        .toUpperCase()
     : "WL";
 }
 
-export function AppHeader({ user, onMenuClick, isMenuOpen, onSearchClick, onRightPanelClick }: AppHeaderProps) {
+export function AppHeader({
+  user,
+  onMenuClick,
+  isMenuOpen,
+  onSearchClick,
+  onRightPanelClick,
+}: AppHeaderProps) {
   const nombrePersona = user?.persona_nombre_completo?.trim() || null;
   const initials = getAvatarInitials(nombrePersona);
   const quickLinks = getVisibleNavItems(user).filter(
@@ -33,14 +43,24 @@ export function AppHeader({ user, onMenuClick, isMenuOpen, onSearchClick, onRigh
     <header className="shell-header">
       <div className="shell-header__top">
         <Link className="shell-brand" to="/app" aria-label="We Lemu inicio">
-          <img src="/images/scout.png" alt="Grupo Guia y Scout We Lemu" />
+          <img src="/images/scout.jpg" alt="Grupo Guia y Scout We Lemu" />
           <span>We Lemu</span>
         </Link>
 
-        <button className="shell-mobile-icon shell-mobile-icon--spacer" type="button" onClick={onRightPanelClick} aria-label="Abrir actividad">
+        <button
+          className="shell-mobile-icon shell-mobile-icon--spacer"
+          type="button"
+          onClick={onRightPanelClick}
+          aria-label="Abrir actividad"
+        >
           <Icon name="message" />
         </button>
-        <button className="shell-mobile-icon" type="button" onClick={onSearchClick} aria-label="Abrir busqueda">
+        <button
+          className="shell-mobile-icon"
+          type="button"
+          onClick={onSearchClick}
+          aria-label="Abrir busqueda"
+        >
           <Icon name="search" />
         </button>
 
@@ -58,7 +78,11 @@ export function AppHeader({ user, onMenuClick, isMenuOpen, onSearchClick, onRigh
 
       <form className="shell-search" role="search">
         <Icon name="search" />
-        <input type="search" placeholder="Buscar en We Lemu..." aria-label="Buscar" />
+        <input
+          type="search"
+          placeholder="Buscar en We Lemu..."
+          aria-label="Buscar"
+        />
       </form>
 
       <nav className="shell-header__center" aria-label="Accesos rapidos">
@@ -78,13 +102,35 @@ export function AppHeader({ user, onMenuClick, isMenuOpen, onSearchClick, onRigh
       </nav>
 
       <div className="shell-header__actions" aria-label="Acciones de usuario">
-        <button className="shell-action-icon" type="button" aria-label="Notificaciones"><span className="dot-count" /><Icon name="bell" /></button>
-        <button className="shell-action-icon" type="button" aria-label="Mensajes" onClick={onRightPanelClick}><Icon name="message" /></button>
-        <button className="shell-action-icon" type="button" aria-label="Configuracion"><Icon name="settings" /></button>
+        <button
+          className="shell-action-icon"
+          type="button"
+          aria-label="Notificaciones"
+        >
+          <span className="dot-count" />
+          <Icon name="bell" />
+        </button>
+        <button
+          className="shell-action-icon"
+          type="button"
+          aria-label="Mensajes"
+          onClick={onRightPanelClick}
+        >
+          <Icon name="message" />
+        </button>
+        <button
+          className="shell-action-icon"
+          type="button"
+          aria-label="Configuracion"
+        >
+          <Icon name="settings" />
+        </button>
         <Link
           className="shell-avatar"
           to={profileLink?.to ?? "/app"}
-          aria-label={nombrePersona ? `Perfil ${nombrePersona}` : "Perfil de usuario"}
+          aria-label={
+            nombrePersona ? `Perfil ${nombrePersona}` : "Perfil de usuario"
+          }
         >
           {initials}
         </Link>

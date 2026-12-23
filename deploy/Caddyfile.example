@@ -1,0 +1,51 @@
+# Agregar estos bloques al Caddyfile existente; no reemplazar los otros sitios.
+# El contenedor Caddy debe pertenecer a welemu_production_proxy y welemu_stage_proxy.
+# Cloudflare: SSL/TLS Full (strict), nunca Flexible.
+
+welemu.org {
+	encode zstd gzip
+	@backend path /api /api/* /admin /admin/*
+	handle @backend {
+		reverse_proxy scout-gestor-production-backend:8007
+	}
+	handle {
+		reverse_proxy scout-gestor-production-frontend:8080
+	}
+}
+
+www.welemu.org {
+	redir https://welemu.org{uri} permanent
+}
+
+api.welemu.org {
+	encode zstd gzip
+	@static path /static /static/*
+	handle @static {
+		reverse_proxy scout-gestor-production-frontend:8080
+	}
+	handle {
+		reverse_proxy scout-gestor-production-backend:8007
+	}
+}
+
+demo.welemu.org {
+	encode zstd gzip
+	@backend path /api /api/* /admin /admin/*
+	handle @backend {
+		reverse_proxy scout-gestor-stage-backend:8007
+	}
+	handle {
+		reverse_proxy scout-gestor-stage-frontend:8080
+	}
+}
+
+api-demo.welemu.org {
+	encode zstd gzip
+	@static path /static /static/*
+	handle @static {
+		reverse_proxy scout-gestor-stage-frontend:8080
+	}
+	handle {
+		reverse_proxy scout-gestor-stage-backend:8007
+	}
+}

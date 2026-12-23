@@ -1,7 +1,10 @@
 #!/usr/bin/env sh
 set -eu
 
-: "${DJANGO_SECRET_KEY:?DJANGO_SECRET_KEY must be set}"
+if [ -z "${DJANGO_SECRET_KEY:-}" ] && [ -z "${DJANGO_SECRET_KEY_FILE:-}" ]; then
+    echo "DJANGO_SECRET_KEY or DJANGO_SECRET_KEY_FILE must be set" >&2
+    exit 1
+fi
 : "${DJANGO_ALLOWED_HOSTS:?DJANGO_ALLOWED_HOSTS must be set}"
 
 SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)

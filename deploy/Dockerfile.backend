@@ -1,0 +1,28 @@
+FROM python:3.13-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1
+
+WORKDIR /app/backend
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends gosu libpq5 \
+    && rm -rf /var/lib/apt/lists/* \
+    && groupadd --system --gid 10001 app \
+    && useradd --system --uid 10001 --gid app --home-dir /app --shell /usr/sbin/nologin app
+
+COPY backend/requirements.txt /tmp/requirements.txt
+RUN pip install --upgrade pip \
+    && pip install -r /tmp/requirements.txt
+
+COPY --chown=app:app backend/ /app/backend/
+COPY deploy/backend-entrypoint.sh /usr/local/bin/backend-entrypoint
+RUN mkdir -p /data/private_media /data/staticfiles \
+    && chown -R app:app /data /app \
+    && chmod 755 /usr/local/bin/backend-entrypoint
+
+EXPOSE 8007
+
+ENTRYPOINT ["/usr/local/bin/backend-entrypoint"]
+CMD ["gunicorn", "config.wsgi:application", "--bind", "0.0.0.0:8007", "--workers", "3", "--timeout", "60", "--access-logfile", "-", "--error-logfile", "-"]

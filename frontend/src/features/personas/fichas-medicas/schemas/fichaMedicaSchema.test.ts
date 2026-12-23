@@ -30,6 +30,58 @@ describe("ficha médica AGSCh", () => {
     if (!result.success) expect(result.error.issues.map((issue) => issue.path.join("."))).toEqual(expect.arrayContaining(["declaracion_aceptada", "fecha_llenado", "contactos.0.nombre"]));
   });
 
+  it("requires every active conditional detail", () => {
+    const cases = [
+      ["datos_previsionales__prevision", "Isapre", ["datos_previsionales__prevision_otro"]],
+      ["datos_previsionales__seguro_complementario", "SI", ["datos_previsionales__institucion_convenio"]],
+      ["antecedentes_medicos__alergias", "SI", ["antecedentes_medicos__alergias_detalle"]],
+      ["antecedentes_medicos__intolerancia_alimentaria", "SI", ["antecedentes_medicos__intolerancia_detalle"]],
+      ["salud_mental__diagnostico", "SI", ["salud_mental__diagnostico_detalle"]],
+      ["salud_mental__tratamiento_actual", "SI", ["salud_mental__medicamentos_dosis_horarios", "salud_mental__profesional_tratante_contacto"]],
+      ["historial_clinico__hospitalizaciones", "SI", ["historial_clinico__hospitalizaciones_motivo", "historial_clinico__hospitalizaciones_fecha"]],
+      ["historial_clinico__cirugias", "SI", ["historial_clinico__cirugias_cual", "historial_clinico__cirugias_fecha"]],
+      ["gineco_obstetrica__embarazo", "SI", ["gineco_obstetrica__semanas_embarazo", "gineco_obstetrica__fecha_ultimo_control"]],
+      ["antecedentes_dentales__tratamiento_en_curso", "SI", ["antecedentes_dentales__tratamiento_detalle"]],
+      ["regulacion_emocional__diagnostico_caracteristicas__respuesta", "SI", ["regulacion_emocional__diagnostico_caracteristicas__detalle"]],
+    ] as const;
+
+    for (const [trigger, answer, requiredFields] of cases) {
+      const input = values();
+      input.fields[trigger] = answer;
+      const result = fichaMedicaSchema.safeParse(input);
+      expect(result.success, trigger).toBe(false);
+      if (!result.success) {
+        const paths = result.error.issues.map((issue) => issue.path.join("."));
+        for (const field of requiredFields) expect(paths).toContain(`fields.${field}`);
+      }
+    }
+
+    const illness = values();
+    illness.enfermedades = ["ASMA"];
+    const illnessResult = fichaMedicaSchema.safeParse(illness);
+    expect(illnessResult.success).toBe(false);
+    if (!illnessResult.success) expect(illnessResult.error.issues.map((issue) => issue.path.join("."))).toEqual(expect.arrayContaining([
+      "fields.enfermedades__especificacion",
+      "fields.enfermedades__medicamentos_dosis_horarios",
+    ]));
+  });
+
+  it("keeps menstrual details optional and removes inactive details from the payload", () => {
+    const input = values();
+    input.fields.gineco_obstetrica__menstruaciones = "SI";
+    expect(fichaMedicaSchema.safeParse(input).success).toBe(true);
+
+    input.fields.gineco_obstetrica__menstruaciones = "NO";
+    input.fields.gineco_obstetrica__dismenorrea = "SI";
+    input.fields.antecedentes_medicos__alergias = "NO";
+    input.fields.antecedentes_medicos__alergias_detalle = "Dato anterior";
+    const payload = payloadFromValues(input);
+    expect(payload.datos).toMatchObject({
+      antecedentes_medicos: { alergias_detalle: "" },
+      gineco_obstetrica: { dismenorrea: "NO_APLICA" },
+    });
+  });
+
   it("loads existing responses but resets acceptance and never sends snapshot or historical date in update", () => {
     const payload = payloadFromValues(values());
     const record = {

@@ -21,15 +21,15 @@ export const branchAppearances = {
   },
   pioneros: {
     branchName: "Rama Pioneros",
-    avatarSrc: "/images/scout.png",
+    avatarSrc: "/images/scout.jpg",
     avatarAlt: "Logo scout predeterminado para Rama Pioneros",
-    coverSrc: "/images/login-bg.jpg",
+    coverSrc: "/images/default-bg.jpg",
   },
   default: {
     branchName: "Rama",
-    avatarSrc: "/images/scout.png",
+    avatarSrc: "/images/scout.jpg",
     avatarAlt: "Logo de Rama",
-    coverSrc: "/images/login-bg.jpg",
+    coverSrc: "/images/default-bg.jpg",
   },
 } satisfies Record<string, BranchAppearance>;
 
@@ -40,6 +40,8 @@ export function getBranchAppearance(name: string): BranchAppearance {
   }
   return {
     ...branchAppearances.default,
-    branchName: name.trim() ? `Rama ${name.trim()}` : branchAppearances.default.branchName,
+    branchName: name.trim()
+      ? `Rama ${name.trim()}`
+      : branchAppearances.default.branchName,
   };
 }

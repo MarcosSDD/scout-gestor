@@ -24,7 +24,7 @@
   background:
     radial-gradient(circle at 82% 18%, rgb(102 187 106 / 32%), transparent 42%),
     linear-gradient(135deg, rgb(15 46 19 / 92%), rgb(27 94 32 / 68%)),
-    url("/images/login-bg.png") center 3% / cover no-repeat;
+    url("/images/login-bg.jpg") center 3% / cover no-repeat;
   box-shadow: 0 18px 45px rgb(15 35 20 / 14%);
   isolation: isolate;
 }

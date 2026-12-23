@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { vi } from "vitest";
@@ -57,12 +57,53 @@ describe("FichaMedicaPage", () => {
     await user.type(screen.getByLabelText("Dirigente / guiadora responsable"), "Dirigente");
     await user.click(screen.getByRole("checkbox", { name: /He recibido y verificado/ }));
     await user.click(screen.getByRole("checkbox", { name: "Asma" }));
+    await user.type(screen.getByLabelText("Especifique enfermedades señaladas y otras"), "Asma");
+    await user.type(within(screen.getByRole("group", { name: /Enfermedades crónicas/ })).getByLabelText("Medicamentos, dosis y horarios"), "Inhalador según indicación");
     await user.click(screen.getByRole("button", { name: "Guardar ficha médica" }));
     await waitFor(() => expect(createFichaMedica).toHaveBeenCalledWith(9, expect.objectContaining({
       datos: expect.objectContaining({ enfermedades: expect.objectContaining({ seleccionadas: ["ASMA"] }) }),
       declaracion_aceptada: true,
     })));
     expect(await screen.findByText("Perfil del beneficiario")).toBeInTheDocument();
+  });
+
+  it("shows conditional medical details only when their answer activates them", async () => {
+    const user = userEvent.setup();
+    renderPage("create");
+
+    const insurance = within(screen.getByRole("group", { name: /Previsión y seguros/ }));
+    expect(insurance.queryByLabelText("Especifique otra previsión")).not.toBeInTheDocument();
+    expect(insurance.queryByLabelText("Institución / convenio")).not.toBeInTheDocument();
+    await user.selectOptions(insurance.getByLabelText("Previsión"), "Isapre");
+    expect(insurance.getByLabelText("Especifique otra previsión")).toBeRequired();
+    await user.selectOptions(insurance.getByLabelText("¿Tiene seguro complementario de salud o escolar?"), "SI");
+    expect(insurance.getByLabelText("Institución / convenio")).toBeRequired();
+
+    const history = within(screen.getByRole("group", { name: /Historial clínico/ }));
+    expect(history.queryByLabelText("Motivo de hospitalización")).not.toBeInTheDocument();
+    await user.selectOptions(history.getByLabelText("¿Hospitalizaciones previas?"), "SI");
+    expect(history.getByLabelText("Motivo de hospitalización")).toBeRequired();
+    expect(history.getByLabelText("Fecha de hospitalización")).toBeRequired();
+    await user.selectOptions(history.getByLabelText("¿Cirugías previas?"), "SI");
+    expect(history.getByLabelText("¿Cuál cirugía?")).toBeRequired();
+    expect(history.getByLabelText("Fecha de cirugía")).toBeRequired();
+
+    const gynecology = within(screen.getByRole("group", { name: /Información gineco-obstétrica/ }));
+    expect(gynecology.queryByLabelText("Ciclos menstruales")).not.toBeInTheDocument();
+    await user.selectOptions(gynecology.getByLabelText("¿Tiene menstruaciones?"), "SI");
+    expect(gynecology.getByLabelText("Ciclos menstruales")).not.toBeRequired();
+    expect(gynecology.getByLabelText("¿Dismenorrea (cólicos/dolores)?")).not.toBeRequired();
+    expect(gynecology.getByLabelText("Medicamento para cólicos")).not.toBeRequired();
+    expect(gynecology.getByLabelText("Método anticonceptivo (nombre)")).not.toBeRequired();
+    await user.selectOptions(gynecology.getByLabelText("¿Está cursando un embarazo?"), "SI");
+    expect(gynecology.getByLabelText("Semanas de embarazo")).toBeRequired();
+    expect(gynecology.getByLabelText("Fecha del último control")).toBeRequired();
+
+    const diseasesGroup = within(screen.getByRole("group", { name: /Enfermedades crónicas/ }));
+    expect(diseasesGroup.queryByLabelText("Especifique enfermedades señaladas y otras")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("checkbox", { name: "Asma" }));
+    expect(diseasesGroup.getByLabelText("Especifique enfermedades señaladas y otras")).toBeRequired();
+    expect(diseasesGroup.getByLabelText("Medicamentos, dosis y horarios")).toBeRequired();
   });
 
   it("sends the original revision, not snapshot or date, on an authorized edit", async () => {

@@ -1,0 +1,135 @@
+services:
+  db:
+    image: postgres:16.11-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+    secrets:
+      - postgres_password
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - private
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    security_opt:
+      - no-new-privileges:true
+    logging: &default-logging
+      driver: local
+      options:
+        max-size: 10m
+        max-file: "3"
+
+  backend:
+    image: ${BACKEND_IMAGE}
+    restart: unless-stopped
+    environment:
+      DJANGO_DEBUG: "false"
+      DJANGO_SECRET_KEY_FILE: /run/secrets/django_secret_key
+      DJANGO_ALLOWED_HOSTS: ${DJANGO_ALLOWED_HOSTS}
+      DJANGO_CORS_ALLOWED_ORIGINS: ${DJANGO_CORS_ALLOWED_ORIGINS}
+      DJANGO_CSRF_TRUSTED_ORIGINS: ${DJANGO_CSRF_TRUSTED_ORIGINS}
+      DJANGO_SECURE_SSL_REDIRECT: "true"
+      DJANGO_SECURE_PROXY_SSL_HEADER: "true"
+      DJANGO_SECURE_HSTS_SECONDS: ${DJANGO_SECURE_HSTS_SECONDS:-3600}
+      DJANGO_SECURE_HSTS_INCLUDE_SUBDOMAINS: ${DJANGO_SECURE_HSTS_INCLUDE_SUBDOMAINS:-false}
+      DJANGO_SECURE_HSTS_PRELOAD: ${DJANGO_SECURE_HSTS_PRELOAD:-false}
+      DJANGO_PRIVATE_MEDIA_ROOT: /data/private_media
+      DJANGO_STATIC_ROOT: /data/staticfiles
+      POSTGRES_HOST: db
+      POSTGRES_PORT: "5432"
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+      INVITATION_CONFIRMATION_URL: ${INVITATION_CONFIRMATION_URL}
+      INVITATION_EXPIRY_HOURS: ${INVITATION_EXPIRY_HOURS:-24}
+      INVITATION_EMAIL_SUBJECT: ${INVITATION_EMAIL_SUBJECT:-Confirma tu cuenta Scout}
+      PASSWORD_RESET_URL: ${PASSWORD_RESET_URL}
+      PASSWORD_RESET_EXPIRY_HOURS: ${PASSWORD_RESET_EXPIRY_HOURS:-1}
+      PASSWORD_RESET_EMAIL_SUBJECT: ${PASSWORD_RESET_EMAIL_SUBJECT:-Restablece tu contraseña de SCOUTS-GESTOR}
+      PASSWORD_RESET_REQUEST_RATE: ${PASSWORD_RESET_REQUEST_RATE:-5/hour}
+      PASSWORD_RESET_CONFIRM_RATE: ${PASSWORD_RESET_CONFIRM_RATE:-10/hour}
+      EMAIL_BACKEND: django.core.mail.backends.smtp.EmailBackend
+      EMAIL_HOST: ${EMAIL_HOST}
+      EMAIL_PORT: ${EMAIL_PORT}
+      EMAIL_HOST_USER: ${EMAIL_HOST_USER}
+      EMAIL_HOST_PASSWORD_FILE: /run/secrets/smtp_password
+      EMAIL_USE_TLS: ${EMAIL_USE_TLS}
+      EMAIL_USE_SSL: ${EMAIL_USE_SSL}
+      DEFAULT_FROM_EMAIL: ${DEFAULT_FROM_EMAIL}
+    secrets:
+      - django_secret_key
+      - postgres_password
+      - smtp_password
+    volumes:
+      - private_media:/data/private_media
+      - staticfiles:/data/staticfiles
+    networks:
+      proxy:
+        aliases:
+          - scout-gestor-${DEPLOY_ENV}-backend
+      private:
+    expose:
+      - "8007"
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "gosu", "app", "python", "-c", "import os, urllib.request; host=os.environ['DJANGO_ALLOWED_HOSTS'].split(',')[0].strip(); request=urllib.request.Request('http://127.0.0.1:8007/api/v1/health/ready/', headers={'Host': host, 'X-Forwarded-Proto': 'https'}); urllib.request.urlopen(request, timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 8
+      start_period: 45s
+    security_opt:
+      - no-new-privileges:true
+    logging: *default-logging
+
+  frontend:
+    image: ${FRONTEND_IMAGE}
+    restart: unless-stopped
+    volumes:
+      - staticfiles:/srv/static:ro
+    networks:
+      proxy:
+        aliases:
+          - scout-gestor-${DEPLOY_ENV}-frontend
+    expose:
+      - "8080"
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:8080/healthz || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    security_opt:
+      - no-new-privileges:true
+    logging: *default-logging
+
+networks:
+  proxy:
+    external: true
+    name: ${CADDY_PROXY_NETWORK}
+  private:
+    internal: true
+
+volumes:
+  postgres_data:
+  private_media:
+  staticfiles:
+
+secrets:
+  django_secret_key:
+    file: ${DJANGO_SECRET_KEY_FILE}
+  postgres_password:
+    file: ${POSTGRES_PASSWORD_FILE}
+  smtp_password:
+    file: ${EMAIL_HOST_PASSWORD_FILE}

@@ -19,7 +19,7 @@ import { useUnsavedChanges } from "../../../../shared/forms/useUnsavedChanges";
 import { BackLink } from "../../../../shared/ui/BackLink";
 import { useBeneficiarioDetailQuery } from "../../beneficiarios/hooks/useBeneficiariosQueries";
 import { FichaMedicaAdjuntos } from "../components/FichaMedicaAdjuntos";
-import { answers, diseases, medicalSections } from "../medicalFields";
+import { answers, diseases, isMedicalFieldVisible, medicalSections } from "../medicalFields";
 import { useFichaMedicaMutation } from "../hooks/useFichaMedicaMutation";
 import { useFichaMedicaDetail } from "../hooks/useFichasMedicasQueries";
 import { fieldKey, fichaMedicaSchema, initialFichaMedicaValues, payloadFromValues, valuesFromFichaMedica, type FichaMedicaFormValues } from "../schemas/fichaMedicaSchema";
@@ -52,6 +52,10 @@ function FichaMedicaContent({ mode }: { mode: "create" | "edit" | "view" }) {
   }, [record, form]);
   const unsaved = useUnsavedChanges(mode !== "view" && form.formState.isDirty);
   const illnesses = useWatch({ control: form.control, name: "enfermedades" }) ?? [];
+  const fieldValues = useWatch({ control: form.control, name: "fields" }) ?? {};
+  const visibleFieldKeys = new Set(medicalSections.flatMap((section) => section.fields
+    .filter((field) => isMedicalFieldVisible(section.key, field, fieldValues, illnesses))
+    .map((field) => fieldKey(section.key, field.key))));
   const title = mode === "create" ? "Nueva ficha médica" : mode === "edit" ? "Editar ficha médica" : "Ficha médica";
   const invalidId = !beneficiary || (mode !== "create" && !recordId);
   const wrongRecord = Boolean(record && record.snapshot.beneficiario_id !== beneficiary);
@@ -61,7 +65,9 @@ function FichaMedicaContent({ mode }: { mode: "create" | "edit" | "view" }) {
   const message = toApiError(error).error.status === 404 ? "La ficha no existe o no está disponible." : "No fue posible cargar la ficha médica.";
   const errors = form.formState.errors;
   const summary: FormSummaryError[] = [
-    ...Object.entries(errors.fields ?? {}).map(([name, issue]) => ({ name: `fields.${name}`, message: issue?.message })),
+    ...Object.entries(errors.fields ?? {})
+      .filter(([name]) => visibleFieldKeys.has(name))
+      .map(([name, issue]) => ({ name: `fields.${name}`, message: issue?.message })),
     ...(["fecha_llenado", "declarante_nombre", "declarante_relacion", "declarante_telefono", "responsable_unidad_nombre", "declaracion_aceptada"] as const)
       .filter((name) => errors[name]?.message).map((name) => ({ name, message: errors[name]?.message })),
     ...(errors.contactos ? [{ message: "Revisa los contactos de emergencia." }] : []),
@@ -131,10 +137,12 @@ function FichaMedicaContent({ mode }: { mode: "create" | "edit" | "view" }) {
                 const key = fieldKey(section.key, field.key);
                 const name = `fields.${key}` as const;
                 const problem = errors.fields?.[key]?.message;
-                if (field.kind === "answer" || field.kind === "select") return <FormSelect key={key} label={field.label} options={field.options ?? answers} {...form.register(name)} error={problem} />;
-                if (field.kind === "textarea") return <FormTextarea key={key} label={field.label} rows={3} {...form.register(name)} error={problem} />;
-                if (field.kind === "date") return <FormDatePickerField key={key} label={field.label} name={name} control={form.control} error={problem} />;
-                return <FormField key={key} label={field.label} type={field.kind === "number" ? "number" : "text"} step={field.kind === "number" ? "0.01" : undefined} min={field.kind === "number" ? "0" : undefined} {...form.register(name)} error={problem} />;
+                if (!isMedicalFieldVisible(section.key, field, fieldValues, illnesses)) return null;
+                const required = Boolean(field.requiredWhenVisible);
+                if (field.kind === "answer" || field.kind === "select") return <FormSelect key={key} label={field.label} options={field.options ?? answers} required={required} {...form.register(name)} error={problem} />;
+                if (field.kind === "textarea") return <FormTextarea key={key} label={field.label} rows={3} required={required} {...form.register(name)} error={problem} />;
+                if (field.kind === "date") return <FormDatePickerField key={key} label={field.label} name={name} control={form.control} required={required} error={problem} />;
+                return <FormField key={key} label={field.label} type={field.kind === "number" ? "number" : "text"} step={field.kind === "number" ? "0.01" : undefined} min={field.kind === "number" ? "0" : undefined} required={required} {...form.register(name)} error={problem} />;
               })}</div>
             </fieldset>;
           })}

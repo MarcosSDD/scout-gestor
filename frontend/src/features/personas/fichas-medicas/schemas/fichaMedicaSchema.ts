@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { FichaMedica, FichaMedicaPayload } from "../../../../api/saludApi";
 import { dateInRange, todayInSantiago } from "../../../../shared/forms/dateUtils";
-import { diseases, medicalSections } from "../medicalFields";
+import { diseases, isMedicalFieldVisible, medicalSections } from "../medicalFields";
 
 const contact = z.object({ nombre: z.string().trim().max(160), relacion: z.string().trim().max(80), telefono: z.string().trim().max(30) });
 
@@ -20,6 +20,12 @@ export const fichaMedicaSchema = z.object({
     for (const field of section.fields) {
       const key = `${section.key}__${field.key.replaceAll(".", "__")}`;
       const input = value.fields[key] ?? "";
+      const visible = isMedicalFieldVisible(section.key, field, value.fields, value.enfermedades);
+      if (!visible) continue;
+      if (field.requiredWhenVisible && !input.trim()) {
+        ctx.addIssue({ code: "custom", path: ["fields", key], message: "Este campo es obligatorio." });
+        continue;
+      }
       if (field.kind === "answer" && !["SI", "NO", "SIN_INFORMACION", "NO_APLICA"].includes(input)) {
         ctx.addIssue({ code: "custom", path: ["fields", key], message: "Indica Sí, No, Sin información o No aplica." });
       }
@@ -90,7 +96,10 @@ export function payloadFromValues(values: FichaMedicaFormValues): FichaMedicaPay
   for (const section of medicalSections) {
     const block: Record<string, unknown> = {};
     for (const field of section.fields) {
-      const text = values.fields[fieldKey(section.key, field.key)] ?? "";
+      const visible = isMedicalFieldVisible(section.key, field, values.fields, values.enfermedades);
+      const text = visible
+        ? values.fields[fieldKey(section.key, field.key)] ?? ""
+        : field.kind === "answer" ? "NO_APLICA" : "";
       const result = field.kind === "number" ? (text ? Number(text) : null) : text;
       const path = field.key.split(".");
       if (path.length === 2) {

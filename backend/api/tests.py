@@ -67,6 +67,13 @@ class ApiTests(APITestCase):
         self.assertEqual(response.data["data"]["status"], "ok")
         self.assertEqual(response.data["data"]["version"], "v1")
 
+    def test_readiness_endpoint_es_publico_y_verifica_base_de_datos(self):
+        response = self.client.get(reverse("v1:health-ready"))
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertTrue(response.data["success"])
+        self.assertEqual(response.data["data"]["status"], "ready")
+
     def test_endpoint_protegido_retorna_error_estandar(self):
         response = self.client.get(reverse("v1:protected-ping"))
 
