@@ -17,6 +17,14 @@ export type DashboardBirthdayAlert = {
   };
 };
 
+export type MedicalCoverage = {
+  unidad: { id: number; nombre: string };
+  total_beneficiarios_activos: number;
+  beneficiarios_con_ficha: number;
+  beneficiarios_sin_ficha: number;
+  porcentaje: number;
+};
+
 export type GrupoDashboard = {
   grupo: {
     id: number;
@@ -35,6 +43,7 @@ export type GrupoDashboard = {
   alertas: {
     cumpleanos_semana: DashboardBirthdayAlert[];
   };
+  cobertura_fichas_medicas: MedicalCoverage | null;
 };
 
 export type GrupoDashboardResponse = ApiSuccess<GrupoDashboard>;

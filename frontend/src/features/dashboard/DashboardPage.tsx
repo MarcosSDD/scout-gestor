@@ -5,6 +5,7 @@ import { AuthContext } from "../auth/session/AuthContext";
 import { BirthdayAlerts } from "./BirthdayAlerts";
 import { DashboardErrorState } from "./DashboardErrorState";
 import { KpiCard } from "./KpiCard";
+import { MedicalCoverageCard } from "./MedicalCoverageCard";
 import { useAccessibleGruposQuery } from "./useAccessibleGruposQuery";
 import { useGrupoDashboardQuery } from "./useGrupoDashboardQuery";
 
@@ -122,6 +123,9 @@ export function DashboardPage() {
       </article>
 
       <div className="dashboard-kpi-grid">
+        {dashboard.cobertura_fichas_medicas && (
+          <MedicalCoverageCard coverage={dashboard.cobertura_fichas_medicas} />
+        )}
         <KpiCard
           label="Miembros"
           value={kpis.total_miembros}

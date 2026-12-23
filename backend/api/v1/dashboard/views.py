@@ -3,9 +3,11 @@ from datetime import date
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework.exceptions import PermissionDenied
+from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 
 from api.v1.access import can_view_dashboard_group
+from api.v1.dashboard.selectors import get_assigned_unit_medical_coverage
 from api.v1.responses import success_response
 from organizacion.models import GrupoScout
 from personas.models import Adulto, Beneficiario, EstadoPersona
@@ -32,6 +34,13 @@ def _edad_en_fecha(fecha_nacimiento: date, fecha: date) -> int:
 
 
 class GrupoDashboardView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def finalize_response(self, request, response, *args, **kwargs):
+        response = super().finalize_response(request, response, *args, **kwargs)
+        response["Cache-Control"] = "private, no-store"
+        return response
+
     def get(self, request, pk):
         if not can_view_dashboard_group(request.user, pk):
             raise PermissionDenied("No tiene permisos para ver el dashboard de este grupo")
@@ -122,5 +131,6 @@ class GrupoDashboardView(APIView):
             "alertas": {
                 "cumpleanos_semana": cumpleanos_semana,
             },
+            "cobertura_fichas_medicas": get_assigned_unit_medical_coverage(request.user, grupo.pk),
         }
         return success_response(data=payload, message="Dashboard del grupo")

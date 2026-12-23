@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 
 import { getGrupoDashboard } from "../../api/dashboardApi";
 import type { GrupoDashboardResponse } from "../../api/dashboardApi";
@@ -56,6 +56,7 @@ const dashboardEnvelope: GrupoDashboardResponse = {
       beneficiarios_con_apoderado_activo: 8,
       porcentaje_beneficiarios_con_apoderado_activo: 80,
     },
+    cobertura_fichas_medicas: null,
     alertas: {
       cumpleanos_semana: [
         {
@@ -99,6 +100,30 @@ describe("DashboardPage", () => {
     expect(screen.getByText("4")).toBeInTheDocument();
     expect(screen.getByText("Sofi Perez")).toBeInTheDocument();
     expect(screen.getByText(/cumple 14 anos/i)).toBeInTheDocument();
+    expect(screen.queryByText("Fichas médicas")).not.toBeInTheDocument();
+  });
+
+  it("renders only the medical coverage supplied by the authorized backend", async () => {
+    vi.mocked(getGrupos).mockResolvedValueOnce(gruposEnvelope);
+    vi.mocked(getGrupoDashboard).mockResolvedValueOnce({
+      ...dashboardEnvelope,
+      data: {
+        ...dashboardEnvelope.data,
+        cobertura_fichas_medicas: {
+          unidad: { id: 3, nombre: "Tropa" },
+          total_beneficiarios_activos: 24,
+          beneficiarios_con_ficha: 18,
+          beneficiarios_sin_ficha: 6,
+          porcentaje: 75,
+        },
+      },
+    });
+    renderWithQueryClient(<DashboardPage />);
+
+    const card = await screen.findByRole("article", { name: "Fichas médicas Unidad: Tropa" });
+    expect(within(card).getByText("75 %")).toBeInTheDocument();
+    expect(within(card).getByText("18 de 24 beneficiarios con ficha")).toBeInTheDocument();
+    expect(within(card).getByText("6 pendientes")).toBeInTheDocument();
   });
 
   it("shows selector and loads selected group when multiple groups are available", async () => {
@@ -110,7 +135,19 @@ describe("DashboardPage", () => {
       ],
     });
     vi.mocked(getGrupoDashboard)
-      .mockResolvedValueOnce(dashboardEnvelope)
+      .mockResolvedValueOnce({
+        ...dashboardEnvelope,
+        data: {
+          ...dashboardEnvelope.data,
+          cobertura_fichas_medicas: {
+            unidad: { id: 3, nombre: "Tropa" },
+            total_beneficiarios_activos: 1,
+            beneficiarios_con_ficha: 1,
+            beneficiarios_sin_ficha: 0,
+            porcentaje: 100,
+          },
+        },
+      })
       .mockResolvedValueOnce({
         ...dashboardEnvelope,
         data: {
@@ -126,12 +163,14 @@ describe("DashboardPage", () => {
     renderWithQueryClient(<DashboardPage />);
 
     const select = await screen.findByLabelText("Grupo");
+    expect(screen.getByText("Fichas médicas")).toBeInTheDocument();
     fireEvent.change(select, { target: { value: "8" } });
 
     await waitFor(() => expect(getGrupoDashboard).toHaveBeenCalledWith(8));
     expect(
       await screen.findByRole("heading", { name: "Grupo Pehuen" }),
     ).toBeInTheDocument();
+    expect(screen.queryByText("Fichas médicas")).not.toBeInTheDocument();
   });
 
   it("shows empty state when no accessible groups exist", async () => {

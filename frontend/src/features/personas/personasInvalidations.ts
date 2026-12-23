@@ -29,6 +29,7 @@ export function invalidatePersonaScopes(
       queryClient,
       personasQueryKeys.beneficiarioEdicion(scopes.beneficiarioId),
     );
+    invalidate(queryClient, dashboardQueryKeys.all);
   }
   if (scopes.adultoId) {
     invalidate(queryClient, personasQueryKeys.adulto(scopes.adultoId));
@@ -40,11 +41,13 @@ export function invalidateBeneficiarioAlta(queryClient: QueryClient) {
   invalidate(queryClient, personasQueryKeys.all);
   invalidate(queryClient, unidadesQueryKeys.all);
   invalidate(queryClient, personasQueryKeys.altaUnidades);
+  invalidate(queryClient, dashboardQueryKeys.all);
 }
 
 export function invalidateBeneficiarioExistenteAlta(queryClient: QueryClient) {
   invalidate(queryClient, personasQueryKeys.all);
   invalidate(queryClient, unidadesQueryKeys.all);
+  invalidate(queryClient, dashboardQueryKeys.all);
 }
 
 export function invalidateApoderadoAlta(queryClient: QueryClient) {
@@ -120,7 +123,6 @@ export function invalidateBeneficiarioAsignacion(
   invalidatePersonaScopes(queryClient, { beneficiarioId });
   invalidate(queryClient, unidadesQueryKeys.lists());
   invalidate(queryClient, gruposQueryKeys.all);
-  invalidate(queryClient, dashboardQueryKeys.all);
 }
 
 export function invalidateBeneficiarioDeactivation(

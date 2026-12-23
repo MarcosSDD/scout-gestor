@@ -88,6 +88,28 @@ describe("FichaMedicaPage", () => {
     expect(history.getByLabelText("¿Cuál cirugía?")).toBeRequired();
     expect(history.getByLabelText("Fecha de cirugía")).toBeRequired();
 
+    const recentConditions = within(screen.getByRole("group", { name: /Condiciones recientes/ }));
+    expect(recentConditions.queryByLabelText("Especifique malestares")).not.toBeInTheDocument();
+    await user.selectOptions(recentConditions.getByLabelText("¿Malestares en las últimas dos semanas?"), "SI");
+    expect(recentConditions.getByLabelText("Especifique malestares")).toBeRequired();
+    await user.selectOptions(recentConditions.getByLabelText("¿Está en tratamiento actualmente?"), "SI");
+    expect(recentConditions.getByLabelText("Fecha de inicio")).toBeRequired();
+    expect(recentConditions.getByLabelText("Medicamentos, dosis y horarios")).toBeRequired();
+
+    const exposure = within(screen.getByRole("group", { name: /Exposición y viajes/ }));
+    expect(exposure.queryByLabelText("Especifique exposición")).not.toBeInTheDocument();
+    await user.selectOptions(exposure.getByLabelText("¿Exposición reciente a enfermedades infectocontagiosas?"), "SI");
+    expect(exposure.getByLabelText("Especifique exposición")).toBeRequired();
+    await user.selectOptions(exposure.getByLabelText("¿Viajó al extranjero durante el último año?"), "SI");
+    expect(exposure.getByLabelText("País visitado")).toBeRequired();
+    expect(exposure.getByLabelText("Fecha del viaje")).toBeRequired();
+    expect(exposure.getByLabelText("Vacuna administrada para el viaje")).toBeRequired();
+
+    const vaccines = within(screen.getByRole("group", { name: /^Vacunas$/ }));
+    expect(vaccines.queryByLabelText(/Especifique otras vacunas/)).not.toBeInTheDocument();
+    await user.selectOptions(vaccines.getByLabelText("¿Recibió otra vacuna?"), "SI");
+    expect(vaccines.getByLabelText(/Especifique otras vacunas/)).toBeRequired();
+
     const gynecology = within(screen.getByRole("group", { name: /Información gineco-obstétrica/ }));
     expect(gynecology.queryByLabelText("Ciclos menstruales")).not.toBeInTheDocument();
     await user.selectOptions(gynecology.getByLabelText("¿Tiene menstruaciones?"), "SI");

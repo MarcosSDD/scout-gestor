@@ -24,6 +24,7 @@ describe('getGrupoDashboard', () => {
           porcentaje_beneficiarios_con_apoderado_activo: 80,
         },
         alertas: { cumpleanos_semana: [] },
+        cobertura_fichas_medicas: null,
       },
     }
 
