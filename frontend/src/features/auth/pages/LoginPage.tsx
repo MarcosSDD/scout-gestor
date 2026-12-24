@@ -1,40 +1,42 @@
-import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { toast } from 'react-toastify'
+import { useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { toast } from "react-toastify";
 
-import type { ApiError } from '../../../api/types'
-import { LoginForm } from '../components/LoginForm'
-import type { LoginCredentials } from '../authTypes'
-import { useAuth } from '../hooks/useAuth'
-import styles from './LoginPage.module.css'
+import type { ApiError } from "../../../api/types";
+import { LoginForm } from "../components/LoginForm";
+import type { LoginCredentials } from "../authTypes";
+import { useAuth } from "../hooks/useAuth";
+import styles from "./LoginPage.module.css";
 
-function loginSuccessMessage(user: { persona_nombre_completo?: string | null }) {
-  const personaNombre = user.persona_nombre_completo?.trim()
+function loginSuccessMessage(user: {
+  persona_nombre_completo?: string | null;
+}) {
+  const personaNombre = user.persona_nombre_completo?.trim();
   return personaNombre
     ? `Sesión iniciada como ${personaNombre}`
-    : 'Sesión iniciada correctamente.'
+    : "Sesión iniciada correctamente.";
 }
 
 export function LoginPage() {
-  const navigate = useNavigate()
-  const { login } = useAuth()
-  const [isSubmitting, setIsSubmitting] = useState(false)
-  const [loginError, setLoginError] = useState<ApiError | null>(null)
+  const navigate = useNavigate();
+  const { login } = useAuth();
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [loginError, setLoginError] = useState<ApiError | null>(null);
 
   async function handleLogin(credentials: LoginCredentials) {
-    setIsSubmitting(true)
-    setLoginError(null)
+    setIsSubmitting(true);
+    setLoginError(null);
 
     try {
-      const user = await login(credentials)
-      toast.success(loginSuccessMessage(user))
-      navigate('/app')
+      const user = await login(credentials);
+      toast.success(loginSuccessMessage(user));
+      navigate("/app");
     } catch (error) {
-      const apiError = error as ApiError
-      setLoginError(apiError)
-      toast.error(apiError.error.message)
+      const apiError = error as ApiError;
+      setLoginError(apiError);
+      toast.error(apiError.error.message);
     } finally {
-      setIsSubmitting(false)
+      setIsSubmitting(false);
     }
   }
 
@@ -42,7 +44,7 @@ export function LoginPage() {
     <main className={styles.page} aria-label="Inicio de sesión">
       <section className={styles.cover} aria-label="Bienvenida">
         <a className={styles.brand} href="/login">
-          <img className={styles.brandLogo} src="/images/scout.png" alt="" />
+          <img className={styles.brandLogo} src="/images/scout.jpg" alt="" />
           <span className={styles.brandName}>Grupo Guías y Scouts We Lemu</span>
         </a>
 
@@ -75,5 +77,5 @@ export function LoginPage() {
         />
       </section>
     </main>
-  )
+  );
 }

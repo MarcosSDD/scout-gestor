@@ -101,6 +101,13 @@ describe("DashboardPage", () => {
     expect(screen.getByText("Sofi Perez")).toBeInTheDocument();
     expect(screen.getByText(/cumple 14 anos/i)).toBeInTheDocument();
     expect(screen.queryByText("Fichas médicas")).not.toBeInTheDocument();
+    for (const label of ["Miembros", "Beneficiarios", "Adultos", "Formacion adultos", "Apoderados"]) {
+      const card = screen.getByRole("article", { name: label });
+      expect(card.querySelector("svg")).toBeInTheDocument();
+      expect(card.querySelector("svg")?.parentElement).toHaveAttribute("aria-hidden", "true");
+    }
+    expect(screen.getByRole("progressbar", { name: "Formacion adultos" })).toHaveAttribute("aria-valuenow", "50");
+    expect(screen.getByRole("progressbar", { name: "Apoderados" })).toHaveAttribute("aria-valuenow", "80");
   });
 
   it("renders only the medical coverage supplied by the authorized backend", async () => {

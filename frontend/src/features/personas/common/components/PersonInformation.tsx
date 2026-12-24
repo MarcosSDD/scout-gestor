@@ -1,11 +1,20 @@
 import {
-  FiBriefcase, FiEdit2, FiFlag, FiGitBranch, FiGrid, FiInfo, FiKey,
+  FiBriefcase,
+  FiEdit2,
+  FiFlag,
+  FiGitBranch,
+  FiGrid,
+  FiInfo,
+  FiKey,
   FiUserCheck,
 } from "react-icons/fi";
 import { useParams } from "react-router-dom";
 
 import type { DetailPermissions } from "../../../../api/types";
-import { DetailFields, type DetailItem } from "../../../../shared/details/DetailFields";
+import {
+  DetailFields,
+  type DetailItem,
+} from "../../../../shared/details/DetailFields";
 import { DetailState } from "../../../../shared/details/DetailState";
 import { SectionHeader } from "../../../../shared/details/SectionHeader";
 import { useDetailSection } from "../../../../shared/details/useDetailSection";
@@ -13,7 +22,10 @@ import { BackLink } from "../../../../shared/ui/BackLink";
 import { PersonProfileHeaderCard } from "../../../../shared/ui/PersonProfileHeaderCard";
 import type { ProfileHeaderAction } from "../../../../shared/ui/ProfileHeaderCard";
 import { usePersonaDetailQuery } from "../hooks/usePersonaQueries";
-import { useAuthorizedPersonaCover, useAuthorizedPersonaPhoto } from "../hooks/useAuthorizedPersonaPhoto";
+import {
+  useAuthorizedPersonaCover,
+  useAuthorizedPersonaPhoto,
+} from "../hooks/useAuthorizedPersonaPhoto";
 import {
   idFromParam,
   personItems,
@@ -65,7 +77,16 @@ export function PersonaDetailContent({
               },
             ]
           : []),
-        ...(own ? [{ label: "Cambiar contraseña", to: "/app/perfil/cambiar-contrasena", icon: <FiKey />, variant: "secondary" as const }] : []),
+        ...(own
+          ? [
+              {
+                label: "Cambiar contraseña",
+                to: "/app/perfil/cambiar-contrasena",
+                icon: <FiKey />,
+                variant: "secondary" as const,
+              },
+            ]
+          : []),
       ]}
       items={personItems(data)}
     />
@@ -129,7 +150,7 @@ export function PersonInformationLayout({
         role={role}
         headingAs="h1"
         coverSrc={coverSrc}
-        coverFallbackSrc="/images/login-bg.jpg"
+        coverFallbackSrc="/images/default-bg.jpg"
         avatarSrc={photoSrc}
         avatarAlt={`Foto de ${name}`}
         avatarFallbackSrc="/images/avatar-default.svg"
@@ -138,10 +159,10 @@ export function PersonInformationLayout({
       />
       {section.current === "informacion" ? (
         <section
-        id="informacion"
-        className={`home-card ${styles.section}`}
-        tabIndex={-1}
-        aria-labelledby="person-information-title"
+          id="informacion"
+          className={`home-card ${styles.section}`}
+          tabIndex={-1}
+          aria-labelledby="person-information-title"
         >
           <SectionHeader
             id="person-information-title"
@@ -151,15 +172,42 @@ export function PersonInformationLayout({
           <DetailFields items={items} />
           {data.vinculaciones?.length ? (
             <>
-              <SectionHeader id="person-membership-title" title="Mi vinculación scout" icon={<FiBriefcase />} />
+              <SectionHeader
+                id="person-membership-title"
+                title="Mi vinculación scout"
+                icon={<FiBriefcase />}
+              />
               {data.vinculaciones.map((vinculacion, index) => (
-                <DetailFields key={`${vinculacion.unidad}-${index}`} items={[
-                  { label: "Grupo", value: vinculacion.grupo, icon: <FiFlag /> },
-                  { label: "Rama", value: vinculacion.rama, icon: <FiGitBranch /> },
-                  { label: "Rol", value: vinculacion.rol, icon: <FiUserCheck /> },
-                  { label: "Unidad", value: vinculacion.unidad, icon: <FiGrid /> },
-                  { label: "Cargo en la unidad", value: vinculacion.cargo, icon: <FiBriefcase /> },
-                ]} />
+                <DetailFields
+                  key={`${vinculacion.unidad}-${index}`}
+                  items={[
+                    {
+                      label: "Grupo",
+                      value: vinculacion.grupo,
+                      icon: <FiFlag />,
+                    },
+                    {
+                      label: "Rama",
+                      value: vinculacion.rama,
+                      icon: <FiGitBranch />,
+                    },
+                    {
+                      label: "Rol",
+                      value: vinculacion.rol,
+                      icon: <FiUserCheck />,
+                    },
+                    {
+                      label: "Unidad",
+                      value: vinculacion.unidad,
+                      icon: <FiGrid />,
+                    },
+                    {
+                      label: "Cargo en la unidad",
+                      value: vinculacion.cargo,
+                      icon: <FiBriefcase />,
+                    },
+                  ]}
+                />
               ))}
             </>
           ) : null}

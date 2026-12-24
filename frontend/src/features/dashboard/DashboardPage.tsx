@@ -1,3 +1,8 @@
+import AcademicCapIcon from "@heroicons/react/24/outline/AcademicCapIcon";
+import IdentificationIcon from "@heroicons/react/24/outline/IdentificationIcon";
+import ShieldCheckIcon from "@heroicons/react/24/outline/ShieldCheckIcon";
+import UserGroupIcon from "@heroicons/react/24/outline/UserGroupIcon";
+import UsersIcon from "@heroicons/react/24/outline/UsersIcon";
 import { useContext, useMemo, useState } from "react";
 
 import type { ApiError } from "../../api/types";
@@ -130,22 +135,27 @@ export function DashboardPage() {
           label="Miembros"
           value={kpis.total_miembros}
           detail="Beneficiarios y adultos activos"
+          icon={<UserGroupIcon />}
         />
         <KpiCard
           label="Beneficiarios"
           value={kpis.total_beneficiarios_activos}
           detail="Beneficiarios activos del grupo"
+          icon={<UsersIcon />}
           tone="success"
         />
         <KpiCard
           label="Adultos"
           value={kpis.total_adultos_activos}
           detail="Adultos activos con rol en unidad"
+          icon={<IdentificationIcon />}
+          tone="info"
         />
         <KpiCard
           label="Formacion adultos"
           value={`${kpis.porcentaje_adultos_con_formacion}%`}
           detail={`${kpis.adultos_con_formacion} adultos con formacion registrada`}
+          icon={<AcademicCapIcon />}
           tone="warning"
           progress={kpis.porcentaje_adultos_con_formacion}
         />
@@ -153,6 +163,7 @@ export function DashboardPage() {
           label="Apoderados"
           value={`${kpis.porcentaje_beneficiarios_con_apoderado_activo}%`}
           detail={`${kpis.beneficiarios_con_apoderado_activo} beneficiarios con apoderado activo`}
+          icon={<ShieldCheckIcon />}
           tone="success"
           progress={kpis.porcentaje_beneficiarios_con_apoderado_activo}
         />

@@ -1,0 +1,145 @@
+.card.card {
+  --widget-accent: var(--color-primary);
+  --widget-ink: var(--color-primary-dark);
+  --widget-soft: var(--color-soft-bg);
+  --widget-border: #d5e5d5;
+  --widget-icon-bg: #e6f1e6;
+
+  min-width: 0;
+  border: 1px solid var(--widget-border);
+  border-inline-start: 4px solid var(--widget-accent);
+  background: linear-gradient(145deg, var(--color-surface) 45%, var(--widget-soft));
+  box-shadow: 0 8px 30px rgb(27 94 32 / 8%);
+}
+
+.card.success {
+  --widget-accent: #39845a;
+  --widget-ink: #245b3d;
+  --widget-soft: #eef8f0;
+  --widget-border: #d4e7d9;
+  --widget-icon-bg: #e2f1e6;
+}
+
+.card.info {
+  --widget-accent: #32778b;
+  --widget-ink: #24596a;
+  --widget-soft: #edf7f8;
+  --widget-border: #d3e5e9;
+  --widget-icon-bg: #e2eff3;
+}
+
+.card.warning {
+  --widget-accent: #a8791b;
+  --widget-ink: #80520c;
+  --widget-soft: #fff7e5;
+  --widget-border: #efdfba;
+  --widget-icon-bg: #fbefd3;
+}
+
+.card::before {
+  display: none;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.card .label {
+  min-width: 0;
+  margin: 0;
+  color: var(--widget-ink);
+  overflow-wrap: anywhere;
+}
+
+.icon {
+  display: grid;
+  flex: 0 0 42px;
+  width: 42px;
+  height: 42px;
+  place-items: center;
+  border: 1px solid var(--widget-border);
+  border-radius: 14px;
+  background: var(--widget-icon-bg);
+}
+
+.icon svg {
+  width: 24px;
+  height: 24px;
+  color: var(--widget-ink);
+}
+
+.card .value {
+  color: var(--widget-ink);
+}
+
+.detail {
+  overflow-wrap: anywhere;
+}
+
+.card .progress {
+  background: var(--widget-border);
+}
+
+.card .progress span {
+  background: var(--widget-accent);
+}
+
+.card .sectionHeading {
+  align-items: center;
+}
+
+.headingCopy {
+  min-width: 0;
+  flex: 1;
+}
+
+.card .caption {
+  margin-bottom: 8px;
+  padding: 0;
+  color: var(--widget-ink);
+}
+
+.sectionTitle {
+  margin: 0;
+  color: var(--widget-ink);
+  overflow-wrap: anywhere;
+}
+
+.headingActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.card .count {
+  color: var(--widget-ink);
+  background: var(--widget-icon-bg);
+}
+
+.card .birthdayItem {
+  min-width: 0;
+  border: 1px solid var(--widget-border);
+  background: var(--color-surface);
+}
+
+.card .birthdayDay {
+  flex: 0 0 62px;
+  color: var(--widget-ink);
+  background: var(--widget-icon-bg);
+}
+
+.birthdayPerson {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 575.98px) {
+  .headingActions {
+    flex-direction: column-reverse;
+    align-items: flex-end;
+  }
+}

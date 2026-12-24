@@ -1,18 +1,34 @@
+import CakeIcon from '@heroicons/react/24/outline/CakeIcon'
+import { useId } from 'react'
+
 import type { DashboardBirthdayAlert } from '../../api/dashboardApi'
+import styles from './DashboardWidgets.module.css'
 
 type BirthdayAlertsProps = {
   alerts: DashboardBirthdayAlert[]
 }
 
 export function BirthdayAlerts({ alerts }: BirthdayAlertsProps) {
+  const titleId = useId()
   return (
-    <article className="home-card dashboard-alerts-card">
-      <div className="dashboard-section-heading">
-        <div>
-          <p className="shell-panel-caption">Alertas</p>
-          <h3>Cumpleanos de la semana</h3>
+    <article
+      className={`home-card dashboard-alerts-card ${styles.card} ${styles.warning}`}
+      aria-labelledby={titleId}
+    >
+      <div className={`dashboard-section-heading ${styles.sectionHeading}`}>
+        <div className={styles.headingCopy}>
+          <p className={`shell-panel-caption ${styles.caption}`}>Alertas</p>
+          <h3 id={titleId} className={styles.sectionTitle}>Cumpleanos de la semana</h3>
         </div>
-        <span className="dashboard-pill">{alerts.length}</span>
+        <div className={styles.headingActions}>
+          <span
+            className={`dashboard-pill ${styles.count}`}
+            aria-label={`${alerts.length} ${alerts.length === 1 ? 'cumpleaños próximo' : 'cumpleaños próximos'}`}
+          >
+            {alerts.length}
+          </span>
+          <span className={styles.icon} aria-hidden="true"><CakeIcon /></span>
+        </div>
       </div>
 
       {alerts.length === 0 ? (
@@ -20,9 +36,9 @@ export function BirthdayAlerts({ alerts }: BirthdayAlertsProps) {
       ) : (
         <ul className="dashboard-birthday-list">
           {alerts.map((alert) => (
-            <li key={`${alert.tipo}-${alert.persona_id}`}>
-              <span className="dashboard-birthday-day">{formatDays(alert.dias_restantes)}</span>
-              <div>
+            <li key={`${alert.tipo}-${alert.persona_id}`} className={styles.birthdayItem}>
+              <span className={`dashboard-birthday-day ${styles.birthdayDay}`}>{formatDays(alert.dias_restantes)}</span>
+              <div className={styles.birthdayPerson}>
                 <strong>{alert.nombres} {alert.apellidos}</strong>
                 <small>
                   {alert.tipo === 'BENEFICIARIO' ? 'Beneficiario' : 'Adulto'} · cumple {alert.edad_cumple} anos

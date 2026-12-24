@@ -1,4 +1,14 @@
-import { FiBriefcase, FiCheckSquare, FiEdit2, FiInfo, FiMapPin, FiRotateCcw, FiSlash, FiUserCheck, FiUsers } from "react-icons/fi";
+import {
+  FiBriefcase,
+  FiCheckSquare,
+  FiEdit2,
+  FiInfo,
+  FiMapPin,
+  FiRotateCcw,
+  FiSlash,
+  FiUserCheck,
+  FiUsers,
+} from "react-icons/fi";
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { toast } from "react-toastify";
@@ -12,13 +22,33 @@ import { SectionHeader } from "../../../../shared/details/SectionHeader";
 import { useDetailSection } from "../../../../shared/details/useDetailSection";
 import { BackLink } from "../../../../shared/ui/BackLink";
 import { PersonProfileHeaderCard } from "../../../../shared/ui/PersonProfileHeaderCard";
-import type { ProfileHeaderAction, ProfileHeaderNavigationItem } from "../../../../shared/ui/ProfileHeaderCard";
-import { useAdultoRolQuery, useAdultoRolesQuery } from "../../../unidades/hooks/useStructuralQueries";
-import { useAuthorizedPersonaCover, useAuthorizedPersonaPhoto } from "../../common/hooks/useAuthorizedPersonaPhoto";
-import { idFromParam, personItems, personName } from "../../common/personaDetailPresentation";
+import type {
+  ProfileHeaderAction,
+  ProfileHeaderNavigationItem,
+} from "../../../../shared/ui/ProfileHeaderCard";
+import {
+  useAdultoRolQuery,
+  useAdultoRolesQuery,
+} from "../../../unidades/hooks/useStructuralQueries";
+import {
+  useAuthorizedPersonaCover,
+  useAuthorizedPersonaPhoto,
+} from "../../common/hooks/useAuthorizedPersonaPhoto";
+import {
+  idFromParam,
+  personItems,
+  personName,
+} from "../../common/personaDetailPresentation";
 import styles from "../../common/styles/PersonaDetailPage.module.css";
-import { useAdultoDetailQuery, useAdultoEdicionQuery } from "../hooks/useAdultosQueries";
-import { useAdultoDeactivationMutation, useAdultoReactivationMutation, useSendAdultoInvitationMutation } from "../hooks/useAdultosMutations";
+import {
+  useAdultoDetailQuery,
+  useAdultoEdicionQuery,
+} from "../hooks/useAdultosQueries";
+import {
+  useAdultoDeactivationMutation,
+  useAdultoReactivationMutation,
+  useSendAdultoInvitationMutation,
+} from "../hooks/useAdultosMutations";
 import { AdultoDeactivationDialog } from "./AdultoDeactivationDialog";
 import { AdultoReactivationDialog } from "./AdultoReactivationDialog";
 
@@ -82,10 +112,10 @@ function AdultDetailLayout({
     ...(permissions?.can_edit_identity ||
     permissions?.can_edit_contact ||
     permissions?.can_replace_photo ||
-     permissions?.can_edit_role ||
-     permissions?.can_manage_adult_assignments ||
-     permissions?.can_edit_persona ||
-     permissions?.can_edit
+    permissions?.can_edit_role ||
+    permissions?.can_manage_adult_assignments ||
+    permissions?.can_edit_persona ||
+    permissions?.can_edit
       ? [
           {
             label: "Editar",
@@ -97,17 +127,33 @@ function AdultDetailLayout({
     ...(permissions?.can_renew_certificate
       ? [
           {
-            label: data.certificado_vigencia_hasta ? "Renovar certificado" : "Cargar certificado",
+            label: data.certificado_vigencia_hasta
+              ? "Renovar certificado"
+              : "Cargar certificado",
             to: "certificado",
             variant: "secondary" as const,
           },
         ]
       : []),
     ...(permissions?.can_deactivate && data.activo
-      ? [{ label: "Dar de baja", onClick: () => setIsDeactivationOpen(true), icon: <FiSlash />, variant: "danger" as const }]
+      ? [
+          {
+            label: "Dar de baja",
+            onClick: () => setIsDeactivationOpen(true),
+            icon: <FiSlash />,
+            variant: "danger" as const,
+          },
+        ]
       : []),
     ...(permissions?.can_reactivate && data.activo === false
-      ? [{ label: "Reactivar", onClick: () => setIsReactivationOpen(true), icon: <FiRotateCcw />, variant: "secondary" as const }]
+      ? [
+          {
+            label: "Reactivar",
+            onClick: () => setIsReactivationOpen(true),
+            icon: <FiRotateCcw />,
+            variant: "secondary" as const,
+          },
+        ]
       : []),
   ];
   const navigation: ProfileHeaderNavigationItem[] = [
@@ -128,30 +174,36 @@ function AdultDetailLayout({
         role="Adulto"
         headingAs="h1"
         coverSrc={coverSrc}
-        coverFallbackSrc="/images/login-bg.jpg"
+        coverFallbackSrc="/images/default-bg.jpg"
         avatarSrc={photoSrc}
         avatarAlt={`Foto de ${name}`}
         avatarFallbackSrc="/images/avatar-default.svg"
         avatarFallbackAlt="Avatar predeterminado"
         actions={actions}
         navigation={navigation}
-        invitation={permissions?.can_send_invitation ? {
-          canSend: true,
-          isPending: invitation.isPending,
-          onSend: async () => {
-            try {
-              const result = await invitation.mutateAsync();
-              if (result.data.delivery_status === "ENVIADA") {
-                toast.success("Invitación enviada.");
-              } else {
-                toast.warning("La invitación quedó registrada, pero el correo no pudo confirmarse como entregado.");
+        invitation={
+          permissions?.can_send_invitation
+            ? {
+                canSend: true,
+                isPending: invitation.isPending,
+                onSend: async () => {
+                  try {
+                    const result = await invitation.mutateAsync();
+                    if (result.data.delivery_status === "ENVIADA") {
+                      toast.success("Invitación enviada.");
+                    } else {
+                      toast.warning(
+                        "La invitación quedó registrada, pero el correo no pudo confirmarse como entregado.",
+                      );
+                    }
+                  } catch (error) {
+                    toast.error(toApiError(error).error.message);
+                    throw error;
+                  }
+                },
               }
-            } catch (error) {
-              toast.error(toApiError(error).error.message);
-              throw error;
-            }
-          },
-        } : undefined}
+            : undefined
+        }
       />
       <AdultoDeactivationDialog
         open={isDeactivationOpen}
@@ -167,10 +219,10 @@ function AdultDetailLayout({
       />
       {section.current === "informacion" ? (
         <section
-        id="informacion"
-        className={`home-card ${styles.section}`}
-        tabIndex={-1}
-        aria-labelledby="adult-information-title"
+          id="informacion"
+          className={`home-card ${styles.section}`}
+          tabIndex={-1}
+          aria-labelledby="adult-information-title"
         >
           <SectionHeader
             id="adult-information-title"
@@ -188,10 +240,10 @@ function AdultDetailLayout({
               {
                 label: "Certificado",
                 value: data.certificado_vigente
-                ? "Vigente"
-                : data.certificado_vigencia_hasta
-                ? "Vencido"
-                : "Pendiente",
+                  ? "Vigente"
+                  : data.certificado_vigencia_hasta
+                    ? "Vencido"
+                    : "Pendiente",
                 icon: <FiCheckSquare />,
               },
             ]}
